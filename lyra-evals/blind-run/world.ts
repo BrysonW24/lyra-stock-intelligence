@@ -26,7 +26,7 @@ const RESULTS_DAYS = 140;
 const INSIDER_READ_DAYS = 90;
 const UNEXPLAINED: SignalExplanation = { triggeredBecause: [], missingConfirmation: [], riskNotes: [], action: 'watch' };
 
-interface ScanRow { symbol: string; companyName: string; industry: string; score: number; scoreDelta: number; status: SignalStatus; rsi: number; macdState: string; volumeRatio: number; close: number; currency: string }
+interface ScanRow { symbol: string; companyName: string; industry: string; score: number; scoreDelta: number; status: SignalStatus; rsi: number; macdState: string; volumeRatio: number; close: number; currency: string; priceDay?: string | null; priceFinal?: boolean }
 interface BookRow { symbol: string; companyName: string; quantity: number; averagePrice: number; currentPrice: number; marketValue: number; unrealisedPnl: number; unrealisedPnlPercent: number; portfolioWeight: number; currency: string }
 export interface World {
   now: { utc: string };
@@ -51,7 +51,8 @@ const signalRow = (world: World) => (row: ScanRow): SignalRow => ({
   close: row.close, priceChange1h: UNKNOWN, priceChange1d: UNKNOWN, rsi: row.rsi, previousRsi: UNKNOWN, rsiDelta: UNKNOWN,
   macdHistogram: UNKNOWN, previousMacdHistogram: UNKNOWN, histDelta: UNKNOWN, macdState: row.macdState, histogramSlope: UNKNOWN,
   volumeRatio: row.volumeRatio, distanceFromLow: UNKNOWN, priceVsSma20: UNKNOWN, priceVsSma50: UNKNOWN, priceVsSma200: UNKNOWN,
-  lastAlert: null, lastUpdated: world.lastScan.finishedAt, sample: false, explanation: UNEXPLAINED,
+  lastAlert: null, lastUpdated: world.lastScan.finishedAt, sample: false,
+  priceDay: row.priceDay, priceFinal: row.priceFinal, explanation: UNEXPLAINED,
   summary: { rsi: '', macd: '', volume: '', trend: '', price: '' },
 });
 
@@ -130,7 +131,8 @@ export function snapshotOf(world: World, symbol: string): FundamentalsRead {
     status: 'ok',
     fundamentals: {
       symbol, snapshotDate: row.day, marketCapBillions: null, revenueGrowthPct: row.revenueGrowthPct, grossMarginPct: null, operatingMarginPct: row.operatingMarginPct,
-      epsGrowthPct: row.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null, source: null,
+      epsGrowthPct: row.epsGrowthPct, pe: null, forwardPe: null, priceToSales: null, evToEbitda: null,
+      source: row.provider ? { name: row.provider, url: null, readAt: null } : null,
     },
   };
 }

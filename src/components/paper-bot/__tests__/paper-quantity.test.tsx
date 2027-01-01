@@ -48,7 +48,7 @@ it('dates the looked-up price in the order preview, never a bare price', async (
   lookup.mockResolvedValue({ json: async () => ({ valid: true, symbol: 'NVDA', name: 'NVIDIA', price: 141.22, currency: 'USD', changePercent: null, asOf: '2026-12-18T21:00:00Z' }) });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
   render(<PaperBotView start={{ symbol: 'NVDA', quantity: 10 }} />);
-  await waitFor(() => expect(screen.getByText(/NVDA · NVIDIA · USD 141\.22/).textContent).toContain("at Friday's close"), { timeout: 3000 });
+  await waitFor(() => expect(screen.getByText(/NVDA · NVIDIA · US\$141\.22/).textContent).toContain("at Friday's close"), { timeout: 3000 });
 });
 
 it.each([[0.72, '(+0.72%)'], [-0.72, '(-0.72%)']])('names the day of a half-day close and signs a move of %s', async (changePercent, words) => {
@@ -58,5 +58,5 @@ it.each([[0.72, '(+0.72%)'], [-0.72, '(-0.72%)']])('names the day of a half-day 
   lookup.mockResolvedValue({ json: async () => ({ valid: true, symbol: 'NVDA', name: 'NVIDIA', price: 141.83, currency: 'USD', changePercent, asOf: '2026-12-24T18:00:00Z' }) });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
   render(<PaperBotView start={{ symbol: 'NVDA', quantity: 10 }} />);
-  await waitFor(() => expect(screen.getByText(/NVDA · NVIDIA · USD 141\.83/).textContent).toContain(`${words} at Thursday's close`), { timeout: 3000 });
+  await waitFor(() => expect(screen.getByText(/NVDA · NVIDIA · US\$141\.83/).textContent).toContain(`${words} at Thursday's close`), { timeout: 3000 });
 });

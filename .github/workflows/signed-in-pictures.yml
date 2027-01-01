@@ -2,11 +2,14 @@ name: Signed-in pictures
 
 # In a file of its own so that adding the label starts these jobs alone, and none of the merge checks.
 # It took a tenth of all machine time when it ran on every pull request, and no merge waits on it. So
-# it runs on main, on the batch branches, and on a pull request that carries the label `pictures`.
+# it runs on main once a night, on the batch branches, on a pull request that carries the label `pictures`,
+# and by hand. Until 31 Dec 2026 every merge to main ran it too: seven machines for 16 to 29 minutes each, while
+# the merge checks waited.
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: '20 14 * * *' # 14:20 UTC: after midnight in Sydney, before the other nightly runs
+  workflow_dispatch:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, labeled]
@@ -41,7 +44,7 @@ jobs:
           - { name: Safari 3 of 3, part: 3, parts: 3, browsers: webkit, projects: --project=webkit --project=iphone, folder: signed-in-pictures-safari-3 }
           - { name: Charts, part: 1, parts: 1, browsers: chromium webkit, projects: --project=charts --project=charts-iphone --project=charts-safari, folder: signed-in-pictures-charts }
     if: >-
-      github.event_name == 'push' ||
+      github.event_name != 'pull_request' ||
       (github.event.action == 'labeled' && github.event.label.name == 'pictures') ||
       (github.event.action != 'labeled' && (startsWith(github.head_ref, 'claude/batch-') ||
       contains(github.event.pull_request.labels.*.name, 'pictures')))
@@ -101,7 +104,7 @@ jobs:
             echo "Made-up accounts and rows only. Prices on Home, Portfolio, Watchlist and the stock page are whatever the price source answered during the run."
           } | tee signed-in-pictures/READ-ME.txt >> "$GITHUB_STEP_SUMMARY"
           cat signed-in-pictures/READ-ME.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ${{ matrix.folder }}
@@ -109,7 +112,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       # Why a screen would not load. A job cut by its time limit is cancelled, not failed, so both are named.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
           name: ${{ matrix.folder }}-failures

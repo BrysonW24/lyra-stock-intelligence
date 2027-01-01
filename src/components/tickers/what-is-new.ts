@@ -13,7 +13,7 @@ import type { WatchReason } from '@/lib/watch-reasons';
  *
  * Rules the drawing sets, kept here:
  * - an insider is named by role class only (an officer, a director, a large owner), never by name or title;
- * - a US contract's figure is the money committed so far, so it always reads "so far" with the day it was read, never "worth";
+ * - a US contract shows the reported award amount and the day of the read;
  * - a figure that is not known is left out, never written as a zero;
  * - a date is worded as what it is: the day a contract was signed, the day its work starts, the day an
  *   insider traded, or the day a filing was made;
@@ -35,14 +35,16 @@ export interface NewItem {
   short?: string;
   /** A contract's own words for what was bought, as its record wrote them. Absent when it says nothing. */
   purpose?: string;
-  /** "Insider · 10 Dec", "Contract · US Army · 11 Sep", "Contract · US Army · work from 11 Sep", "Results to 30 Sep · filed 12 Nov". */
+  /** "Insider · 10 Dec", "Contract · US Army · 11 Sep", "Contract · US Army · work from 11 Sep", "Results to 30 Sep · announced 12 Nov". */
   meta: string;
   /** "US$1.0m". Absent when the source gave no amount. */
   value?: string;
-  /** With the value: "so far, read 24 Dec" on a US contract. */
+  /** With the value: "reported, read 24 Dec" on a US contract. */
   valueNote?: string;
   /** The filing or the award, on its source's own site. */
   href: string;
+  /** What its dot on the price line links, where that is not `href`: a page that gives the day the dot is on. */
+  dotHref?: string;
   /** The day the row is ordered by (YYYY-MM-DD). */
   day: string;
   /**
@@ -112,7 +114,7 @@ function contractRow(reason: AwardReason): NewItem {
     short: `${reason.agency} contract`,
     ...(purpose ? { purpose } : {}),
     meta: `Contract · ${purpose ? `${reason.agency} · ` : ''}${started ? 'work from ' : ''}${purpose ? day.replace(' ', '\u00a0') : day}`,
-    ...(value ? { value, valueNote: `so far, ${readWords(reason.readAt)}` } : {}),
+    ...(value ? { value, valueNote: `reported, ${readWords(reason.readAt)}` } : {}),
     href: reason.sourceUrl,
     day: reason.date,
     dated: started ? null : { kind: 'event', day: reason.date },
@@ -137,7 +139,7 @@ export function sourcesOf(items: readonly NewItem[]): string[] {
 
 /**
  * The reasons a contract and an insider's purchase add to "Why it is one to watch", each with its amount
- * ("An officer bought US$1.0m on 10 Dec", "Department of Defense contract, US$48m so far (read 24 Dec), signed 11 Sep") and its day, on
+ * ("An officer bought US$1.0m on 10 Dec", "Department of Defense contract, US$48m reported (read 24 Dec), signed 11 Sep") and its day, on
  * the chip itself: a figure with its date only in the spoken form had none for a reader who sees it. One of each kind at most,
  * the newest, so two purchases are never added up into a figure no filing states. The read has already kept
  * only a purchase of the last 30 days and an award of the last 120.
@@ -152,9 +154,9 @@ export function sourcedWatchReasons(reasons: readonly NewReason[] | null | undef
     const dated = `${award.dateIs === 'started' ? 'work from' : 'signed'} ${dayWords(award.date)}`;
     out.push({
       // The chip is what a sighted reader gets: it says the day too, not only the spoken form.
-      short: `${award.agency} contract${amount ? `, ${amount} so far (${readWords(award.readAt)})` : ''}, ${dated}`,
+      short: `${award.agency} contract${amount ? `, ${amount} reported (${readWords(award.readAt)})` : ''}, ${dated}`,
       // No "A" before the agency: some need "An".
-      long: `${award.agency} contract, ${dated}${amount ? `, ${amount} committed so far, ${readWords(award.readAt)}` : ''}`,
+      long: `${award.agency} contract, ${dated}${amount ? `, ${amount} reported, ${readWords(award.readAt)}` : ''}`,
       from: `Award record · ${award.dateIs === 'started' ? 'work from ' : ''}${dayWords(award.date)}`,
     });
   }

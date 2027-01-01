@@ -22,6 +22,7 @@ export type WhatsAppTemplateName =
   | 'lyra_signal_alert'
   | 'lyra_summary_ready'
   | 'lyra_price_note'
+  | 'lyra_calendar_notice'
   | 'lyra_portfolio_risk'
   | 'lyra_order_approval_required';
 
@@ -64,6 +65,8 @@ export const WHATSAPP_TEMPLATE_BODIES: Record<WhatsAppTemplateName, string> = {
     'Lyra: your {{1}} for {{2}} is ready. Read it here: {{3}} . Research, not advice.',
   lyra_price_note:
     'Lyra price note on a name you watch. {{1}} Detail: {{2}} . Research, not advice.',
+  lyra_calendar_notice:
+    'Lyra calendar notice. {{1}}. {{2}} Detail: {{3}} . Research, not advice.',
   lyra_portfolio_risk:
     'Lyra portfolio risk: {{1}} is {{2}}. {{3}}. Review in the web app: {{4}}. Research, not advice.',
   lyra_order_approval_required:
@@ -155,6 +158,20 @@ export interface PriceNoteTemplateInput {
 
 export function buildPriceNoteTemplate(input: PriceNoteTemplateInput): WhatsAppTemplateMessage {
   return buildTemplate('lyra_price_note', [input.sentence, input.url]);
+}
+
+// --- an IPO or an earnings day -----------------------------------------------------
+
+export interface CalendarNoticeTemplateInput {
+  /** What is happening and when, e.g. "NVDA reports earnings tomorrow". */
+  title: string;
+  /** The sentence the engine wrote about it, with its date. */
+  sentence: string;
+  url: string;
+}
+
+export function buildCalendarNoticeTemplate(input: CalendarNoticeTemplateInput): WhatsAppTemplateMessage {
+  return buildTemplate('lyra_calendar_notice', [input.title, input.sentence, input.url]);
 }
 
 // --- portfolio_risk -------------------------------------------------------------
@@ -280,6 +297,15 @@ function eventSymbol(event: NotificationEvent): string {
   return (event.relatedEntityId || event.relatedEntityType || 'Portfolio').toString();
 }
 
+/**
+ * The score an alert is about, or null. A met watch rule is sent with a fixed relevance of 70, so its score is the
+ * one the scan gave, which the worker sends beside it (alert_engine.py).
+ */
+function eventScore(event: NotificationEvent): number | null {
+  const score = event.dedupeKey.startsWith('watchlist_upgrade:') ? event.payload?.scan_score : event.relevanceScore;
+  return typeof score === 'number' && Number.isFinite(score) ? Math.round(score) : null;
+}
+
 /** A short, deterministic state label derived from the event - never AI-originated. */
 function eventStateLabel(event: NotificationEvent): string {
   return (event.severity ?? 'medium').toString();
@@ -327,6 +353,11 @@ export function buildWhatsAppMessageForEvent(event: NotificationEvent, timeZone?
       return buildPriceNoteTemplate({ sentence: event.body || event.triggerReason, url: eventEvidenceUrl(event) });
     }
 
+    // An IPO or an earnings day has no score either: its relevance is a fixed 100 (event_radar.py).
+    if (event.type === 'capital_event') {
+      return buildCalendarNoticeTemplate({ title: event.title, sentence: event.body || event.triggerReason, url: eventEvidenceUrl(event) });
+    }
+
     if (PORTFOLIO_RISK_EVENT_TYPES.has(event.type)) {
       return buildPortfolioRiskTemplate({
         symbol: eventSymbol(event),
@@ -339,10 +370,10 @@ export function buildWhatsAppMessageForEvent(event: NotificationEvent, timeZone?
     // Signal-like events (signal_alert, theme_breakout, watchlist moves, discoveries, etc.) carry a
     // symbol-or-theme and a deterministic relevance score - everything the signal template needs.
     // The bare event carries no previous-scan delta, so the change is null (sent as "change not known",
-    // never a made-up +0), and a missing relevance score is null too.
+    // never a made-up +0), and a missing score is null too.
     return buildSignalAlertTemplate({
       symbol: eventSymbol(event),
-      signalScore: Number.isFinite(event.relevanceScore) ? Math.round(event.relevanceScore) : null,
+      signalScore: eventScore(event),
       scoreDelta: null,
       actionState: eventStateLabel(event),
       triggerReason: event.triggerReason || event.body,

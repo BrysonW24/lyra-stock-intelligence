@@ -1,5 +1,6 @@
 import { BrandLogo } from '@/components/BrandLogo';
 import { LoadingWatchdog } from '@/components/LoadingWatchdog';
+import { BAR_ROW } from '@/components/bar-row';
 import { RailRoom } from '@/components/RailRoom';
 import { PULSE_TWICE } from '@/components/phone/Figure';
 
@@ -16,13 +17,13 @@ export default function ModelLabLoading() {
   return (
     <RailRoom testId="model-lab-loading" className="min-h-screen bg-ground text-ink">
       <div className="glass-chrome sticky top-0 z-20 border-b border-line" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-        <div className="flex h-[64px] items-center gap-[12px] px-[16px] sm:h-14 sm:px-3 md:px-5 lg:group-data-[rail=no]/rail:h-[64px] lg:group-data-[rail=no]/rail:px-[16px]">
+        <div className={BAR_ROW}>
           <BrandLogo size={32} />
           <Bar className="h-11 flex-1 rounded-control" />
           <Bar className="h-11 w-11 rounded-full" />
         </div>
       </div>
-      <main aria-busy="true" className="mx-auto grid max-w-xl gap-[12px] px-[16px] py-[12px] md:px-5 md:py-4 lg:max-w-5xl">
+      <main aria-busy="true" data-follows-text className="mx-auto grid max-w-xl gap-[12px] px-[16px] py-[12px] md:px-5 md:py-4 lg:max-w-5xl">
         <div aria-hidden className="grid min-h-[44px] content-center gap-[6px]">
           <Bar className="h-[20px] w-[120px]" />
           <Bar className="h-[12px] w-[64px]" />

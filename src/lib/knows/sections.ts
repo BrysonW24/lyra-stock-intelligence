@@ -71,6 +71,8 @@ export interface SetupAnswers {
   defaultTradeAmount?: number | null;
   primaryOutcome?: string | null;
   goalTarget?: number | null;
+  /** Which horizon's places the lists show, in words. Left out while none was chosen. */
+  placeView?: string | null;
 }
 
 export function setupSection(answers: SetupAnswers | null, home: Home): KnowsSection {
@@ -93,6 +95,7 @@ export function setupSection(answers: SetupAnswers | null, home: Home): KnowsSec
   const facts = [
     ...fact('Name', answers.displayName, (v: string) => v),
     ...fact('Currency', answers.baseCurrency, (v: string) => v),
+    ...fact('Places shown for', answers.placeView, (v: string) => v),
     // This device keeps that one answer when the rest are cleared, so it is not offered as clearable.
     ...(home === 'device' ? fact('Traded before', answers.tradedBefore) : []),
   ];
@@ -179,6 +182,8 @@ export interface MessageFacts {
   weeklyDigest?: boolean;
   /** Null while no schedule has been saved. */
   schedule: { morning: string | null; evening: string | null; days: number[]; morningDays: number[] } | null;
+  /** What they asked a read to be built around, in words. Left out while nothing has been saved. */
+  readTune?: string;
 }
 
 export function messageSection(prefs: MessageFacts | null, home: Home): KnowsSection {
@@ -190,6 +195,7 @@ export function messageSection(prefs: MessageFacts | null, home: Home): KnowsSec
     links: [
       { href: '/account/schedule', label: 'Edit schedule' },
       { href: '/account/notifications', label: 'Edit alerts' },
+      ...(prefs?.readTune ? [{ href: '/account/read', label: 'Edit your read' }] : []),
     ],
   };
   if (prefs === null) return unavailable(base);
@@ -217,6 +223,7 @@ export function messageSection(prefs: MessageFacts | null, home: Home): KnowsSec
             { label: 'Evening days', value: dayNames(prefs.schedule.days) },
           ]
         : []),
+      ...fact('Your read', prefs.readTune, (v: string) => v),
     ],
   };
 }
@@ -335,7 +342,7 @@ export function aiSection(hasKey: boolean, provider: string): KnowsSection {
 /** The facts "Name and currency" speaks for, on its own row; the rest of that section is the setup answers. */
 const NAMED = ['Name', 'Currency'];
 /** What an account's message section holds only once a choice was saved: quiet hours and summaries have defaults. */
-const CHOSEN = ['Alert mode', 'Time zone', 'Telegram', 'Muted names', 'Muted themes', 'Morning time'];
+const CHOSEN = ['Alert mode', 'Time zone', 'Telegram', 'Muted names', 'Muted themes', 'Morning time', 'Your read'];
 
 /** Whether a section holds something of the reader's. A default nobody chose, or an on/off switch, is not. */
 export function holdsSomething(section: KnowsSection): boolean {

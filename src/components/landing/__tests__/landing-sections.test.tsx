@@ -77,6 +77,9 @@ describe('what it reads', () => {
     render(<WhatItReads cards={cards} wall={[]} soloMode />);
     expect(screen.queryByRole('list', { name: 'News and industry feeds Lyra reads' })).toBeNull();
     expect(text()).toContain('Sample in Solo');
+    // Prices and company results are read there too, so neither says it is a sample.
+    for (const name of ['Prices', 'Company results']) expect(screen.getByText(name).closest('button')!.textContent).not.toContain('Sample in Solo');
+    expect(screen.getByText('Government deals').closest('button')!.textContent).toContain('Sample in Solo');
     // Solo cannot send a message: no Telegram mark, and the change shows in the app.
     expect(document.querySelector('img[src="/logos/telegram.svg"]')).toBeNull();
     expect(text()).not.toContain('Message');
@@ -181,6 +184,14 @@ describe('Ask Lyra', () => {
     expect(screen.getByTitle('xAI').textContent).toBe('xAI');
   });
 
+  it('keeps that name dark on its white tile, whichever theme the page is in', () => {
+    render(ask());
+    const tile = screen.getByTitle('xAI');
+    expect(tile.style.background).toMatch(/^(#fff|rgb\(255, 255, 255\)|white)$/);
+    // The theme's rules recolour the page's ink classes. Ink set on the element itself is out of their reach.
+    expect(screen.getByText('xAI').style.color).toBe('rgb(14, 30, 58)');
+  });
+
   it('marks the chat as an example and reads it out as one picture', () => {
     render(ask());
     expect(screen.getByRole('img', { name: /^An example chat\./ })).toBeTruthy();
@@ -196,7 +207,7 @@ describe('Ask Lyra', () => {
   it('leaves memory out of Solo and says the book stays on the device', () => {
     render(ask({ soloMode: true }));
     expect(text()).not.toContain('What you ask it to remember');
-    expect(text()).toContain('Your book stays on this device unless you tick Include my book.');
+    expect(text()).toContain('Your book stays on this device unless you tick Include my portfolio.');
   });
 });
 

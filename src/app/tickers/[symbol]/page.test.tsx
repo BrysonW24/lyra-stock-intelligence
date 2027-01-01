@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import TickerPage from './page';
 
-const mocks = vi.hoisted(() => ({ news: vi.fn(), refresh: vi.fn(), dashboard: vi.fn(), detail: vi.fn(), book: vi.fn() }));
+const mocks = vi.hoisted(() => ({ results: vi.fn(), news: vi.fn(), refresh: vi.fn(), dashboard: vi.fn(), detail: vi.fn(), book: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh }),
   redirect: (url: string) => { throw Object.assign(new Error('NEXT_REDIRECT'), { url }); },
@@ -14,6 +14,8 @@ vi.mock('@/lib/data', async () => {
   mocks.dashboard.mockResolvedValue(demoDashboardData);
   return { getDashboardData: mocks.dashboard };
 });
+vi.mock('@/components/tickers/next-results', async (own) => ({ ...(await own<typeof import('@/components/tickers/next-results')>()), nextResultsOnce: mocks.results }));
+vi.mock('@/components/tickers/read-doing', async (own) => ({ ...(await own<typeof import('@/components/tickers/read-doing')>()), closesBefore: async () => [] }));
 vi.mock('@/lib/retired-symbols', () => ({ isRetired: async () => false }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/twin/TwinCaptureBeacon', () => ({ TwinCaptureBeacon: () => null }));
@@ -28,7 +30,7 @@ vi.mock('@/components/TickerDetail', async () => {
 });
 
 beforeEach(() => vi.clearAllMocks());
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 it.each(['news'] as const)('keeps the ticker and other sections available when %s throws', async (failed) => {
   mocks.news.mockResolvedValue({ source: 'live', feed: [] });
@@ -87,7 +89,7 @@ it('says what could go wrong with no account too, from the closes alone, and nev
   expect(await risksFor({ mode: 'demo', signals: [row] })).toBeUndefined();
 });
 
-it('hands the page How it is doing, then Ahead or behind, for a stored row, and neither for a sample row', async () => {
+it('hands the page How it is doing, then Against its industry, then Ahead or behind, for a stored row, and neither for a sample row', async () => {
   const { demoDashboardData } = await import('@/lib/demo-data');
   const symbol = demoDashboardData.signals[0]!.symbol;
   mocks.news.mockResolvedValue({ source: 'live', feed: [] });
@@ -98,9 +100,10 @@ it('hands the page How it is doing, then Ahead or behind, for a stored row, and 
   render(await TickerPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve({}) }));
   const handed = mocks.detail.mock.calls.at(-1)?.[0].doing as { props: { children: Array<{ props: { children: { type: unknown; props: { symbol: string } } } }> } };
   const { HowItIsDoing } = await import('@/components/tickers/HowItIsDoing');
+  const { AgainstIndustry } = await import('@/components/tickers/AgainstIndustry');
   const { AheadOrBehind } = await import('@/components/tickers/AheadOrBehind');
-  expect(handed.props.children.map(({ props }) => props.children.type)).toEqual([HowItIsDoing, AheadOrBehind]);
-  expect(handed.props.children.map(({ props }) => props.children.props.symbol)).toEqual([symbol, symbol]);
+  expect(handed.props.children.map(({ props }) => props.children.type)).toEqual([HowItIsDoing, AgainstIndustry, AheadOrBehind]);
+  expect(handed.props.children.map(({ props }) => props.children.props.symbol)).toEqual([symbol, symbol, symbol]);
 
   // The built-in sample rows have no real closes, so no card is asked for.
   render(await TickerPage({ params: Promise.resolve({ symbol }), searchParams: Promise.resolve({}) }));
@@ -182,7 +185,9 @@ it.each([
   mocks.news.mockResolvedValue({ source: 'live', feed: [] });
   mocks.dashboard.mockResolvedValueOnce({ ...demoDashboardData, ...data, portfolio: [], watchlist: [], signals: [signal] });
   await TickerPage({ params: Promise.resolve({ symbol: signal.symbol }), searchParams: Promise.resolve({}) }).then((page) => render(page));
-  const slots = mocks.detail.mock.calls.at(-1)![0] as { whatItDoes?: unknown; whoRunsIt?: unknown; whereItSits?: unknown; money?: unknown };
+  const slots = mocks.detail.mock.calls.at(-1)![0] as { whatItDoes?: unknown; whoRunsIt?: unknown; whereItSits?: unknown; supply?: unknown; money?: unknown };
+  // From the records in the build, so a copy with no database has it too. A sample row is not a real company's.
+  expect(Boolean(slots.supply)).toBe(signal.sample !== true);
   expect(Boolean(slots.whatItDoes)).toBe(does);
   expect(Boolean(slots.whoRunsIt)).toBe(filings);
   expect(Boolean(slots.whereItSits)).toBe(filings);
@@ -203,4 +208,61 @@ it('tells the holding line when the reader is a visitor, whose book is on this d
   };
   expect(await passed({ ...read, lookAround: true })).toMatchObject({ mode: 'supabase', lookAround: true, heldLots: 0 });
   expect(await passed(read)).toMatchObject({ mode: 'supabase', lookAround: false });
+});
+
+it.each([
+  ['a real US company, with its switch on', '1', { mode: 'supabase' }, {}, true],
+  ['an ASX company, to say why it has none', '1', { mode: 'supabase' }, { symbol: 'HGD.AX' }, true],
+  ['a real US company, with its switch off', '', { mode: 'supabase' }, {}, false],
+  ['a switch that is not exactly 1', 'true', { mode: 'supabase' }, {}, false],
+  ['a sample row', '1', { mode: 'supabase' }, { sample: true }, false],
+  ['a copy with no database', '1', { mode: 'solo' }, {}, false],
+] as const)('hands the page the fair-value card for %s', async (_name, on, data, row, drawn) => {
+  vi.stubEnv('FAIR_VALUE_ENABLED', on);
+  const { demoDashboardData } = await import('@/lib/demo-data');
+  const signal = { ...demoDashboardData.signals[0]!, sample: false, ...row };
+  mocks.news.mockResolvedValue({ source: 'live', feed: [] });
+  mocks.dashboard.mockResolvedValueOnce({ ...demoDashboardData, ...data, portfolio: [], watchlist: [], signals: [signal] });
+  render(await TickerPage({ params: Promise.resolve({ symbol: signal.symbol }), searchParams: Promise.resolve({}) }));
+  const handed = mocks.detail.mock.calls.at(-1)![0].fairValue as { props: { fallback: unknown; children: { props: { symbol: string } } } } | undefined;
+  expect(handed?.props.children.props.symbol).toBe(drawn ? signal.symbol : undefined);
+  // An ASX share is answered at once, so nothing the height of the whole card holds its place.
+  expect(Boolean(handed?.props.fallback)).toBe(drawn && signal.symbol !== 'HGD.AX');
+});
+
+it('hands a phone its own copy of Your position, and the laptop copy is hidden there', async () => {
+  const { demoDashboardData } = await import('@/lib/demo-data');
+  const stored = { ...demoDashboardData.signals[0]!, sample: false, close: 61, priceChange1d: Number.NaN };
+  const lot = { ...demoDashboardData.portfolio[0]!, symbol: stored.symbol, currency: 'USD', quantity: 40, averagePrice: 50, currentPrice: 61, marketValue: 2440, unrealisedPnl: 440, unrealisedPnlPercent: 22, splitCheck: undefined, splitUnclear: undefined, brokerageFee: null };
+  mocks.news.mockResolvedValue({ source: 'live', feed: [] });
+  mocks.dashboard.mockResolvedValueOnce({ ...demoDashboardData, mode: 'supabase', signals: [stored], portfolio: [lot], watchlist: [] });
+  render(await TickerPage({ params: Promise.resolve({ symbol: stored.symbol }), searchParams: Promise.resolve({}) }));
+  const handed = mocks.detail.mock.calls.at(-1)![0];
+  const phone = render(handed.position);
+  expect(phone.getByTestId('your-position').textContent).toContain('US$2,440');
+  phone.unmount();
+  const laptop = render(handed.book);
+  expect(laptop.getByTestId('your-position').parentElement!.className).toContain('max-lg:hidden');
+});
+
+it.each([
+  ['a name the reader holds', true, false, {}, true],
+  ['a name the reader watches', false, true, {}, true],
+  ['a name that is neither', false, false, {}, false],
+  ['a held sample row', true, false, { sample: true }, false],
+  ['a held ASX name, whose day is not kept', true, false, { symbol: 'HGD.AX' }, false],
+] as const)('reads the next results day for %s', async (_name, holds, watches, row, asked) => {
+  const { demoDashboardData } = await import('@/lib/demo-data');
+  const signal = { ...demoDashboardData.signals[0]!, sample: false, ...row };
+  mocks.news.mockResolvedValue({ source: 'live', feed: [] });
+  // A read that failed is said on the card, never left out as "none".
+  mocks.results.mockResolvedValue(null);
+  mocks.dashboard.mockResolvedValueOnce({
+    ...demoDashboardData, mode: 'supabase', signals: [signal],
+    portfolio: holds ? [{ ...demoDashboardData.portfolio[0]!, symbol: signal.symbol }] : [],
+    watchlist: watches ? [{ ...demoDashboardData.watchlist[0]!, symbol: signal.symbol }] : [],
+  });
+  render(await TickerPage({ params: Promise.resolve({ symbol: signal.symbol }), searchParams: Promise.resolve({}) }));
+  expect(mocks.results.mock.calls).toEqual(asked ? [[signal.symbol]] : []);
+  expect(mocks.detail.mock.calls.at(-1)![0].results).toEqual(asked ? { second: 'Not read just now' } : undefined);
 });

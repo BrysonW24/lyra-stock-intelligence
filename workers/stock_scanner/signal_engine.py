@@ -124,7 +124,7 @@ def calculate_score(latest: IndicatorSnapshot, previous: IndicatorSnapshot | Non
         trend_reason=_reason(trend_reasons),
         volume_reason=_reason(volume_reasons),
         score_payload={
-            "strategy": "momentum_recovery_v1",
+            "strategy": SCORE_RULES_VERSION,
             "components": {
                 "rsi": rsi_reasons,
                 "macd": macd_reasons,
@@ -223,6 +223,56 @@ def structured_explanation(latest: IndicatorSnapshot, score: SignalScoreResult, 
     }
 
 
+# Settled prices (#3320, from the day it merged) kept this name: no rule or weight moved, and about 1 hourly bar in
+# 6,000 scores differently.
+SCORE_RULES_VERSION = "momentum_recovery_v1"
+"""The name of the rules in calculate_score, stored on every scan as signal_type. The app holds the same
+word (src/lib/score-model.ts): change both when a rule or a weight changes, so old and new are never compared."""
+
+def rules_changed(before: Any, now: Any) -> bool:
+    """True when two scores were worked out by different rules, so the difference between them is not a
+    change in the stock. A name that was not kept is not a difference."""
+    return bool(before and now and before != now)
+
+
+_PARTS = ("rsi", "macd", "price_location", "trend", "volume")
+
+
+# The app's own names for the parts (FACTOR_NAMES in src/lib/score-change.ts), in the order of _PARTS. In a message the
+# first is "RSI": "Selling pressure +10" on its own reads as more selling, when the points are for less of it.
+PART_NAMES = ("RSI", "Momentum", "Price position", "Trend", "Trading volume")
+
+
+def score_moved(signal: SignalResult) -> str | None:
+    """"Momentum +8, Trading volume -2": the parts behind the score's change, largest first, for a message.
+    None unless both scores kept their five parts and the same rules, and the parts add up to both the score
+    and the change. The caller checks that no trading day was missed in between."""
+    kept = signal.raw_payload.get("compared_with") or {}
+    before, delta = kept.get("parts"), signal.signal_score_delta
+    now = {part: signal.raw_payload.get(f"{part}_score") for part in _PARTS}
+    if not before or not delta or kept.get("rules") != signal.signal_type or any(value is None for value in now.values()):
+        return None
+    moves = [(name, now[part] - before[part]) for part, name in zip(_PARTS, PART_NAMES)]
+    if sum(now.values()) != signal.signal_score or sum(points for _, points in moves) != delta:
+        return None
+    moves.sort(key=lambda move: -abs(move[1]))
+    return ", ".join(f"{name} {points:+.0f}" for name, points in moves if points)
+
+
+def compared_with(previous_signal: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The earlier scan this score is measured against, kept so its change can be explained later.
+    None on a first scan. `parts` is None when the earlier row did not keep all five."""
+    if not previous_signal or not previous_signal.get("candle_time"):
+        return None
+    parts = {part: previous_signal.get(f"{part}_score") for part in _PARTS}
+    whole = all(isinstance(value, (int, float)) for value in parts.values())
+    return {
+        "at": str(previous_signal["candle_time"]),
+        "rules": previous_signal.get("signal_type"),
+        "parts": parts if whole else None,
+    }
+
+
 def calculate_signal(
     ticker: Ticker,
     latest: IndicatorSnapshot,
@@ -236,9 +286,11 @@ def calculate_signal(
     previous_score = float(previous_score_raw) if previous_score_raw is not None else None
     previous_status = previous_signal.get("signal_status") if previous_signal else None
     score_delta = _score_delta(score.final_score, previous_score)
-    signal_status = assign_signal_status(score.final_score, previous_score, settings)
+    # The first scan under new rules is judged on its own score: a fall or a new label could be the rules, not the stock.
+    new_rules = previous_signal is not None and rules_changed(previous_signal.get("signal_type"), SCORE_RULES_VERSION)
+    signal_status = assign_signal_status(score.final_score, None if new_rules else previous_score, settings)
     action_state = action_state_for(signal_status)
-    lifecycle_state = lifecycle_state_for(signal_status, previous_status, score_delta, settings)
+    lifecycle_state = "unchanged" if new_rules else lifecycle_state_for(signal_status, previous_status, score_delta, settings)
 
     explanation = structured_explanation(latest, score, action_state)
     # The engine's plain read (no AI): the live daily engine writes the same sentences from the same facts.
@@ -268,6 +320,7 @@ def calculate_signal(
             "price_location_score": score.price_location_score,
             "trend_score": score.trend_score,
             "volume_score": score.volume_score,
+            "compared_with": compared_with(previous_signal),
         }
     )
 
@@ -275,7 +328,7 @@ def calculate_signal(
         symbol=ticker.symbol,
         timeframe=latest.timeframe,
         candle_time=latest.candle_time,
-        signal_type="momentum_recovery_v1",
+        signal_type=SCORE_RULES_VERSION,
         signal_status=signal_status,
         signal_score=score.final_score,
         previous_signal_score=previous_score,

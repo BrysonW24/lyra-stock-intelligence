@@ -35,11 +35,11 @@ export default async function InvestorsPage() {
 
   return (
     <AppShell data={data}>
-      <div className="space-y-3 pb-28 xl:pb-6">
-        <PageHeader title="Well-known investors" sub={investors.length ? `What ${COUNT_WORDS[investors.length] ?? investors.length} managers last disclosed` : 'What managers last disclosed'} />
+      <div data-follows-text className="space-y-3 pb-28 xl:pb-6">
+        <PageHeader title="Well-known investors" sub={investors.length ? `What ${COUNT_WORDS[investors.length] ?? investors.length} managers last disclosed` : 'What managers last disclosed'} backHref="/" />
         {failed ? (
           <section aria-label="Data unavailable" className="space-y-3">
-            <Notice kind="trouble" headline="Data unavailable" lines={['Lyra could not read the 13F filings.', 'Nothing is shown in its place.']} />
+            <Notice kind="trouble" headline="The 13F filings could not be read just now." lines={['Nothing is shown in its place.']} />
             <TryAgain />
           </section>
         ) : <InvestorRadar investors={investors} themesBySlug={themesBySlug} smallCapSymbols={smallCapSymbols} filingsConnected={data.mode !== 'solo'} companies={companies} opens={opens} groups={groupsBySymbol(tickers)} />}

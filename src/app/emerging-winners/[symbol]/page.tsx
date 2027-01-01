@@ -6,10 +6,13 @@ import { RunUnread } from '@/components/emerging-winner/NoRun';
 import { OpenedName } from '@/components/emerging-winner/EmergingWinnerView';
 import { NoRun } from '@/components/emerging-winner/NoRun';
 import { getDashboardData } from '@/lib/data';
-import { loadEmergingWinnerQueue } from '@/lib/emerging-winner/load';
+import { loadEmergingWinnerName } from '@/lib/emerging-winner/load';
 import { emergingNames } from '@/lib/emerging-winner/names';
 import { runDay, runTime } from '@/lib/emerging-winner/run-time';
-import { nameLine } from '@/lib/emerging-winner/words';
+import { readAbout } from '@/lib/emerging-winner/about';
+import { withFiled } from '@/lib/emerging-winner/filed';
+import { rowOf } from '@/lib/emerging-winner/list';
+import { themeOfName } from '@/lib/emerging-winner/themes';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,13 +31,13 @@ export async function generateMetadata({ params }: { params: Promise<{ symbol: s
 export default async function EmergingWinnerNamePage({ params }: { params: Promise<{ symbol: string }> }) {
   const { symbol: raw } = await params;
   const symbol = decodeURIComponent(raw).toUpperCase();
-  const [data, queue] = await Promise.all([getDashboardData(), loadEmergingWinnerQueue()]);
+  const [data, queue, about] = await Promise.all([getDashboardData(), loadEmergingWinnerName(symbol), readAbout(symbol)]);
   const back = <PageHeader title={symbol} backFallback="/emerging-winners" />;
 
   if (queue.unavailable) {
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-3xl space-y-3">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-3">
           {back}
           <RunUnread />
         </div>
@@ -45,7 +48,7 @@ export default async function EmergingWinnerNamePage({ params }: { params: Promi
   if (queue.demo || queue.empty) {
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-3xl space-y-3">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-3">
           {back}
           <NoRun queue={queue} />
           <Action quiet wide href="/emerging-winners">Back to Rising names</Action>
@@ -60,7 +63,7 @@ export default async function EmergingWinnerNamePage({ params }: { params: Promi
     if (!TICKER.test(symbol)) notFound();
     return (
       <AppShell data={data}>
-        <div className="mx-auto max-w-3xl space-y-3">
+        <div data-follows-text className="mx-auto max-w-3xl space-y-3">
           {back}
           <Notice
             kind="info"
@@ -73,12 +76,13 @@ export default async function EmergingWinnerNamePage({ params }: { params: Promi
     );
   }
   const names = emergingNames(data.signals ?? [], data.tickers ?? []);
+  const themed = themeOfName(result.symbol);
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px]">
-        <PageHeader title={result.symbol} sub={nameLine(result.archetype, names[result.symbol])} backFallback="/emerging-winners" />
-        <OpenedName result={result} demo={false} />
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px]">
+        <PageHeader title={result.symbol} sub={rowOf(result, names[result.symbol], undefined, themed && { theme: themed.theme.slug, company: themed.company }).line ?? undefined} backFallback="/emerging-winners" />
+        <OpenedName result={result} demo={false} about={withFiled(about, result.company, queue.generated_at)} theme={themed?.theme} />
         <SourceLine words={`Emerging Winner model, test run${queue.generated_at ? ` ${runDay(queue.generated_at)}` : ''}`} href="/models" />
       </div>
     </AppShell>

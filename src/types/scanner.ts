@@ -1,3 +1,4 @@
+import type { ScoreRuleKey } from '@/lib/score-model';
 export type SignalStatus =
   | 'strong_setup'
   | 'watchlist_setup'
@@ -36,6 +37,18 @@ export interface ScoreBreakdown {
   volumeScore: number | null;
 }
 
+/** The reading behind each part of a score. null = not measured. */
+export interface ScoreReadings {
+  rsi: number | null;
+  macdHistogram: number | null;
+  /** Percent above the 60-day low. */
+  distanceFromLow: number | null;
+  /** Percent above or below the 200-day average. */
+  priceVsSma200: number | null;
+  /** Times the 20-day average volume. */
+  volumeRatio: number | null;
+}
+
 export interface SignalRow {
   symbol: string;
   companyName: string;
@@ -54,6 +67,29 @@ export interface SignalRow {
   lifecycleState: LifecycleState;
   signalType: string;
   scoreBreakdown: ScoreBreakdown;
+  /** This day's score or the one before was saved, and its figures no longer give it: the saved score stands, with no parts. */
+  savedScoreDiffers?: boolean;
+  /** Created only for adjacent sessions scored together in the same daily calculation. Never join stored scores. */
+  dailyComparison?: {
+    symbol: string; from: string; to: string; before: ScoreBreakdown;
+    /** The rules each score was worked out with. Without them, or when they differ, the two are not compared. */
+    rules?: { before: string; after: string };
+    /** Only the rules whose points changed. */
+    moved?: { rule: ScoreRuleKey; before: number; after: number }[];
+    /** What the engine read on the earlier day. The later day's are this row's own. */
+    readings?: ScoreReadings;
+    /** The same two days before the later one: two of the rules compare with that day. */
+    twoBefore?: Pick<ScoreReadings, 'rsi' | 'macdHistogram'>;
+  } | null;
+  /** A stored scan's own earlier scan, as the worker kept it. Absent on scans from before it was kept. */
+  scanComparison?: {
+    from: string;
+    to: string;
+    rules: { before: string; after: string };
+    before: ScoreBreakdown;
+    /** A trading day was missed between the two scans, so the change in score is not one step. */
+    skipped?: true;
+  } | null;
   close: number;
   priceChange1h: number;
   /** The latest session's move in percent, against the session before it. NaN when that is not known, never 0. */
@@ -107,6 +143,8 @@ export interface SignalRow {
   scoredDay?: string | null;
   /** Exchange day of the latest price bar, which can be newer than the scored bar. */
   priceDay?: string | null;
+  /** It has no new price while the rest do, so it is in no ranking, band or shortlist (`DashboardData.late`). */
+  late?: true;
   explanation: SignalExplanation;
   summary: {
     rsi: string;
@@ -137,6 +175,8 @@ export interface ScannerRun {
    * read. They have no stored row (the database keeps only scored ones). Null when the run did not record them.
    */
   unscored?: { tooLittleData: string[]; other: string[] } | null;
+  /** The US names with no new price, from that run or on the page, of how many the run covers. Null when not known. */
+  late?: { names: string[]; of: number } | null;
   /** A newer scan has started and not finished: every figure above is from the last finished run. */
   scanning?: boolean;
 }
@@ -189,7 +229,7 @@ export interface PortfolioHolding {
   portfolioWeight: number;
   /** The score is the scan's own, from hourly prices, not the daily one the name's page shows. */
   hourlyScore?: true;
-  /** The only change read is a daily score's and the score is hourly, so there is none to show. Not a first scan. */
+  /** A change was read and cannot be shown: it is a daily score's beside an hourly one, or it spans a missing trading day or a change of scoring rules. Not a first scan. */
   changeLeftOut?: true;
   /** Set instead of portfolioWeight when two currencies are held: the weight within this holding's own. */
   currencyWeight?: number;
@@ -214,6 +254,8 @@ export interface PortfolioHolding {
   scanned?: boolean;
   /** Stamp of the newest bar or quote behind currentPrice (row 517); absent when there is none. */
   priceAsOf?: string | null;
+  /** The current price came from a point quote, independently of whether the name has a score. */
+  pointQuote?: boolean;
   priceBarDay?: string | null;
   priceFinal?: boolean;
   priceSessionDate?: string;
@@ -252,6 +294,10 @@ export interface WatchlistRow {
   levelNote?: string;
   /** The level could not be checked: no trigger and no distance, and targetBuyZone is what was typed. */
   levelUnchecked?: boolean;
+  /** The start of the newest hourly bar the scan saved for this name: what its level was last compared with. */
+  levelBarAt?: string;
+  /** When the level was set. The scan leaves out a level set after the hour closed. */
+  levelSetAt?: string;
   currentPrice: number;
   /** The day's change in percent, or null when there is no day change yet (one daily bar, or no quote). */
   dayChangePct?: number | null;
@@ -264,6 +310,8 @@ export interface WatchlistRow {
   alertScanScore?: number;
   /** A hand-added account name can have only its personal scan overlay, with no shared name-page score. */
   scanScoreOnly?: boolean;
+  /** A change was read, but it spans a missing trading day or a change of scoring rules. Not a first scan. */
+  changeLeftOut?: true;
   /** null = a first scan, or no score: never "+0" or "flat". */
   scoreDelta: number | null;
   /** True while the session is open: the score is a finished day's, beside a live price (see scoredThrough). */
@@ -285,6 +333,8 @@ export interface WatchlistRow {
   scanned?: boolean;
   /** Stamp of the newest bar or quote behind currentPrice (row 517); absent when there is none. */
   priceAsOf?: string | null;
+  /** The current price came from a point quote, independently of whether the name has a score. */
+  pointQuote?: boolean;
   priceBarDay?: string | null;
   priceFinal?: boolean;
   priceSessionDate?: string;
@@ -322,6 +372,13 @@ export interface SignalChangeRead {
   momentum?: string;
 }
 
+/** A US name with no new price. `priceDay` is the exchange's day of the last one Lyra has. */
+export interface LateName {
+  symbol: string;
+  companyName: string;
+  priceDay: string | null;
+}
+
 export interface DashboardData {
   generatedFrom: 'supabase' | 'demo';
   /** The day's exchange rate, the account currency and cash behind the book total - the same on every surface (row 297). */
@@ -346,6 +403,13 @@ export interface DashboardData {
   lookAround?: true;
   latestRun: ScannerRun;
   signals: SignalRow[];
+  /** Live mode: the names `latestRun.late` counts. One with a price from days ago has no row in `signals`. */
+  late?: LateName[];
+  /**
+   * The row of the one name a page asked for, when its last scan is too old for `signals`: that name's own page still has
+   * its last price to show. It is in no list. Marked `late` unless the page's own daily read is up to date.
+   */
+  asked?: SignalRow;
   alerts: AlertRow[];
   tickers: TickerSetting[];
   /** Live mode: symbols Lyra has switched off. They are in no list above. */

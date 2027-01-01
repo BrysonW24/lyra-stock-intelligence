@@ -8,7 +8,7 @@
  * key, if entered, also stays in this browser and overrides the hosted server key.
  */
 
-import { OWN_NAMES, isVisitor, ownKey, readOwn, removeOwn, writeOwn, type OwnName } from '@/lib/device-owner';
+import { OWN_NAMES, RESEARCH_QUESTIONS, SAVED_QUESTIONS, SAVED_RESEARCH, researchQuestionsKey, savedQuestionKey, savedResearchKey, isVisitor, ownKey, readOwn, removeOwn, writeOwn, type OwnName } from '@/lib/device-owner';
 
 /**
  * 'hosted' = Lyra's server-side OpenAI beta key; 'free' = a free/open provider selected by the
@@ -197,12 +197,14 @@ export const CLEAR_LOCAL_REMOVES = [
   'Your holdings',
   'Your watchlist',
   'Your plan for each holding',
+  'Practice trades kept on this device',
   'Your trade log and the reasons you wrote',
   'Your profile (name, email, currency, region)',
   'Your PIN lock',
   'Any AI key you entered',
   'Your community voting key',
   'The tickers you recently opened or searched',
+  'When you last opened the news',
   'Your preferences, alert settings and screen layout',
   'Saved prompts, research notes and setup answers',
   'Your lesson progress',
@@ -225,9 +227,13 @@ const LOCAL_COPY_KEYS: Readonly<Record<string, 'all' | readonly string[]>> = {
   'lyra.holding.plans': 'all',
   'lyra.trades.logs': 'all',
   'lyra.trade.reasons': 'all',
+  // Practice trades on a site with no accounts (src/lib/practice-on-device.ts).
+  'lyra.practice.book': 'all',
   'lyra.changes': 'all',
   'lyra.recent.tickers.v1': 'all',
   'lyra.recent.off': 'all',
+  // The news pages' last visit (src/lib/news/last-look.ts): times only, never which stories were opened.
+  'lyra.news.seen': 'all',
   // Learn's lesson progress (src/lib/learn-progress.ts): lessons and the days they were finished.
   'lyra.learn.progress': 'all',
   // The level chosen on Your learning path (src/lib/learn-level.ts): one of three words.
@@ -243,6 +249,8 @@ const LOCAL_COPY_KEYS: Readonly<Record<string, 'all' | readonly string[]>> = {
   [KEYS.notifications]: ['telegramEnabled', 'telegramChatId', 'whatsappPhone'],
   [KEYS.agent]: 'all',
   'lyra.preferences.v1': 'all',
+  // Which horizon's places the lists show (src/lib/preferences/place-view-save.ts): one of three words.
+  'lyra.places.view': 'all',
   'lyra.alertPrefs': 'all',
   'lyra.notificationPrefs.v1': 'all',
   'lyra.chartIndicators.v2': 'all',
@@ -252,8 +260,9 @@ const LOCAL_COPY_KEYS: Readonly<Record<string, 'all' | readonly string[]>> = {
   'lyra.metricStripOrder.v1': 'all',
   'lyra.momentumSlots': 'all',
   'lyra.nav.primaries.v1': 'all',
-  'lyra.savedPrompts.v1': 'all',
-  'lyra.researchQueue.v1': 'all',
+  [SAVED_QUESTIONS]: 'all',
+  [SAVED_RESEARCH]: 'all',
+  [RESEARCH_QUESTIONS]: 'all',
   'lyra.onboarding.summary': 'all',
   'lyra.onboarding.progress': 'all',
 };
@@ -276,7 +285,7 @@ export function buildLocalCopy(storage: Storage, now: Date = new Date()): LocalC
   const data: Record<string, unknown> = {};
   for (const [key, allowed] of Object.entries(LOCAL_COPY_KEYS)) {
     // The reader's own values, never another account's, under the plain name.
-    const at = isOwn(key) ? ownKey(key) : key;
+    const at = key === SAVED_QUESTIONS ? savedQuestionKey() : key === SAVED_RESEARCH ? savedResearchKey() : key === RESEARCH_QUESTIONS ? researchQuestionsKey() : isOwn(key) ? ownKey(key) : key;
     const raw = at && storage.getItem(at);
     if (!raw) continue;
     let value: unknown = raw;

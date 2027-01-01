@@ -10,12 +10,22 @@ import { reader, signIn } from './session';
  */
 const SAM = 'sam@example.test';
 
-/** What a person could not read or press: sideways scroll, and any press area under 44. */
+/**
+ * What a person could not read or press: sideways scroll, and any press area under 44. One thing is left out: the email
+ * kept in the new PIN form for a password manager, which nobody can see, reach with Tab or hear. All three must be true,
+ * so a real control that shrank is still listed. It is known by being cut out of sight and not by its size: on a phone
+ * every input is at least 28px high, seen or not.
+ */
 const faults = (page: Page) => page.evaluate(() => {
+  const forNobody = (thing: HTMLElement) => {
+    const { position, clip } = getComputedStyle(thing);
+    const cutAway = position === 'absolute' && /^rect\((0(px)?[\s,]*){4}\)$/.test(clip);
+    return cutAway && thing.tabIndex < 0 && thing.closest('[aria-hidden="true"]') !== null;
+  };
   const area = (thing: Element, side: 'width' | 'height') => Math.max(thing.getBoundingClientRect()[side], parseFloat(getComputedStyle(thing, '::after')[side]) || 0);
   return {
     sideways: Math.max(0, document.documentElement.scrollWidth - innerWidth),
-    small: [...document.querySelectorAll('main button, main a, main input')].filter((thing) => area(thing, 'height') < 43.5).map((thing) => thing.textContent || thing.getAttribute('name')),
+    small: [...document.querySelectorAll<HTMLElement>('main button, main a, main input')].filter((thing) => area(thing, 'height') < 43.5 && !forNobody(thing)).map((thing) => thing.textContent || thing.getAttribute('name')),
   };
 });
 const NONE = { sideways: 0, small: [] };
@@ -59,6 +69,8 @@ for (const width of [320, 375, 1280]) {
       await page.context().addCookies([{ name: 'lyra_new_pin', value: '1', domain: 'localhost', path: '/auth' }]);
       await page.goto('/auth/new-pin');
       await expect(page.getByRole('progressbar', { name: 'Forgot your PIN' })).toHaveAttribute('aria-valuetext', '3 of 3');
+      // The form says whose PIN this is, so a phone saves it over the right sign-in.
+      await expect(page.locator('main form input[autocomplete="username"]')).toHaveValue('alerts-reader@example.test');
       // One real field drawn as six boxes: typing fills them from the left, and a paste of all six lands whole.
       const newPin = page.getByLabel('New PIN');
       await newPin.click();
@@ -99,6 +111,48 @@ for (const width of [320, 375, 1280]) {
       // The page is closed once the PIN is saved.
       await page.goto('/auth/new-pin');
       await expect(page.getByText('That link did not work')).toBeVisible();
+    });
+  }
+}
+
+/** The lock on this device, and the sheet its "Forgot PIN?" link opens (frames 10 and 11). Nothing goes until its button is pressed. */
+const LOCK = 'lyra.account.lock';
+for (const width of [320, 375, 1280]) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`a forgotten device PIN says what a reset clears, at ${width} in ${theme}`, async ({ page }, { project }) => {
+      await page.setViewportSize({ width, height: width < 700 ? 812 : 900 });
+      await page.addInitScript((chosen) => window.localStorage.setItem('lyra-theme', chosen), theme);
+      const shot = async (name: string) => {
+        await expectNoCrash(page);
+        await page.screenshot({ path: `signed-in-pictures/forgot-pin/${name}-${project.name}-${width}-${theme}.png` });
+      };
+      const kept = () => page.evaluate((key) => window.localStorage.getItem(key), LOCK);
+
+      await signIn(page, reader('alerts-reader@example.test'));
+      await page.goto('/account/data');
+      await page.evaluate((key) => window.localStorage.setItem(key, JSON.stringify({ enabled: true, pinHash: 'made-up' })), LOCK);
+      await page.reload();
+      const locked = page.getByRole('heading', { name: 'Lyra is locked' });
+      await expect(locked).toBeVisible();
+      await shot('10-locked');
+
+      const opener = page.getByRole('button', { name: 'Forgot PIN? Reset this device' });
+      await opener.click();
+      const sheet = page.getByRole('dialog', { name: 'Reset this device?' });
+      await expect(sheet.getByText('Your account, and everything saved to it')).toBeVisible();
+      await expect(sheet.getByText('It cannot be undone.')).toBeVisible();
+      for (const button of await sheet.getByRole('button').all()) expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(43.5);
+      await shot('11-reset');
+
+      await sheet.getByRole('button', { name: 'Cancel' }).click();
+      await expect(sheet).toHaveCount(0);
+      await expect(locked).toBeVisible();
+      expect(await kept()).not.toBeNull();
+
+      await opener.click();
+      await sheet.getByRole('button', { name: 'Reset this device' }).click();
+      await expect(locked).toHaveCount(0);
+      await expect.poll(kept).toBeNull();
     });
   }
 }

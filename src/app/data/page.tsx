@@ -1,11 +1,9 @@
-import { PageHeader } from '@/components/ScreenKitForms';
 import { AppShell } from '@/components/AppShell';
 import { readScannerHealth } from '@/app/api/health/scanner';
 import { ScanHealthPanel } from '@/components/data/ScanHealthPanel';
 import { StoredDataView } from '@/components/data/StoredDataView';
 import { getDashboardData } from '@/lib/data';
-import { env } from '@/lib/env';
-import { getStoredTables, storedDataSub, storedIndexNames } from '@/lib/stored-tables';
+import { getStoredTables, storedIndexNames } from '@/lib/stored-tables';
 import { savedZone } from '@/lib/local-day-server';
 
 export const metadata = { title: 'Stored data' };
@@ -18,12 +16,8 @@ export default async function StoredDataPage() {
   const names = Object.fromEntries((data.signals ?? []).map((s) => [s.symbol, { company: s.companyName, industry: industry.get(s.symbol) }]));
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
-        <PageHeader title="Stored data" sub={storedDataSub(tables, Boolean(env.NEXT_PUBLIC_SUPABASE_URL && env.NEXT_PUBLIC_SUPABASE_ANON_KEY))} />
-        <StoredDataView tables={tables} zone={zone} names={names} indexes={storedIndexNames()} />
-        {/* Not in explore-data.html: the scan check came after the render, so it follows the drawn page. */}
-        <ScanHealthPanel scan={scan} />
-      </div>
+      {/* The scan check is not in explore-data-v3.html: it came after the drawing, so it follows the drawn page. */}
+      <StoredDataView tables={tables} readAt={new Date().toISOString()} zone={zone} names={names} indexes={storedIndexNames()} after={<ScanHealthPanel scan={scan} />} />
     </AppShell>
   );
 }

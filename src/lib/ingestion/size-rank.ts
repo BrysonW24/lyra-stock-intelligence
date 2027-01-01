@@ -34,6 +34,8 @@ export interface SizeRank {
   /** SEC's own words for the industry. */
   industry: string;
   usd: number;
+  /** The listing whose price the size is worked out from, when it is another of the company's than the one asked for. */
+  sizedBy?: string;
   /** The day the company counted its shares, YYYY-MM-DD. */
   sharesOn: string;
   /** The oldest and newest trading day of the prices behind the sizes compared. Null when the day of any of them is not known. */
@@ -61,7 +63,7 @@ export function rankBySize(symbol: string, tickers: readonly Scanned[], signals:
   if (!prices.has(symbol) || !scanned.includes(symbol) || scanned.some((name) => !fresh.has(name))) return null;
 
   // One entry a company, by its SEC number, with the size of whichever of its listings has one.
-  const companies = new Map<unknown, { usd: number; sharesOn: string; priceOn: string | null } | null>();
+  const companies = new Map<unknown, { name: string; usd: number; sharesOn: string; priceOn: string | null } | null>();
   let why: NoFigure = 'not_read_yet';
   for (const name of scanned) {
     const other = fresh.get(name)!;
@@ -74,7 +76,7 @@ export function rankBySize(symbol: string, tickers: readonly Scanned[], signals:
     if (other.sic !== mine.sic) continue;
     const size = figuresAt(price!, values[name], now.getTime()).companyValue;
     if (name === symbol && size.value === null) why = size.reason;
-    companies.set(company, companies.get(company) ?? (size.value === null ? null : { usd: size.value, sharesOn: size.shares.date, priceOn: priceDays.get(name) ?? null }));
+    companies.set(company, companies.get(company) ?? (size.value === null ? null : { name, usd: size.value, sharesOn: size.shares.date, priceOn: priceDays.get(name) ?? null }));
   }
   const sized = [...companies.values()].filter((size) => size !== null);
   const ours = companies.get(mine.cik);
@@ -88,6 +90,7 @@ export function rankBySize(symbol: string, tickers: readonly Scanned[], signals:
       withoutSize: companies.size - sized.length,
       industry: mine.industry,
       usd: ours.usd,
+      ...(ours.name === symbol ? {} : { sizedBy: ours.name }),
       sharesOn: ours.sharesOn,
       pricesOn: days.length === sized.length ? { from: days[0]!, to: days.at(-1)! } : null,
     },
@@ -100,17 +103,20 @@ interface Query extends PromiseLike<{ data: unknown; error: unknown }> {
   limit(count: number): Query;
 }
 
+/** Every scanned company's industry in SEC's own code and words. Null when the read did not come back. */
+export async function readIndustries(db: FactsDb): Promise<IndustryRow[] | null> {
+  const { data, error } = await (db.from('company_facts') as Query).select('symbol,value,read_at').eq('fact', 'sits').limit(1000);
+  return error || !Array.isArray(data) ? null : (data as IndustryRow[]);
+}
+
 /** One small read of every scanned company's industry. 'unread' when it did not come back. */
 export async function readSizeRank(db: FactsDb | null, symbol: string, tickers: readonly Scanned[], signals: readonly Priced[], now = new Date()): Promise<RankAnswer | 'unread'> {
   if (!db) return 'unread';
   try {
-    const [industries, values] = await Promise.all([
-      (db.from('company_facts') as Query).select('symbol,value,read_at').eq('fact', 'sits').limit(1000),
-      readCompanyValues(),
-    ]);
+    const [industries, values] = await Promise.all([readIndustries(db), readCompanyValues()]);
     // The sizes answer a failed read with no rows at all, and once stored there is never none.
-    if (industries.error || !Array.isArray(industries.data) || Object.keys(values).length === 0) return 'unread';
-    return rankBySize(symbol, tickers, signals, industries.data as IndustryRow[], values, now);
+    if (!industries || Object.keys(values).length === 0) return 'unread';
+    return rankBySize(symbol, tickers, signals, industries, values, now);
   } catch {
     return 'unread';
   }

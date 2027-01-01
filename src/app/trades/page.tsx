@@ -1,5 +1,4 @@
 import { AppShell } from '@/components/AppShell';
-import { PageHeader } from '@/components/ScreenKitForms';
 import { TradeLogView } from '@/components/trades/TradeLogView';
 import { readOwnNames } from '@/lib/added-names';
 import { getDashboardData } from '@/lib/data';
@@ -34,9 +33,8 @@ export default async function TradesPage() {
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-4xl space-y-3 pb-28 xl:pb-6">
-        <PageHeader title="Trade log" />
-        <TradeLogView solo={solo} names={names} />
+      <div data-follows-text className="mx-auto max-w-2xl pb-28 lg:max-w-[1160px] xl:pb-6">
+        <TradeLogView solo={solo} names={names} data={data} />
       </div>
     </AppShell>
   );

@@ -8,12 +8,15 @@ import { OpeningRow, PageHeader, Sheet, TextField } from '@/components/ScreenKit
 import { Sentences } from '@/components/Sentences';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
 import { formatSignedPercent } from '@/lib/format';
-import { orderPriceWords, type OrderPriceFrom } from '@/lib/mark-price';
+import { orderPriceWords, soldAtOldPriceWords, type OrderPriceFrom } from '@/lib/mark-price';
 import { wholeMoneyNamed } from '@/lib/money-named';
 import { PaperAccountPanel, cashText, hasPaperTrades, sharePrice } from './PaperAccountPanel';
 import { loadAi } from '@/lib/account';
+import { practiceFetch } from '@/lib/practice-on-device';
 import { PracticeOrder } from '@/components/practice/PracticeOrder';
-import { PracticeTicket } from '@/components/practice/PracticeTicket';
+import { PracticeTicket, type TicketStart } from '@/components/practice/PracticeTicket';
+import { ShortView } from '@/components/practice/ShortView';
+import { StartAgain } from '@/components/practice/StartAgain';
 import { freeCash } from '@/lib/trading/waiting-orders';
 import { PaperTickerInput } from './PaperTickerInput';
 import { PracticeApprove, PracticeStopped, ReadLines } from './PracticeApprove';
@@ -21,9 +24,10 @@ import { levelOf, levelWrong } from '@/components/practice/level';
 import { Insight } from '@/components/Insight';
 import { HowItWorksPanel } from './HowItWorksPanel';
 import { readinessWords } from './readiness-words';
-import { FlagsPanel } from './FlagsPanel';
+import { alertsLine, FlagsPanel, type Alerts } from './FlagsPanel';
 import { CliPanel } from './CliPanel';
 import type { PaperBotStart } from '@/lib/trading/paper-bot-link';
+import type { PracticeFormStart } from '@/lib/trading/practice-form';
 import { runErrorText, type Account, type Action as PaperAction, type BotRun, type CliEntry, type Flag, type Intent, type MarketQuote } from './paper-bot-types';
 
 /**
@@ -96,7 +100,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
    * The company and shares the page's address named (src/lib/trading/paper-bot-link.ts). The draft opens on them and
    * that is all: nothing is proposed until the person presses it. Read once, when the page opens.
    */
-  start?: PaperBotStart;
+  start?: PaperBotStart & Partial<Pick<PracticeFormStart, 'cameFrom' | 'noneFit'>>;
   /** Nobody is signed in on a site with accounts: position alerts are kept per account, so they are not asked for. */
   guest?: boolean;
 }) {
@@ -113,13 +117,15 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const stop = typedStop.symbol === symbol ? typedStop.price : '';
   const [reviewedPrice, setReviewedPrice] = useState<OrderPriceFrom | null>(null);
   const [liveQuote, setLiveQuote] = useState<MarketQuote | null>(null);
-  const [alertsOn, setAlertsOn] = useState(true);
   const [tour, setTour] = useState(false);
   const [form, setForm] = useState(Boolean(start));
   /** "Propose a practice trade" opens the ticket, which asks no AI. The form is for the tour and for a link that names a company. */
-  const [ticket, setTicket] = useState<{ symbol: string; limit: number } | boolean>(false);
+  const [ticket, setTicket] = useState<TicketStart | boolean>(false);
   /** The waiting or finished order whose own screen is up. */
   const [order, setOrder] = useState<string | null>(null);
+  /** The pretend short whose own screen is up, open or over. */
+  const [short, setShort] = useState<string | null>(null);
+  const [startingAgain, setStartingAgain] = useState(false);
   const [opened, setOpened] = useState<string[]>([]);
   useEffect(() => setOpened(openedOrders()), []);
   const [loading, setLoading] = useState(true);
@@ -128,6 +134,13 @@ export function PaperBotView({ isTour, guest = false, start }: {
   /** The last read of the account said nobody is signed in. */
   const [signedOut, setSignedOut] = useState(false);
   const [closeError, setCloseError] = useState('');
+  // What a sale at an old price sold, and the day its price is from.
+  const [soldOld, setSoldOld] = useState('');
+  // The sheet a sale is made in closes over the positions, so its answer is brought into view there.
+  const saleAnswer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (closeError || soldOld) saleAnswer.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [closeError, soldOld]);
   const [details, setDetails] = useState(false);
   const [attempt, setAttempt] = useState(false);
   const [run, setRun] = useState<BotRun | null>(null);
@@ -144,7 +157,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
   useEffect(() => {
     if (!showHow) setTypedInSheet(false);
   }, [showHow]);
-  const [flags, setFlags] = useState<Flag[]>([]);
+  const [flags, setFlags] = useState<Alerts>(guest ? 'signed-out' : 'checking');
   const [channels, setChannels] = useState<string[]>([]);
   const [cliLog, setCliLog] = useState<CliEntry[]>([]);
   const [cliInput, setCliInput] = useState('');
@@ -156,7 +169,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
 
   const loadAccount = useCallback(async () => {
     try {
-      const res = await fetch('/api/trading/paper-account', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
+      const res = await practiceFetch('/api/trading/paper-account', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
       if (res.ok) {
         const read = (await res.json()) as Account;
         setSignedOut(read.signedOut === true);
@@ -176,16 +189,23 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const noAlerts = useRef(guest);
   const loadNotifications = useCallback(async () => {
     if (noAlerts.current) return;
+    // A missed read leaves the last good list in place. With none yet, it says so and never that there are none.
+    const missed = (was: Alerts): Alerts => (typeof was === 'string' ? 'failed' : was);
     try {
-      const res = await fetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
-      if (res.status === 401) noAlerts.current = true;
+      const res = await practiceFetch('/api/trading/notifications', { signal: AbortSignal.timeout(READ_LIMIT_MS) });
+      if (res.status === 401) {
+        noAlerts.current = true;
+        setFlags('signed-out');
+        return;
+      }
+      if (!res.ok) setFlags(missed);
       if (res.ok) {
-        const d = (await res.json()) as { flags: Flag[]; channels: string[] };
-        setFlags(d.flags ?? []);
+        const d = (await res.json()) as { flags?: Flag[]; channels?: string[] };
+        setFlags(Array.isArray(d.flags) ? d.flags : missed);
         setChannels(d.channels ?? []);
       }
     } catch {
-      // A missed flags poll leaves the last good reading in place.
+      setFlags(missed);
     }
   }, []);
 
@@ -232,14 +252,18 @@ export function PaperBotView({ isTour, guest = false, start }: {
     if (closing) return;
     setClosing(symbol);
     setCloseError('');
+    setSoldOld('');
     try {
       const ai = loadAi();
-      const result = await fetch('/api/trading/paper-bot/command', {
+      const result = await practiceFetch('/api/trading/paper-bot/command', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: `close ${symbol}`, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
       });
-      if (!result.ok || !(await result.json()).ok) setCloseError('Could not close that practice position. Check the account before trying again.');
+      const reply = result.ok ? await result.json() : null;
+      if (!reply?.ok) setCloseError('Could not close that practice position. Check the account before trying again.');
+      // Said only for a sale at an old price, with the day the server sold it at.
+      else if (typeof reply.sold?.symbol === 'string' && typeof reply.sold.quantity === 'number' && typeof reply.sold.oldPriceDay === 'string') setSoldOld(soldAtOldPriceWords(reply.sold));
     } catch {
       setCloseError('Connection lost. Check the practice account before trying again.');
     } finally {
@@ -257,7 +281,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setCliInput('');
     try {
       const ai = loadAi();
-      const res = await fetch('/api/trading/paper-bot/command', {
+      const res = await practiceFetch('/api/trading/paper-bot/command', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ line: cmd, draft: cliDraft.current ?? undefined, ai: { provider: ai.provider, apiKey: ai.apiKey, model: ai.model } }),
@@ -277,14 +301,17 @@ export function PaperBotView({ isTour, guest = false, start }: {
   async function call(action: PaperAction, body: Record<string, unknown>) {
     setBusy(action);
     try {
-      const res = await fetch('/api/trading/paper-bot', {
+      const res = await practiceFetch('/api/trading/paper-bot', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action, tour, ...body }),
       });
       return (await res.json()) as BotRun;
     } catch {
-      return { ok: false, reason: 'network' } as BotRun;
+      // Use the state at approval. A later account refresh cannot tell us if the fill went through.
+      if (action !== 'execute') return { ok: false, reason: 'network' } as BotRun;
+      const reason = tour ? 'example_unconfirmed' : guest || signedOut ? 'guest_unconfirmed' : 'fill_unconfirmed';
+      return { ok: false, reason } as BotRun;
     } finally {
       setBusy(null);
     }
@@ -333,7 +360,17 @@ export function PaperBotView({ isTour, guest = false, start }: {
       setRun({ ok: false, reason: approved.reason ?? 'The proposal could not be approved. Review it again.' });
       return;
     }
-    const filled = await call('execute', { intent: approved.intent, token: approved.token });
+    // The idea is the link's only while the order is for the company the link named.
+    const cameFrom = (approved.intent.symbol === start?.symbol && start.cameFrom) || 'own_idea';
+    const filled = await call('execute', { intent: approved.intent, token: approved.token, ...(tour ? {} : { idea: { cameFrom } }) });
+    // Nothing is bought until the market opens, so the order's own screen says what waits.
+    if (filled.waits) {
+      setForm(false);
+      resetProposal();
+      setOrder(filled.waits.id);
+      void loadAccount();
+      return;
+    }
     setRun(filled);
     setToken(null);
     if (!tour) {
@@ -347,6 +384,8 @@ export function PaperBotView({ isTour, guest = false, start }: {
   const ended = signedOut && !guest;
   // The starting money of an account nobody is signed in to is not this reader's, so it is not drawn.
   const notTheirs = ended && account?.signedOut === true;
+  /** Not even one share of the company the link named fits. It says nothing of another one typed over it. */
+  const noneFit = !tour && symbol === start?.symbol ? start.noneFit : undefined;
   const estimate = liveQuote?.price && quantity ? liveQuote.price * quantity : null;
   // With a share in no total, or a sale whose result is not known, what is free is not known.
   const free = account && !account.notCounted ? freeCash(account) : null;
@@ -387,14 +426,28 @@ export function PaperBotView({ isTour, guest = false, start }: {
     setOrder(null);
     void loadAccount();
   };
+  const openShort = (id: string) => {
+    setTicket(false);
+    setShort(id);
+  };
+  /** Back to the account, read again: a short bought back or a new account changes all of it. */
+  const backToAccount = () => {
+    setShort(null);
+    setStartingAgain(false);
+    void loadAccount();
+  };
+  if (short) return <div className="mx-auto max-w-xl pb-8"><ShortView key={short} id={short} onClose={backToAccount} /></div>;
+  if (startingAgain) return <div className="mx-auto max-w-xl pb-8"><StartAgain onClose={backToAccount} onStarted={backToAccount} /></div>;
   if (order) {
-    return <div className="mx-auto max-w-xl pb-8"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(symbol, limit) => { setOrder(null); setTicket({ symbol, limit }); }} /></div>;
+    return <div data-follows-text className="mx-auto max-w-xl pb-8 lg:has-[[data-open-bought]]:max-w-[1160px]"><PracticeOrder key={order} id={order} onClose={closeOrder} onAgain={(start) => { setOrder(null); setTicket(start); void loadAccount(); }} /></div>;
   }
-  if (ticket) return <div className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} onPlaced={openOrder} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
+  if (ticket) return <div data-follows-text className="mx-auto max-w-xl pb-8"><PracticeTicket start={ticket === true ? undefined : ticket} held={account?.positions} onPlaced={openOrder} onShorted={account?.shortsKept ? openShort : undefined} onClose={closeTicket} onExample={startTour} signedOut={unsaved} needsCurrency={needsCurrency} /></div>;
 
-  return <div className="mx-auto max-w-xl space-y-3 pb-8">
+  // The account takes the width of a laptop once it has something for two columns. An order stays one narrow column.
+  const wide = !form && !guest && !notTheirs && !needsCurrency && (!account || hasPaperTrades(account));
+  return <div data-follows-text className={`mx-auto max-w-xl space-y-3 pb-8 ${wide ? 'lg:max-w-[1160px]' : ''}`}>
     <PageHeader title={form ? 'Practice trade' : 'Practice account'} onBack={form ? exit : undefined} />
-    <p className="px-1"><Tag>Pretend money</Tag></p>
+    <p className="flex flex-wrap gap-[8px] px-1"><Tag>Pretend money</Tag>{form && start?.fromAsk && symbol === start.symbol ? <Tag kind="plain">From Ask</Tag> : null}</p>
     {form ? <>
       {tour && <Notice headline="Practice tour." lines={["The price and checks are examples.", "No fill is saved."]} />}
       {unsaved && <Notice kind="caution" headline={NOT_SAVED.headline} lines={NOT_SAVED.lines} link={NOT_SAVED.link} />}
@@ -405,15 +458,22 @@ export function PaperBotView({ isTour, guest = false, start }: {
             onSymbolChange={setSymbol} onQuantityChange={setQuantityInput} onQuoteResolved={setLiveQuote} />
           {!tour && <TextField compact label={`Stop${liveQuote?.currency === 'USD' ? ' (US$)' : liveQuote?.currency === 'AUD' ? ' (A$)' : ''}, optional`} inputMode="decimal" value={stop} onChange={(price) => setTypedStop({ symbol, price })} placeholder="None" error={stopWrong && stopTooHigh ? <Sentences plain headline="That stop is not below the price." lines={[`A stop has to be under ${sharePrice(liveQuote!.price!, liveQuote!.currency)}.`]} /> : stopWrong} hint="For this check only: nothing is sold there and no alert is sent." />}
         </fieldset>
-        {!tour && liveQuote && <p className="text-sub text-ink-2">{liveQuote.symbol} · {liveQuote.name} · {liveQuote.currency} {liveQuote.price ?? 'Price unavailable'}
+        {!tour && liveQuote && <p className="text-sub text-ink-2">{liveQuote.symbol} · {liveQuote.name} · {liveQuote.price == null ? 'Price unavailable' : sharePrice(liveQuote.price, liveQuote.currency)}
           {liveQuote.changePercent != null && ` (${formatSignedPercent(liveQuote.changePercent, 2)})`}
           {liveQuote.price != null && ` ${quoteWhenWords(quoteWhen({ symbol: liveQuote.symbol, asOf: liveQuote.asOf, sessionDate: liveQuote.sessionDate }))}${liveQuote.source ? `, ${liveQuote.source}` : ''}`}</p>}
         {!tour && estimate !== null && <p className="text-sub">About {quoted(estimate)}. {free !== null && sameCurrency &&
           (estimate > free ? 'More than your cash.' : `Cash after: ${cashText(free - estimate, account?.currency)} before fees.`)}</p>}
-        <Action block disabled={!!busy || !quantity || !symbol.trim() || !!stopWrong} onClick={propose}>{busy ? 'Checking…' : 'Review practice trade'}</Action>
+        {noneFit && <Notice kind="caution" headline={`Not even one share of ${symbol} fits.`} lines={[noneFit, 'Type another ticker to try a different company.']} />}
+        <Action block disabled={!!busy || !quantity || !symbol.trim() || !!stopWrong || !!noneFit} onClick={propose}>{busy ? 'Checking…' : 'Review practice trade'}</Action>
       </section>}
       <div role="status" aria-live="polite" className="space-y-3">
-        {error && <Notice kind="trouble" headline="Could not run." lines={[runErrorText(run.reason)]} />}
+        {error && (run.reason === 'fill_unconfirmed'
+          ? <Notice kind="trouble" headline="Practice fill unconfirmed." lines={['Check the practice account before trying again.']} />
+          : run.reason === 'example_unconfirmed' || run.reason === 'guest_unconfirmed'
+            ? <Notice kind="trouble" headline={run.reason === 'example_unconfirmed' ? 'Could not show the example fill.' : 'Could not show the practice fill.'} lines={['Nothing was saved.', 'Check your connection and try again.']} />
+            : run.reason === 'network'
+              ? <Notice kind="trouble" headline={attempt ? 'Could not confirm approval.' : 'Could not review this practice trade.'} lines={['Check your connection and try again.']} />
+              : <Notice kind="trouble" headline="Could not run." lines={[runErrorText(run.reason)]} />)}
         {filled && run?.fill && <section className="terminal-panel space-y-1 rounded-panel p-4">
           <h2 className="text-title font-bold">{tour ? 'Example fill' : 'Practice trade filled'}</h2>
           <p>{run.fill.side} {run.fill.quantity} {run.fill.symbol} at {sharePrice(run.fill.fillPrice, run.fill.currency)}</p>
@@ -436,7 +496,7 @@ export function PaperBotView({ isTour, guest = false, start }: {
               : run.costs?.currencyCost === null && <p className="text-sub text-ink-3">This practice account has no currency set, so Lyra can&apos;t tell if money is changed.</p>}
             {!tour && intent && <OrderSource from={priceFrom} />}
           </section>
-          {canApprove ? <PracticeApprove run={run} symbol={symbol} tour={tour} unsaved={unsaved} onAddStop={busy || attempt ? undefined : resetProposal} /> : intent && gate?.blocking?.length ? <PracticeStopped run={run} /> : <ListCard label="Practice trade checks">
+          {canApprove ? <PracticeApprove run={run} symbol={symbol} tour={tour} unsaved={unsaved} onAddStop={busy || attempt ? undefined : resetProposal} /> : intent && gate?.blocking?.length ? <PracticeStopped run={run} free={!tour && sameCurrency ? free : null} money={quoted} /> : <ListCard label="Practice trade checks">
             <OpeningRow name="1 · Lyra’s read" second={readinessWords(verdict?.readiness)}>
               {verdict?.confidence != null && <p>Confidence {Math.round(verdict.confidence * 100)}%</p>}
               <ReadLines verdict={verdict} />
@@ -459,12 +519,12 @@ export function PaperBotView({ isTour, guest = false, start }: {
         <Action block onClick={resetProposal}>Change the order</Action>)}
       {!filled && <Action block quiet onClick={exit} disabled={!!busy}>Cancel</Action>}
     </> : <>
-      {closeError && <Notice kind="trouble" headline={closeError} />}
       {guest && <Notice headline={VISITOR.headline} lines={VISITOR.lines} link={VISITOR.link} />}
       {ended && <Notice kind="caution" headline={SIGNED_OUT.headline} lines={[notTheirs ? 'Sign in to see your practice account.' : 'These figures are from the last reading.']} link={SIGNED_OUT.link} />}
-      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} opened={opened} closing={closing} onClosePosition={closePosition}>
-        <OpeningRow name="Position alerts" icon={Bell} group="practice" second={alertsOn ? 'On' : 'Off'}>
-          <FlagsPanel flags={flags} channels={channels} alertsOn={alertsOn} onToggleAlerts={() => setAlertsOn(a => !a)} />
+      {notTheirs ? <Action wide onClick={() => setTicket(true)}>Propose a practice trade</Action> : <PaperAccountPanel account={account} loading={loading} stale={stale} onPropose={() => setTicket(true)} onOpenOrder={openOrder} onOpenShort={openShort} onStartAgain={() => setStartingAgain(true)} onReload={loadAccount} opened={opened} closing={closing}
+        saleAnswer={closeError || soldOld ? <div ref={saleAnswer} className="scroll-mb-[96px] scroll-mt-[76px]">{closeError ? <Notice kind="trouble" headline={closeError} /> : <Notice kind="good" headline={soldOld} />}</div> : undefined} onClosePosition={closePosition}>
+        <OpeningRow name="Practice alerts" icon={Bell} group="practice" second={alertsLine(flags)}>
+          <FlagsPanel flags={flags} channels={channels} />
         </OpeningRow>
         {!typedInSheet && (
         <OpeningRow name="Command line" icon={Terminal} group="practice" second="For people who type commands">

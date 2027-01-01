@@ -11,12 +11,13 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable
 
-from workers.indicators.compile import build_series, compile_day
+from workers.indicators.compile import WEEKLY, build_series, compile_day
 from workers.indicators.connections import compile_connections, load_connections
 from workers.indicators.registry import load_registry
 from workers.indicators.sources import fetch_all
 from workers.indicators.turning import theme_companies
 from workers.stock_scanner.config import load_settings
+from workers.stock_scanner.ended_listings import still_listed
 from workers.stock_scanner.log_safety import describe_error
 from workers.stock_scanner.logger import get_logger
 from workers.stock_scanner.supabase_repo import SupabaseRepository, every_row
@@ -49,7 +50,7 @@ def table_missing(client: Any, table: str) -> bool:
 def scan_list(client: Any) -> list[str]:
     """Lyra's US scan list, for breadth (VI06, VI07)."""
     rows = client.table("stock_tickers").select("symbol").eq("is_active", True).eq("scan_enabled", True).execute().data
-    return sorted({str(row.get("symbol") or "").upper() for row in rows or [] if row.get("symbol")})
+    return sorted({str(row.get("symbol") or "").upper() for row in still_listed(rows) if row.get("symbol")})
 
 
 def stored_latest(client: Any, today: date) -> dict[str, tuple[str, float | None]]:
@@ -217,9 +218,13 @@ def main() -> None:
     for item in result["sources_down"]:
         print(f"::warning::nothing could be read from {item['source']}: {item['charts']} charts missing"
               + (f", set aside, so a read needs {result['needed']}" if item["set_aside"] else ""))
-    if result["not_current"]:
-        names = ", ".join(f"{item['chart']} ({item['why']})" for item in result["not_current"])
-        print(f"::warning::{len(result['not_current'])} of {result['charts']} charts not current: {names}")
+    weekly = [item["chart"] for item in result["not_current"] if item["why"] == WEEKLY]
+    if weekly:
+        print(f"::notice::published once a week, and no newer figure is due: {', '.join(weekly)}")
+    late = [item for item in result["not_current"] if item["why"] != WEEKLY]
+    if late:
+        names = ", ".join(f"{item['chart']} ({item['why']})" for item in late)
+        print(f"::warning::{len(late)} of {result['charts']} charts not current: {names}")
     failed = bool(result["rows_refused"] or result["sources_stuck"] or not result["enough_for_a_read"])
     repo.finish_run(
         run_id,

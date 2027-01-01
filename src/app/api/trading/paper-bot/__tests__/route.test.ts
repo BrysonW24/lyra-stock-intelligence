@@ -66,6 +66,16 @@ describe('what a proposal carries for the approve step', () => {
     expect(proposeBotRun).toHaveBeenCalledTimes(1);
   });
 
+  it("says whether the order would be kept in a signed-in reader's account", async () => {
+    const body = { action: 'propose', symbol: 'NVDA', quantity: 10, ai: { provider: 'anthropic', apiKey: 'k' }, tour: false };
+    for (const signedIn of [true, false]) {
+      (proposeBotRun as unknown as Mock).mockResolvedValueOnce({ status: 'research_only', verdict: {} });
+      guardOnce(body, IDENTITY, signedIn);
+      await POST(req());
+      expect((proposeBotRun as unknown as Mock).mock.lastCall![0]).toMatchObject({ kept: signedIn });
+    }
+  });
+
   it('carries the evidence, and can still be approved when none could be read', async () => {
     const evidence = { reasons: [], count: null, risk: { fact: 'Its biggest fall in the past year was 23%.', from: 'Yahoo' } };
     (readPracticeEvidence as unknown as Mock).mockResolvedValueOnce(evidence);

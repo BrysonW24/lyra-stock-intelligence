@@ -4,12 +4,13 @@ import { useEffect, useState } from 'react';
 import { Database, Palette, Search, SlidersHorizontal, UserRound, X } from 'lucide-react';
 import type { DashboardData, SignalRow, TickerSetting } from '@/types/scanner';
 import { LocalTime } from '@/components/LocalTime';
-import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
+import { EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine, TickerRow } from '@/components/ScreenKit';
 import { Spark, SplitBar, lineRangeWords, oneScale, percentFromStart } from '@/components/ScreenKitCharts';
 import { TryAgain } from '@/components/TryAgain';
+import { useScanLines } from '@/components/radar/useScanLines';
 import { known, useScanSort } from '@/components/settings/ScanSort';
 import { formatSessionDay, formatSignedPercent } from '@/lib/format';
-import { sharedSession } from '@/lib/home-words';
+import { besideAName, dayOfMove, moveWithDay, sharedSession } from '@/lib/home-words';
 import { howItWorks } from '@/lib/how-it-works-links';
 import { scanCoverageLine } from '@/lib/scan-coverage';
 import { markSessions, markSourceWords } from '@/lib/mark-price';
@@ -29,17 +30,6 @@ function Key({ filled, words }: { filled: boolean; words: string }) {
       {words}
     </li>
   );
-}
-
-/** The lines once they are read. Until then, and when they cannot be, there are none and the rows stand without. */
-function useLines(lines: Promise<ScanLines>): ScanLines {
-  const [read, setRead] = useState<ScanLines>({});
-  useEffect(() => {
-    let here = true;
-    lines.then((arrived) => { if (here) setRead(arrived); }, () => undefined);
-    return () => { here = false; };
-  }, [lines]);
-  return read;
 }
 
 /** What day the moves are from, said once for the list: a closed market's move is not today's. */
@@ -141,7 +131,7 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
   const [openAll, setOpenAll] = useState(false);
   const { tickers } = data;
   const { sorted, button, sheet, manySectors } = useScanSort(tickers);
-  const closes = useLines(lines);
+  const closes = useScanLines(lines);
   const signals = new Map(data.signals.filter((signal) => !signal.sample).map((signal) => [signal.symbol, signal]));
 
   const needle = query.trim().toLowerCase();
@@ -157,6 +147,8 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
   const range = oneScale([...drawn.values()]);
   // Named from the names on screen: New York and Sydney can close on different days, and a search keeps its day.
   const priced = markSourceWords(markSessions(data, shown.filter(isScanned).map(({ symbol }) => symbol)));
+  // The line over the list names the day only when every name shares it. When they do not, each row says its own.
+  const oneDay = sharedSession([...signals.values()]) !== null;
   const outside = outsideWords(tickers);
   const more = !openAll && !needle && tickers.length > shown.length;
 
@@ -177,7 +169,7 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
           '\u00a0'
         )}
       </p>
-      <div className="mt-[8px] flex min-h-11 items-center gap-2 rounded border border-line-strong bg-panel px-2">
+      <div className="mt-[8px] flex min-h-11 items-center gap-2 rounded-control border border-line-strong bg-panel px-[12px]">
         <Search size={14} className="text-ink-3" aria-hidden />
         <input
           type="text"
@@ -185,7 +177,7 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
           aria-label="Find a name"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="min-h-11 min-w-0 flex-1 bg-transparent text-sub text-ink placeholder-ink-3 outline-none"
+          className="min-h-11 min-w-0 flex-1 bg-transparent text-body text-ink outline-none placeholder:text-body placeholder:text-ink-3"
         />
         {query && (
           <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="-my-2 -mr-2 grid h-11 w-11 shrink-0 place-items-center rounded hover:bg-blue-tint">
@@ -203,11 +195,12 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
           <p className="py-[16px] text-body text-ink-2">No names to show right now.</p>
         )
       ) : (
-        <ul>
+        <ul aria-label="The scan list">
           {shown.map((ticker) => {
             const line = drawn.get(ticker.symbol);
             const signal = isScanned(ticker) ? signals.get(ticker.symbol) : undefined;
             const move = signal && Number.isFinite(signal.priceChange1d) ? signal.priceChange1d : null;
+            const placed = signal && move !== null && !oneDay ? moveWithDay(formatSignedPercent(move), dayOfMove(signal)) : null;
             // What kind of name it is: on the row on a laptop, and on a phone once the whole list is open.
             const kind = [manySectors ? known(ticker.sector) : null, known(ticker.industry), known(ticker.exchange)].filter(Boolean).join(' · ');
             const note = kind ? <span data-kind className={`text-xs text-ink-3 [overflow-wrap:anywhere] ${openAll ? 'block' : 'hidden xl:block'}`}>{kind}</span> : undefined;
@@ -220,8 +213,8 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
                 href={`/tickers/${ticker.symbol}`}
                 prefetch={false}
                 value={priceText(signal, data.mode)}
-                sub={move === null ? 'Move not read' : formatSignedPercent(move)}
-                subTone={move === null || move === 0 ? 'flat' : move > 0 ? 'up' : 'down'}
+                sub={placed ? besideAName(placed.text) : move === null ? 'Move not read' : formatSignedPercent(move)}
+                subTone={move === null || move === 0 || placed?.known === false ? 'flat' : move > 0 ? 'up' : 'down'}
                 spark={
                   <span data-line-room className="flex h-[24px] w-[44px] shrink-0 max-[359px]:hidden">
                     {line ? <Spark values={line} range={range} /> : null}
@@ -235,13 +228,12 @@ function Names({ data, lines }: { data: DashboardData; lines: Promise<ScanLines>
         </ul>
       )}
       {more ? (
-        <div data-card-actions className="grid gap-[8px] py-[16px]">
-          <Action quiet wide onClick={() => setOpenAll(true)}>{`Show all ${tickers.length}`}</Action>
-          {outside.length > 0 ? <p className="text-center text-xs text-ink-3">{outside.join(' · ')}</p> : null}
-        </div>
+        <ul className="border-t border-line">
+          <PlainRow tall name={`Show all ${tickers.length}`} second={outside.join(' · ') || undefined} onClick={() => setOpenAll(true)} chevron />
+        </ul>
       ) : null}
       {/* The last thing in the card, so its words changing with a search move nothing above them. */}
-      <div data-scan-source className={`pb-[12px] text-xs text-ink-3 ${more ? '' : 'pt-[8px]'}`}>
+      <div data-scan-source className="pb-[12px] pt-[8px] text-xs text-ink-3">
         {priced ? <p>{priced}</p> : null}
         {/* The kit drops the small lines under 360px wide, and their source goes with them. */}
         <p data-lines-source aria-hidden={drawn.size > 0 ? undefined : true} className="max-[359px]:hidden">

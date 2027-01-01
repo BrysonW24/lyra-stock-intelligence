@@ -53,31 +53,69 @@ afterEach(() => {
 
 /** Taps the row open, as the reader does, and returns its opened area. */
 const opened = (container: HTMLElement, symbol: string) => {
-  const area = container.querySelector(`[data-holding-trades="${symbol}"]`)!.parentElement as HTMLElement;
-  if (area.hidden) fireEvent.click(screen.getByRole('button', { name: `${symbol} details` }));
+  const row = within(container).getAllByRole('button', { name: `${symbol} details` })[0]!;
+  const area = document.getElementById(row.getAttribute('aria-controls')!)!;
+  if (area.hidden) fireEvent.click(row);
   return area;
 };
 
 describe('an opened holding on an account', () => {
-  /** The opened area's label and value lines, in order. */
-  const lines = (area: HTMLElement) => [...area.querySelectorAll('p')]
-    .filter((el) => el.children.length === 2 && el.textContent && /^(Today|Since you bought|You hold|Average price|Paid)/.test(el.textContent))
-    .map((el) => `${el.children[0].textContent}: ${el.children[1].textContent}`);
+  /** The figures card's rows, label and value, in order. */
+  const lines = (area: HTMLElement) => within(within(area).getByRole('list', { name: 'What you hold' })).getAllByRole('listitem')
+    .map((row) => `${row.querySelector('span')!.firstChild!.textContent}: ${row.querySelector('b')!.textContent}`);
+  const worth = (area: HTMLElement) => area.querySelector('[data-holding-worth]')!.textContent!;
   const one = (data: DashboardData) => opened(render(<PortfolioView data={data} />).container, 'NVDA');
   const withHolding = (extra: Record<string, unknown>, more: unknown[] = []) =>
     ({ ...account, portfolio: [{ ...holding, ...extra }, ...more] }) as unknown as DashboardData;
 
-  it('adds only what the head lacks: the two moves in dollars, then shares, average price and paid', () => {
+  it('leads with the worth and the gain over its line, then the four figures, as the phone page does', () => {
     const area = one(account);
-    // 1,200 after a 2% day: 1,200 - 1,200 / 1.02 = 23.53.
-    expect(lines(area)).toEqual(['Today: +US$24', 'Since you bought: +US$200', 'You hold: 10 shares', 'Average price: US$100.00', 'Paid: US$1,000']);
-    // The head carries both percents, the worth and the share of the book: none of them again here.
-    expect(area.textContent).not.toMatch(/%|Worth|Share of your book/);
+    expect(worth(area)).toMatch(/^WorthUS\$1,200/);
+    expect(worth(area)).toContain('+US$200 (+20.0%) since you bought');
+    // The scan gives this move no day, so it is not printed as today's.
+    expect(worth(area)).toContain('Day not known');
+    expect(area.querySelector('[data-holding-worth] [data-holding-line="NVDA"]')).toBeTruthy();
+    expect(lines(area)).toEqual(['You hold: 10 shares', 'Average price: US$100.00', 'Paid: US$1,000', 'Share of your book: 100%']);
+  });
+
+  it('is two columns on a laptop: the worth, line and state, then the figures, plan, dividends, trades, Open and More', async () => {
+    const area = one(withHolding({ riskState: 'elevated_risk', scoreDelta: -16 }));
+    const columns = area.querySelector('[data-holding-columns]') as HTMLElement;
+    expect(columns.className.split(/\s+/)).toEqual(expect.arrayContaining(['gap-[16px]', 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]']));
+    const [left, right] = [...columns.children] as HTMLElement[];
+    expect(columns.children).toHaveLength(2);
+    expect(left!.querySelector('[data-holding-worth]')).toBeTruthy();
+    expect(within(left!).getByTestId('state-notice').textContent).toContain('Its score fell 16 to 50.');
+    await waitFor(() => expect(right!.textContent).toContain('No plan written yet'));
+    const words = right!.textContent!;
+    const places = ['You hold', 'Your plan', 'Dividends', 'Trades', 'Open NVDA', 'More'].map((part) => words.indexOf(part));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+  });
+
+  it('asks for one holding\'s own dividends only once its row is opened', async () => {
+    const asked: string[] = [];
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      // The page reads the whole book's at once. This is the row asking for its own name alone.
+      if (String(url) === '/api/holdings/actions') asked.push((JSON.parse(String(init?.body)) as { symbols: string[] }).symbols.join());
+      return answer(url, init);
+    });
+    const { container } = render(<PortfolioView data={withHolding({ symbol: 'OPNA' }, [{ ...holding, symbol: 'OPNB' }])} />);
+    await waitFor(() => expect(asked).toContain('OPNA,OPNB'));
+    expect(asked).not.toContain('OPNA');
+    opened(container, 'OPNA');
+    await waitFor(() => expect(asked).toContain('OPNA'));
+    expect(asked).not.toContain('OPNB');
   });
 
   it('says in words when a figure cannot be worked out, never $0', () => {
     const area = one(withHolding({ currentPrice: Number.NaN, marketValue: Number.NaN, unrealisedPnl: Number.NaN, averagePrice: 0 }));
-    expect(lines(area)).toEqual(['Today: Not priced yet', 'Since you bought: No cost saved', 'You hold: 10 shares', 'Average price: No cost saved', 'Paid: No cost saved']);
+    // A bare dash says nothing, so the figure itself is words too.
+    expect(worth(area)).toMatch(/^WorthNot known/);
+    expect(worth(area)).toContain('Not priced yet');
+    expect(worth(area)).toContain('No cost saved');
+    expect(lines(area).slice(0, 3)).toEqual(['You hold: 10 shares', 'Average price: No cost saved', 'Paid: No cost saved']);
     expect(area.textContent).not.toContain('$0');
   });
 
@@ -97,8 +135,7 @@ describe('an opened holding on an account', () => {
 
   it('says the average is this lot only when an account holds the name in more than one lot', () => {
     const { container } = render(<PortfolioView data={withHolding({ id: 'lot-1' }, [{ ...holding, id: 'lot-2', quantity: 4, averagePrice: 90 }])} />);
-    fireEvent.click(screen.getAllByRole('button', { name: 'NVDA details' })[0]);
-    const area = container.querySelector('[data-holding-trades="NVDA"]')!.parentElement as HTMLElement;
+    const area = opened(container, 'NVDA');
     expect(area.querySelector('[data-lot-words]')?.textContent).toBe('This lot only, one of 2 lots of NVDA.');
   });
 

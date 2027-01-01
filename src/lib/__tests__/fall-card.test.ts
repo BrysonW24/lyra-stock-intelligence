@@ -13,7 +13,7 @@ function fall(count: number, back: Record<number, number>, peakBack = 11): Fall 
   const now = depths[count - 1]!;
   return { days: list, depths, now, peakDay: list[count - 1 - (now === 0 ? 0 : peakBack)]!, toGetBackPct: now === 0 ? 0 : (100 / (100 + now) - 1) * 100 };
 }
-const held = (over: Partial<HoldingsFall>): HoldingsFall => ({ fall: null, sincePeak: null, cutShort: false, leftOut: [], lastDayOpen: false, ...over });
+const held = (over: Partial<HoldingsFall>): HoldingsFall => ({ fall: null, sincePeak: null, cutShort: false, leftOut: [], lastDayOpen: false, currencyLeftOut: false, ...over });
 const TWENTY: LimitRead = { state: 'set', pct: 20 };
 const NONE: LimitRead = { state: 'none' };
 
@@ -50,6 +50,14 @@ describe('everything you hold', () => {
     expect(card.picture.worst).toMatchObject({ day: '10 Apr 2026', pct: '-8.0%' });
     expect(card.picture.depths[card.picture.worst!.at]).toBe(-8);
     expect(card.picture.days).toEqual(['Dec 2025', 'Jun', 'Dec']);
+  });
+
+  it('says currency moves are left out in every form the card takes, and only when they are', () => {
+    const forms = [fall(700, { 257: -8 }), fall(300, { 0: -21 }), fall(6, { 0: -1 }, 2)];
+    for (const one of forms) {
+      expect(fallCard(held({ fall: one, currencyLeftOut: true }), '1Y', TWENTY, 'AUD')!.facts).toContain('Currency moves are left out.');
+      expect(fallCard(held({ fall: one }), '1Y', TWENTY, 'AUD')!.facts.join(' ')).not.toContain('Currency');
+    }
   });
 
   it('names the period it can stand behind', () => {
@@ -132,6 +140,15 @@ describe('a small picture a name', () => {
     expect(bottom).toBeGreaterThanOrEqual(22);
   });
 
+  it('names the high when it came before the year, as the stock page counts only highs inside it', () => {
+    const year = Array.from({ length: 24 }, (_, at) => (at === 5 ? 66 : 80));
+    const old = { dates: ['2025-08-04', ...days(24)], closes: [100, ...year], lastDayFinished: true };
+    expect(fallTiles(['DBX'], { DBX: old }, null).tiles[0]!.words).toBe('20.0% below, 34% at worst from its Aug 2025 high');
+    // A later high inside the year is the one the worst fall counts from, so nothing is added.
+    const newer = { dates: ['2025-08-04', ...days(24)], closes: [100, 120, ...year.slice(1)], lastDayFinished: true };
+    expect(fallTiles(['DBX'], { DBX: newer }, null).tiles[0]!.words).toBe('33.3% below, 45% at worst');
+  });
+
   it('leaves the limit out of the words when there is none', () => {
     expect(fallTiles(['NWR'], { NWR: series([50, 51, 52]) }, null)).toMatchObject({ second: '1 year · all on one scale', tiles: [{ words: 'At its peak, no fall in a year' }] });
   });
@@ -154,6 +171,15 @@ describe('a share whose prices stopped', () => {
 });
 
 describe('one name opened', () => {
+  it('names a high before the selected period and distinguishes the unfinished endpoint from a close', () => {
+    const olderHigh = { dates: ['2025-08-04', ...days(24)], closes: [150, ...Array<number>(24).fill(120)], lastDayFinished: false };
+    const read = nameFall('NVDA', olderHigh, 'USD', '1Y', null, '2026-12-23')!;
+    expect(read.basis).toBe('Price so far on 23 Dec 2026 · US$120.00');
+    expect(read.value).toBe('-20.0%');
+    expect(read.facts).toContain('The deepest fall shown starts from US$150.00 on 4 Aug 2025, before this period.');
+    expect(nameFall('NVDA', olderHigh, 'USD', '5Y', null, '2026-12-23')?.facts).toEqual(['The last point is today so far, not a close.']);
+  });
+
   const closes = Array.from({ length: 366 }, (_, at) => (at < 20 ? 270 + at : at === 246 ? 220 : at > 246 ? 241 : 260));
   it('says where it is, when it went past, its peak and the rise back', () => {
     expect(nameFall('NWR.AX', series(closes), 'AUD', '1Y', 20, '2026-12-23')).toMatchObject({

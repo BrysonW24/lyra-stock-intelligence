@@ -20,6 +20,8 @@ import type { Level, Move, PretendCounts, PretendTrade, ResultStep } from '@/lib
 
 /** The row's own address: "See it in Track Record" ends here, with no stock and no person named in it. */
 export const PRETEND_TRADES_ID = 'pretend-trades';
+/** What every practice result is measured on, here and in Practice review. */
+export const PRICE_ONLY = 'Price moves only, from Yahoo Finance, before dividends and fees.';
 
 export { didItPayHref };
 
@@ -122,7 +124,7 @@ function waitingWords(steps: ResultStep[], now: Date): string {
 function Line({ name, move = null, words }: { name: string; move?: Move | null; words?: string }) {
   const own = move ? moveWords(move.pct) : null;
   return (
-    <li className="flex min-h-[40px] items-center justify-between gap-[12px] border-b border-line last:border-b-0">
+    <li data-name-row="first" className="flex min-h-[40px] items-center justify-between gap-[12px] border-b border-line last:border-b-0">
       <span className="min-w-0 text-ink-2">{name}</span>
       <span className="shrink-0 text-right">
         {move && own ? (
@@ -250,7 +252,7 @@ export function PretendTradesCard({ read, onRetry, mine = false, now = new Date(
             <IdeaRow key={trade.id} trade={trade} now={now} />
           ))}
         </ul>
-        <p className="pt-[12px] text-xs text-ink-3">Price moves only, from Yahoo Finance, before dividends and fees.</p>
+        <p className="pt-[12px] text-xs text-ink-3">{PRICE_ONLY}</p>
       </>
     );
   } else if (read.state === 'loading') {

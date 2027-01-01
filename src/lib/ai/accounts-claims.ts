@@ -11,7 +11,7 @@ import { splitSentences } from '@/lib/sentences';
 
 interface Accounts { symbol: string; yearTo: string; passes: string; failed: HealthId[] }
 
-const DID_NOT: Record<HealthId, string> = {
+export const DID_NOT: Record<HealthId, string> = {
   profit: 'it did not make a profit',
   cash: 'it did not bring in more cash than it spent',
   debt: 'it cannot cover its long-term debt',
@@ -26,6 +26,9 @@ const ABOUT: Record<HealthId, RegExp> = {
   shares: /\bshare count\b|\bdilut|\bmore shares\b/i,
 };
 const FALLS_SHORT = /\b(?:not|no|cannot|fail(?:s|ed|ing)?|except|but|gap|miss(?:es|ed|ing)?|weak(?:er|ness)?|short|negative|spent|spending|soft|loss(?:es)?)\b|n['’]t\b/i;
+
+/** Whether a sentence says the company fell short on this check. */
+export const saysFailed = (id: HealthId, sentence: string): boolean => ABOUT[id].test(sentence) && FALLS_SHORT.test(sentence);
 
 /** The checks each company was given with, read from the text the model saw (`companyLines`, `researchText`). */
 export function accountsFromGrounding(system: string): Accounts[] {
@@ -85,7 +88,7 @@ export function guardAccountsClaims(text: string, system: string, question: stri
   const asked = ASKS.test(question) && new RegExp(SCORE, 'i').test(question);
   const rules = says(asked);
   const all = text.split('\n').flatMap((line) => splitSentences(line));
-  const names = (id: HealthId) => all.some((sentence) => ABOUT[id].test(sentence) && FALLS_SHORT.test(sentence));
+  const names = (id: HealthId) => all.some((sentence) => saysFailed(id, sentence));
 
   /** The companies a sentence is about: the ones it names, or every one when it names none. */
   const failing = (sentence: string): Accounts[] => {

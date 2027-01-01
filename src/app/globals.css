@@ -59,14 +59,15 @@ textarea::placeholder {
  * so dense sub-16px inputs make the page jump and "go weird" the moment you tap
  * search / ticker fields. Force every editable control to 16px on touch devices
  * (coarse pointer) so focusing never triggers a zoom; desktop keeps dense sizing.
- * !important is the escape hatch needed to win over Tailwind's text-size utilities.
+ * !important is the escape hatch needed to win over Tailwind's text-size utilities. On a page that follows the
+ * reader's larger text it is 16px times that size, so what is typed grows with the words round it.
  */
 @media (pointer: coarse) {
   /* Only text-entry fields summon the keyboard + trigger the disruptive zoom; selects
      open a native picker, so they're free to be small. */
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
   textarea {
-    font-size: 16px !important;
+    font-size: max(16px, 16px * var(--lyra-text, 1)) !important;
   }
 }
 
@@ -569,6 +570,180 @@ pre[class*='font-mono'] {
 }
 
 /*
+ * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
+ * and a page marked `data-follows-text` grows its words with it. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
+ * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, Welcome, signing in, Support, the legal pages and the briefing sign-up with every page under them, Lyra on Telegram, Track record, Well-known investors, Smart Money, Company filings and Supply chains with every page under them, Themes with every page under it, New evidence, News that matters, Latest news, AI Briefing, Today in the market, US government contracts, Rising names, the Connections map, Stored data, Your activity, Holdings, the Trade log, Live trading, Practice account, What-if tests, Test a rule, How you trade, the Model Lab, AI Ops, Compare names, What Lyra found, Insiders and expansion, Company figures, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
+ * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
+ */
+[data-follows-text] { --lyra-text: var(--lyra-phone-text, 1); }
+[data-follows-text] :is(svg, [role='img'], [data-dot-plot], [data-rate-chart] > div) { --lyra-text: 1; }
+/* Most charts write their figures and days beside the drawing, each placed on it and held to one line, in a gutter made for the usual size. The day written in a date box is not one of them. A map of blocks is as tall whatever it holds. data-keeps-size is any other drawing whose words sit in boxes of a set size. */
+[data-follows-text] :is(.absolute.whitespace-nowrap:not([data-day-words]), [data-worst], [data-shaded-word], :has(> [data-shaded-word]), [data-theme-block], [data-talk-bars], [data-keeps-size]) { --lyra-text: 1; }
+/* Side by side at the usual size, one under the other at a larger one: Radar's strips, a holding's tiles, the watchlist's one-line form, and
+   any pair of tiles or buttons marked data-stack. */
+html[data-larger-text] [data-follows-text] :is([data-strip], [data-one-line], [data-stack]) { grid-template-columns: minmax(0, 1fr); }
+/* A figure held on one line may wrap. A table of set widths grows with its words, in a box that scrolls, so no words meet: from
+   the width it names in --table-min, or from its box's. */
+html[data-larger-text] [data-follows-text] .text-figure { white-space: normal; }
+html[data-larger-text] [data-follows-text] .overflow-x-auto > table.table-fixed { min-width: calc(var(--table-min, 100%) * var(--lyra-text)); }
+/* A tile on a heat map is as big as the company, not as its words, so a map's words keep their size: a ticker is never cut to dots. */
+[data-follows-text] :is([data-heat-tile], [data-sector-box]) { --lyra-text: 1; }
+/* A row's figure goes under its name where both do not fit, and a source's line wraps: neither is cut to dots. */
+html[data-larger-text] [data-follows-text] [data-name-row] { flex-wrap: wrap; row-gap: 4px; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min-width: min-content; }
+html[data-larger-text] [data-follows-text] [data-name-row='first'] > :first-child { min-width: min-content; }
+html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; max-width: 100%; }
+html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
+/* A row with its reasons under it (Radar): on a phone the three columns left the price less room than it needs, and it broke
+   in two ("US$312" then ".80"). There the figure keeps its own width: beside the symbol where both fit, and on the next line,
+   at the right, where they do not. The company goes under both, as it already does on a phone. */
+@media (max-width: 639px) {
+  html[data-larger-text] [data-follows-text] [data-head-row] { display: flex; flex-wrap: wrap; }
+  html[data-larger-text] [data-follows-text] [data-head-row] > :nth-child(2) { flex: 1 1 0%; min-width: min-content; }
+  html[data-larger-text] [data-follows-text] [data-head-row] > [data-company] { order: 1; flex-basis: 100%; }
+  html[data-larger-text] [data-follows-text] [data-head-row] > :last-child { flex: 0 0 auto; margin-left: auto; max-width: 100%; }
+}
+/* The row with a bell, or one that opens in place (Watchlist, Portfolio): its figure keeps its width in a column that may
+   shrink, so at a larger size on a phone the price was drawn over the ticker. There the figure goes to the next line where it
+   does not fit, and the bell goes with it: the figure's margin holds the bell's room and the bell is pulled back into it, so
+   the two are placed as one and the bell is never left on a line of its own. 40px is the gap and the bell as the row draws it
+   (12px, and 44px less the 4px and 12px it sits outside its column); 44px is the bell. */
+@media (max-width: 639px) {
+  html[data-larger-text] [data-follows-text] [data-figure-row] { display: flex; flex-wrap: wrap; row-gap: 4px; }
+  html[data-larger-text] [data-follows-text] [data-figure-row] > :nth-child(2) { flex: 1 1 0%; min-width: min-content; }
+  html[data-larger-text] [data-follows-text] [data-figure-row] > [data-row-figure] { flex: 0 0 auto; margin-left: auto; max-width: 100%; }
+  html[data-larger-text] [data-follows-text] [data-figure-row] > [data-row-under] { order: 1; flex-basis: 100%; }
+  html[data-larger-text] [data-follows-text] [data-figure-row='bell'] > [data-row-figure] { margin-right: 40px; max-width: calc(100% - 40px); }
+  html[data-larger-text] [data-follows-text] [data-figure-row='bell'] > [data-row-bell] { margin-left: -44px; }
+}
+/* The line beside a score is one height at the usual size, so nothing under it moves. At a larger one it is as tall as its
+   words: in 44px, three lines of them ran into what is above and out of the card below. */
+html[data-larger-text] [data-follows-text] [data-score-label],
+html[data-larger-text] [data-follows-text] [data-score-label] > a { height: auto; min-height: 44px; }
+/* Two reports drawn side by side, a part's name between them: the name goes over the two, which share the width. */
+html[data-larger-text] [data-follows-text] [data-two-sides] { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+html[data-larger-text] [data-follows-text] [data-two-sides] > :last-child { grid-column: 2; }
+html[data-larger-text] [data-follows-text] [data-two-sides='named'] > :nth-child(2) { grid-area: 1 / 1 / auto / -1; padding-block: 8px; }
+/* A name you chose to compare: its price keeps its own width, with the cross beside it, on the next line where they do not fit. The company goes under them. */
+html[data-larger-text] [data-follows-text] [data-chosen-row] { display: flex; flex-wrap: wrap; }
+html[data-larger-text] [data-follows-text] [data-chosen-row] > :nth-child(2) { flex: 1 1 0%; min-width: min-content; }
+html[data-larger-text] [data-follows-text] [data-chosen-row] > [data-row-company] { order: 1; flex: 0 0 100%; }
+html[data-larger-text] [data-follows-text] [data-chosen-row] > [data-row-price] { flex: 0 0 auto; margin-left: auto; }
+/* A picture, words and a day: the words keep room to be read, and the day goes under them where it does not fit. */
+html[data-larger-text] [data-follows-text] [data-day-row] { flex-wrap: wrap; row-gap: 4px; }
+html[data-larger-text] [data-follows-text] [data-day-row] > :nth-child(2) { min-width: min(calc(100% - 76px), calc(160px * var(--lyra-text))); }
+html[data-larger-text] [data-follows-text] [data-day-row] > time { margin-left: auto; }
+/* A theme's facts, a headline with its price, a contract: the words keep room to be read, a figure that does not fit beside them goes under them, and a date box grows with its day. */
+html[data-larger-text] [data-follows-text] [data-fact-row] { flex-wrap: wrap; row-gap: 4px; }
+html[data-larger-text] [data-follows-text] [data-fact-row] > [data-row-words] { min-width: min(calc(100% - 76px), calc(160px * var(--lyra-text))); }
+html[data-larger-text] [data-follows-text] [data-fact-row] > [data-row-figure] { margin-left: auto; max-width: 100%; }
+html[data-larger-text] [data-follows-text] [data-when-box] { width: calc(44px * var(--lyra-text)); height: calc(44px * var(--lyra-text)); }
+/* As many tiles to a row as have room for their words. */
+html[data-larger-text] [data-follows-text] [data-part-tiles] { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(140px * var(--lyra-text))), 1fr)); }
+/* A tile that takes two places takes the whole row, so one column stays one. */
+html[data-larger-text] [data-follows-text] [data-part-tiles] > .col-span-2 { grid-column: 1 / -1; }
+/* The title of Setup's detailed steps is a set size on a laptop, which would leave it smaller than the words under it. */
+:where(html[data-larger-text] [data-follows-text]) h1[data-setup-title] { font-size: calc(1.125rem * min(var(--lyra-text), 1.7)); }
+@media (min-width: 768px) {
+  :where(html[data-larger-text] [data-follows-text]) h1[data-setup-title] { font-size: calc(1.5rem * min(var(--lyra-text), 1.3)); }
+}
+/* So is Lyra on Telegram's. */
+@media (min-width: 640px) {
+  html[data-larger-text] [data-follows-text] .sm\:text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
+}
+/* A company's two bars go under its name and its figures, the whole width of the card, so every row's nought still lines up. */
+html[data-larger-text] [data-follows-text] [data-pair-row] { display: flex; flex-wrap: wrap; }
+html[data-larger-text] [data-follows-text] [data-pair-row] > :nth-child(2) { order: 1; flex-basis: 100%; }
+html[data-larger-text] [data-follows-text] [data-pair-row] > :last-child { margin-left: auto; }
+html[data-larger-text] [data-follows-text] [data-pair-row='bar'] { padding-bottom: 12px; }
+/* These bars have an upright line 6px taller than they are at each end, so it needs more room than that from the words above and below. */
+html[data-larger-text] [data-follows-text] [data-pair-row].grid-cols-subgrid { gap: 8px; padding-bottom: 8px; }
+/* A headline held to two or three lines shows all of them, and a word longer than its row goes on to the next line. */
+html[data-larger-text] [data-follows-text] { overflow-wrap: break-word; }
+html[data-larger-text] [data-follows-text] :is(.line-clamp-2, .line-clamp-3) { display: block; overflow: visible; -webkit-line-clamp: none; }
+/* A first and a newest figure stood beside each other with a line between them: the line goes over the second. */
+html[data-larger-text] [data-follows-text] [data-stack='lined'] { row-gap: 12px; }
+html[data-larger-text] [data-follows-text] [data-stack='lined'] > div + div { border-left-width: 0; border-top-width: 1px; padding: 12px 0 0; }
+/* A table whose names take what room the figures leave: each name keeps enough to be read, and the table scrolls in its box. */
+html[data-larger-text] [data-follows-text] [data-room-for-names] th[scope='row'] { min-width: calc(76px * var(--lyra-text)); }
+/* How the AI works: a laptop's wide map, list and table have no room for larger words, so it shows the form a phone does, and a route's steps have wider columns. */
+html[data-larger-text] [data-follows-text] [data-laptop-form] { display: none; }
+html[data-larger-text] [data-follows-text] [data-phone-form] { display: block; }
+html[data-larger-text] [data-follows-text] [data-phone-form='flex'] { display: flex; }
+html[data-larger-text] [data-follows-text] [data-phone-form='grid'] { display: grid; }
+@media (min-width: 1024px) {
+  html[data-larger-text] [data-follows-text] [data-route-steps] { grid-template-columns: repeat(auto-fill, minmax(calc(128px * var(--lyra-text)), 1fr)); }
+}
+/* World: its tiles widen with their names, a route's name, count and steps go one under the other, and so do the steps a laptop sets side by side. */
+html[data-larger-text] [data-follows-text] [data-trend-tiles] { grid-template-columns: repeat(auto-fill, minmax(calc(74px * var(--lyra-text)), 1fr)); }
+/* A past case's month and how it ended stand over its bar, which keeps its height. */
+html[data-larger-text] [data-follows-text] [data-case] { height: auto; padding-top: 8px; }
+html[data-larger-text] [data-follows-text] [data-case] > * { width: auto; }
+html[data-larger-text] [data-follows-text] [data-case] > :nth-child(2) { height: 34px; }
+/* Commodities: a material's name goes over its three sides, and the companies on a side have room for their names. */
+html[data-larger-text] [data-follows-text] [data-sides] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html[data-larger-text] [data-follows-text] [data-sides] > :first-child { grid-column: 1 / -1; }
+html[data-larger-text] [data-follows-text] [data-lane-tiles] { grid-template-columns: repeat(auto-fill, minmax(calc(76px * var(--lyra-text)), 1fr)); }
+html[data-larger-text] [data-follows-text] [data-lines] { grid-template-columns: minmax(0, 1fr); }
+html[data-larger-text] [data-follows-text] [data-lines] > * { grid-column: auto; order: 0; }
+html[data-larger-text] [data-follows-text] [data-steps] { grid-auto-flow: row; grid-auto-columns: auto; }
+html[data-larger-text] [data-follows-text] [data-steps='marks'] { row-gap: 12px; }
+/* Market mood's row is one height at the usual size, so nothing under it moves. At a larger one it is as tall as its words. */
+html[data-larger-text] [data-follows-text] [data-mood-row] { height: auto; min-height: calc(76px * var(--lyra-text)); padding-block: 8px; }
+/* The example in an empty box grows with what is typed there: as big as it, or three quarters where it was a small one. */
+html[data-larger-text] [data-follows-text] :is(input, textarea)::placeholder { font-size: 0.75em; }
+html[data-larger-text] [data-follows-text] .placeholder\:text-body::placeholder { font-size: 1em; }
+/* A choice of two or three goes onto another line where it does not fit. */
+html[data-larger-text] [data-follows-text] [data-segments] { display: flex; flex-wrap: wrap; }
+html[data-larger-text] [data-follows-text] [data-segments] > * { flex: 1 1 auto; }
+/* A sheet is as narrow as the phone: its pairs go one under the other, and what it holds on one line may wrap. */
+html[data-larger-text] [role='dialog'][data-follows-text] .whitespace-nowrap:not(.absolute) { white-space: normal; }
+@media (max-width: 639px) {
+  html[data-larger-text] [role='dialog'][data-follows-text] .grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+}
+/* The days of a week stay seven, or four, to a row and 44px to tap, so their short names stop growing a little sooner. So do three words that stand over, or under, what they name. */
+[data-follows-text] :is([data-days], [data-tight-words]) { --lyra-text: min(var(--lyra-phone-text, 1), 1.6); }
+/* A scale's three step names stand over one track, side by side on the narrowest phone, so they grow less. The keys under it say both steps at the full size. */
+[data-follows-text] [data-step-scale] > p { --lyra-text: min(var(--lyra-phone-text, 1), 1.4); }
+/* A calendar's seven days share the width of the narrowest phone, so they grow a little, and each number's round grows with it. */
+[data-follows-text] [data-day-grid] { --lyra-text: min(var(--lyra-phone-text, 1), 1.3); }
+html[data-larger-text] [data-follows-text] [data-day-number] { width: calc(28px * var(--lyra-text)); height: calc(28px * var(--lyra-text)); line-height: calc(28px * var(--lyra-text)); }
+@layer utilities {
+  :where(html[data-larger-text] [data-follows-text]) :is(.text-\[7px\], .text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[11\.5px\]) { font-size: calc(var(--lyra-type-floor) * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-xs { font-size: calc(0.8rem * var(--lyra-text)); line-height: calc(1.15rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-small { font-size: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[12px\] { font-size: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[12\.5px\] { font-size: calc(12.5px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[13px\] { font-size: calc(13px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-sm { font-size: calc(14px * var(--lyra-text)); line-height: calc(1.25rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-sub { font-size: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[14px\] { font-size: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[15px\] { font-size: calc(15px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-base { font-size: calc(16px * var(--lyra-text)); line-height: calc(1.5rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-body { font-size: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[16px\] { font-size: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[17px\] { font-size: calc(17px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[19px\] { font-size: calc(19px * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-lg { font-size: calc(1.125rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-xl { font-size: calc(1.25rem * min(var(--lyra-text), 1.5)); line-height: calc(1.75rem * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) :is(.text-title, .text-\[20px\]) { font-size: calc(20px * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[22px\] { font-size: calc(22px * min(var(--lyra-text), 1.5)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-2xl { font-size: calc(1.5rem * min(var(--lyra-text), 1.3)); line-height: calc(2rem * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[24px\] { font-size: calc(24px * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-\[28px\] { font-size: calc(28px * min(var(--lyra-text), 1.3)); }
+  :where(html[data-larger-text] [data-follows-text]) .text-3xl { font-size: calc(1.875rem * min(var(--lyra-text), 1.3)); line-height: calc(2.25rem * min(var(--lyra-text), 1.3)); }
+  /* On a narrow phone it grows less, so an amount in the thousands stays whole: at 44px "US$1,029.95" broke in two at 320. Never under its usual size. */
+  :where(html[data-larger-text] [data-follows-text]) .text-figure { font-size: min(calc(34px * min(var(--lyra-text), 1.3)), max(34px, 11.25vw)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-4 { line-height: calc(1rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-5 { line-height: calc(1.25rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-6 { line-height: calc(1.5rem * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[12px\] { line-height: calc(12px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[14px\] { line-height: calc(14px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[16px\] { line-height: calc(16px * var(--lyra-text)); }
+  :where(html[data-larger-text] [data-follows-text]) .leading-\[18px\] { line-height: calc(18px * var(--lyra-text)); }
+}
+
+/*
  * Home's setup row as the server sends it, before the browser's own answers are read. The early script
  * (lib/setup-first-draw) leaves words in data-setup on <html>; a part drawn for one of them shows only with it, and a
  * part that does not suit it goes. Only the first drawing carries these marks: once the app has read the browser they are gone.
@@ -627,6 +802,23 @@ html[data-setup~='finished']:not([data-setup~='basics']) [data-setup-visitor] > 
 }
 
 /*
+ * Home on a phone, in the page as the server sends it (lib/command-layout, PHONE_HOME). The server cannot see the
+ * screen, so it sends a laptop's cards in a laptop's order. Until the app has read the width, a narrow screen leaves out
+ * the cards a phone keeps in Customise and draws the rest in the phone's order; the app then draws that same Home
+ * itself, so nothing moves. A device that keeps its own Home ("own-home") is left as sent: the app is about to draw
+ * that order, and the phone's would only be shown to be taken away. The early script's test for it is a short one, and
+ * lib/setup-first-draw says which saved Home it misses.
+ */
+@media (max-width: 1099.98px) {
+  html:not([data-setup~='own-home']) [data-phone-first='off'] {
+    display: none !important;
+  }
+  html:not([data-setup~='own-home']) [data-phone-first='on'] {
+    order: var(--phone-at);
+  }
+}
+
+/*
  * A grid with only a breakpoint template has one implicit `auto` track below it, and auto tracks
  * grow to content width - which scrolled /watchlist and /simulation sideways (convention 03).
  */
@@ -682,6 +874,7 @@ html[data-setup~='finished']:not([data-setup~='basics']) [data-setup-visitor] > 
   /* Pages that set the small size on a wrapper (privacy, terms, the AI card). */
   main :is(.text-sm, .text-xs) :is(p, li):not([class*='text-']) {
     font-size: 14px;
+    font-size: calc(14px * var(--lyra-text, 1)); /* Larger where the page follows the reader's text size. */
   }
   /* No control is drawn under 28px. Zero specificity, so a component can still say otherwise. */
   :where(button:not([role='switch']), summary, [role='tab'], select, input:not([type='checkbox'], [type='radio'], [type='hidden'])) {
@@ -705,4 +898,11 @@ html[data-setup~='finished']:not([data-setup~='basics']) [data-setup-visitor] > 
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: 0 6px 16px -10px rgba(14, 31, 52, 0.24);
+}
+
+/* On a phone Your position is under the price, so its place lower down may hold nothing else: it then takes no gap. */
+@media (max-width: 1023.98px) {
+  [data-book]:not(:has(> :not([data-book-cards]))):not(:has(> [data-book-cards] > :not([data-laptop-copy]))) {
+    display: none;
+  }
 }

@@ -170,7 +170,7 @@ describe('its figures', () => {
   });
 
   it('gives the closing price, its day move and its 30-day run', () => {
-    expect(one()!.price).toMatchObject({ value: 118.4, source: 'Yahoo Finance', on: '2026-12-23' });
+    expect(one()!.price).toMatchObject({ value: 118.4, source: 'Yahoo Finance', on: '2026-12-23', at: '2026-12-23T20:30:00.000Z' });
     expect(one()!.price!.change).toBeCloseTo(1.8, 1);
     expect(risk('run')).toMatchObject({ days: 30, source: 'Yahoo Finance', on: '2026-12-23' });
     expect((risk('run', {}, 'BNTX') as { pct: number }).pct).toBeCloseTo(-20);

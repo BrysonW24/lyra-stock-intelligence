@@ -16,6 +16,8 @@ export function practiceChange(account: Pick<PaperAccountSummary, 'equity' | 'st
   return { text: `${sign}${money} (${sign}${Math.abs(pct).toFixed(1)}%) since you started`, tone: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat' };
 }
 
+export const NoPracticeYet = () => <SimpleSection title="Practice trading" icon={Bot} group="practice" sub="No practice trades yet" href="/paper-bot?tour=true" linkLabel="Start your first practice trade" />;
+
 /**
  * "Practice trading" on Home: pretend money, said as pretend money with its currency named, so it is never read as the real book.
  * How many trades are open and closed is on its page. No trades yet is the header alone and a way into the first one.
@@ -24,19 +26,19 @@ export function SimplePractice({ account }: { account: PaperAccountSummary | nul
   // Not read is not "no trades yet".
   if (!account) return <SimpleSection title="Practice trading" icon={Bot} group="practice" sub="Could not be read just now" href="/paper-bot" linkLabel="Open practice trading" />;
   const hasTraded = account.fillCount > 0 || account.openPositions > 0;
-  if (!hasTraded) {
-    return <SimpleSection title="Practice trading" icon={Bot} group="practice" sub="No practice trades yet" href="/paper-bot?tour=true" linkLabel="Start your first practice trade" />;
-  }
+  if (!hasTraded) return <NoPracticeYet />;
   // Money in two currencies with no rate between them has no total, nor has an account with a sale whose result is not known.
   if (account.notCounted) {
     return <SimpleSection title="Practice trading" icon={Bot} group="practice" sub={account.splitsUnread ? `No total: Lyra ${whyNoTotal(account)}` : `No total: no exchange rate for ${account.notCounted.join(', ')}`} href="/paper-bot" linkLabel="Open practice trading" />;
   }
+  // A pretend short is an open position too: its price and splits count here as a held share's do.
+  const open = [...account.positions, ...(account.shorts ?? [])];
   // A share with no price is counted at what it was bought for, so the change is not a measurement: as on the page, it is left out.
-  const missing = account.positions.some((position) => position.priceMissing);
+  const missing = open.some((position) => position.priceMissing);
   const change = missing ? null : practiceChange(account);
-  const splitsUnread = account.positions.some((position) => position.splitsUnread);
+  const splitsUnread = open.some((position) => position.splitsUnread);
   // Where the prices are from and which close, as the practice page says it.
-  const prices = account.positions.some((position) => !position.priceMissing) ? markSourceWords(account.priceSessions ?? []) : null;
+  const prices = open.some((position) => !position.priceMissing) ? markSourceWords(account.priceSessions ?? []) : null;
   const notes = [...(splitsUnread ? ['Share splits could not be read, so that position is valued at entry'] : missing ? ['A price is missing, so that position is valued at entry'] : []), ...(prices ? [prices] : []), ...rateSourceWords(account.rates)];
   return (
     <SimpleSection title="Practice trading" icon={Bot} group="practice" sub="Pretend money" href="/paper-bot" linkLabel="Open practice trading">

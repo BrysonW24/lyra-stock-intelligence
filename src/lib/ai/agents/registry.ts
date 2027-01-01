@@ -102,8 +102,8 @@ export const AGENT_REGISTRY: Record<AiAgentName, AiAgentDefinition> = {
     inputSchema: z
       .object({
         symbol: z.string().min(1),
-        signalSnapshot: z.record(z.unknown()),
-        portfolioContext: z.record(z.unknown()).optional(),
+        signalSnapshot: z.record(z.string(), z.unknown()),
+        portfolioContext: z.record(z.string(), z.unknown()).optional(),
       })
       .strict(),
     outputSchema: z
@@ -281,9 +281,9 @@ export const AGENT_REGISTRY: Record<AiAgentName, AiAgentDefinition> = {
     inputSchema: z
       .object({
         symbol: z.string().min(1),
-        signalSnapshot: z.record(z.unknown()),
+        signalSnapshot: z.record(z.string(), z.unknown()),
         evidenceRefs: z.array(z.string().min(1)),
-        preTradeReport: z.record(z.unknown()).optional(),
+        preTradeReport: z.record(z.string(), z.unknown()).optional(),
       })
       .strict(),
     outputSchema: z

@@ -34,6 +34,7 @@ const names = () => screen.getAllByRole('listitem').filter((row) => !within(row)
 it('says nothing is new to watch on a quiet day, and offers the radar', () => {
   render(<SimpleSetups data={account([sig('AAA', 52, 'no_signal')])} />);
   const card = screen.getByRole('region', { name: 'Ones to watch' });
+  expect(card.hasAttribute('data-tour-quiet')).toBe(true);
   expect(within(card).getByText('Nothing new to watch today')).toBeTruthy();
   expect(within(card).getByRole('link', { name: 'Open radar' }).getAttribute('href')).toBe('/radar');
   expect(within(card).queryByRole('listitem')).toBeNull();

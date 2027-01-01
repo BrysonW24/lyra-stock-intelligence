@@ -39,13 +39,13 @@ export function Marks({ chart, small }: { chart: Of<'marks'>; small: boolean }) 
       <span aria-hidden className="flex w-full min-w-0 gap-[3px]">
         {chart.marks.map(({ name, result }, at) => {
           const { icon: Icon, box } = MARK[result];
-          return <span key={`${name}-${at}`} className={`grid aspect-square w-0 min-w-0 max-w-[44px] flex-1 place-items-center rounded-[6px] ${box}`}><Icon strokeWidth={ICON.stroke} className="h-auto w-[60%] max-w-[14px]" /></span>;
+          return <span key={`${name}-${at}`} className={`grid aspect-square w-0 min-w-0 max-w-[44px] flex-1 place-items-center rounded-[6px] ${box}`}><Icon aria-hidden strokeWidth={ICON.stroke} className="h-auto w-[60%] max-w-[14px]" /></span>;
         })}
       </span>
     );
   }
   return (
-    <ul className="-mx-[8px] grid auto-cols-fr grid-flow-col gap-[2px] text-center text-small leading-tight">
+    <ul data-steps="marks" className="-mx-[8px] grid auto-cols-fr grid-flow-col gap-[2px] text-center text-small leading-tight">
       {chart.marks.map(({ name, year, result }, at) => {
         const { icon: Icon, box, words } = MARK[result];
         return (
@@ -67,9 +67,9 @@ export function Coins({ lost }: { lost: number }) {
   const coins = Math.ceil(lost);
   return (
     <div className="grid gap-[8px] text-body font-semibold text-ink">
-      <p className="flex items-center gap-[8px]"><span aria-hidden className={`${COIN} bg-series-3`}>$</span>sold</p>
+      <p className="flex items-center gap-[8px]"><span aria-hidden data-keeps-size className={`${COIN} bg-series-3`}>$</span>sold</p>
       <p className="flex flex-wrap items-center gap-[4px]">
-        {Array.from({ length: coins }, (_, at) => <span key={at} aria-hidden className={`${COIN} bg-negative`} style={at === coins - 1 && lost < coins ? { clipPath: `inset(0 ${Math.round((coins - lost) * 100)}% 0 0)` } : undefined}>$</span>)}
+        {Array.from({ length: coins }, (_, at) => <span key={at} aria-hidden data-keeps-size className={`${COIN} bg-negative`} style={at === coins - 1 && lost < coins ? { clipPath: `inset(0 ${Math.round((coins - lost) * 100)}% 0 0)` } : undefined}>$</span>)}
         <span className="ml-[4px]">lost</span>
       </p>
     </div>
@@ -80,32 +80,34 @@ export function Double({ chart }: { chart: Of<'double'> }) {
   const most = (pick: 'a' | 'b') => Math.max(...chart.rows.map((row) => { const figure = row[pick]; return typeof figure === 'string' ? 0 : figure.value; }));
   const [a, b] = [most('a'), most('b')];
   return (
-    <table className="w-full table-fixed text-left text-sub">
-      <thead>
-        <tr className="align-bottom text-small text-ink-2">
-          <th scope="col" className="w-[36%] pb-[6px]"><span className="sr-only">Company</span></th>
-          <th scope="col" className="pb-[6px] pr-[8px] font-semibold text-negative-soft">{chart.heads[0]}</th>
-          <th scope="col" className="pb-[6px] font-semibold">{chart.heads[1]}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {chart.rows.map((row) => (
-          <tr key={row.name}>
-            <th scope="row" className="py-[6px] pr-[8px] font-normal leading-tight text-ink">{row.name}</th>
-            {([['a', row.a, a, 'bg-negative'], ['b', row.b, b, 'bg-series-2']] as const).map(([key, figure, largest, colour]) => (
-              <td key={key} className={`py-[6px] ${key === 'a' ? 'pr-[8px]' : ''}`}>
-                {typeof figure === 'string' ? <span className="text-small text-ink-3">{figure}</span> : (
-                  <>
-                    <b className="block tabular-nums text-ink">{figure.text}</b>
-                    <span aria-hidden className={`mt-[2px] block h-[8px] min-w-[2px] rounded-r-[4px] ${colour}`} style={{ width: `${(figure.value / largest) * 100}%` }} />
-                  </>
-                )}
-              </td>
-            ))}
+    <div className="overflow-x-auto">
+      <table className="w-full table-fixed text-left text-sub">
+        <thead>
+          <tr className="align-bottom text-small text-ink-2">
+            <th scope="col" className="w-[36%] pb-[6px]"><span className="sr-only">Company</span></th>
+            <th scope="col" className="pb-[6px] pr-[8px] font-semibold text-negative-soft">{chart.heads[0]}</th>
+            <th scope="col" className="pb-[6px] font-semibold">{chart.heads[1]}</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {chart.rows.map((row) => (
+            <tr key={row.name}>
+              <th scope="row" className="py-[6px] pr-[8px] font-normal leading-tight text-ink">{row.name}</th>
+              {([['a', row.a, a, 'bg-negative'], ['b', row.b, b, 'bg-series-2']] as const).map(([key, figure, largest, colour]) => (
+                <td key={key} className={`py-[6px] ${key === 'a' ? 'pr-[8px]' : ''}`}>
+                  {typeof figure === 'string' ? <span className="text-small text-ink-3">{figure}</span> : (
+                    <>
+                      <b className="block tabular-nums text-ink">{figure.text}</b>
+                      <span aria-hidden className={`mt-[2px] block h-[8px] min-w-[2px] rounded-r-[4px] ${colour}`} style={{ width: `${(figure.value / largest) * 100}%` }} />
+                    </>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -124,26 +126,28 @@ export function LostSold({ chart, small }: { chart: Of<'lost-sold'>; small: bool
   );
   if (small) return <span aria-hidden className={`grid content-between ${TILE}`}>{chart.rows.map((row) => <span key={row.name}>{bar(row, 'h-[6px] lg:h-[14px]')}</span>)}</span>;
   return (
-    <table className="w-full table-fixed text-sub">
-      <thead>
-        <tr className="text-small">
-          <th scope="col" className="w-[34%] pb-[6px] text-left font-normal text-ink-3">{chart.unit}</th>
-          <th scope="col" className="w-[14%] pb-[6px] text-right font-semibold text-negative-soft">Lost</th>
-          <td />
-          <th scope="col" className="w-[16%] pb-[6px] text-right font-semibold text-ink-2">Sold</th>
-        </tr>
-      </thead>
-      <tbody>
-        {chart.rows.map((row) => (
-          <tr key={row.name}>
-            <th scope="row" className="py-[5px] pr-[4px] text-left font-normal leading-tight text-ink">{row.name}</th>
-            <td className="text-right font-semibold tabular-nums text-ink">{whole(row.lost)}</td>
-            <td className="px-[8px]">{bar(row, 'h-[14px]')}</td>
-            <td className="text-right font-semibold tabular-nums text-ink">{whole(row.sold)}</td>
+    <div className="overflow-x-auto">
+      <table className="w-full table-fixed text-sub">
+        <thead>
+          <tr className="text-small">
+            <th scope="col" className="w-[34%] pb-[6px] text-left font-normal text-ink-3">{chart.unit}</th>
+            <th scope="col" className="w-[14%] pb-[6px] text-right font-semibold text-negative-soft">Lost</th>
+            <td />
+            <th scope="col" className="w-[16%] pb-[6px] text-right font-semibold text-ink-2">Sold</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {chart.rows.map((row) => (
+            <tr key={row.name}>
+              <th scope="row" className="py-[5px] pr-[4px] text-left font-normal leading-tight text-ink">{row.name}</th>
+              <td className="text-right font-semibold tabular-nums text-ink">{whole(row.lost)}</td>
+              <td className="px-[8px]">{bar(row, 'h-[14px]')}</td>
+              <td className="text-right font-semibold tabular-nums text-ink">{whole(row.sold)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -171,11 +175,11 @@ export function Falls({ chart, small }: { chart: Of<'falls'>; small: boolean }) 
     <ul className="grid auto-cols-fr grid-flow-col border-t-2 border-ink-3 text-center">
       {chart.rows.map(({ name, when, pct }) => (
         <li key={`${name}-${when}`} className="flex min-w-0 flex-col">
-          <span className="block h-[150px]">
+          <span data-keeps-size className="block h-[150px]">
             <span aria-hidden className="mx-auto block w-[64%] rounded-b-[4px] bg-negative" style={{ height: `${pct * 1.25}px` }} />
             <b className="mt-[2px] block text-sub tabular-nums text-ink">{`\u2212${pct}%`}</b>
           </span>
-          <span className="text-small leading-tight text-ink-3">{name}<br />{when}</span>
+          <span data-tight-words className="text-small leading-tight text-ink-3">{name}<br />{when}</span>
         </li>
       ))}
     </ul>

@@ -154,6 +154,7 @@ function friendsRead(k: ReturnType<typeof keeper>, durable: boolean, outcome: (c
   const moves = board().moves;
   const io: BroadcastIo = {
     store: k.store,
+    destinationSlots: { reserve: async () => 'ticket', release: async () => {} },
     claims: durable ? k.claims : undefined,
     send: async (chatId) => {
       sent.push(chatId);
@@ -202,7 +203,7 @@ describe('the friends read when the cache loses its claims between two firings',
     await k.store.saveMember(friend('1001'));
     await k.store.saveMember(friend('1002'));
     let failing = true;
-    const read = friendsRead(k, true, (chatId) => (chatId === '1002' && failing ? { status: 'failed', errorMessage: 'telegram 429: Too Many Requests: retry after 5' } : { status: 'sent' }) as DeliveryRecord);
+    const read = friendsRead(k, true, (chatId) => (chatId === '1002' && failing ? { status: 'failed', failureKind: 'refused_retry', errorMessage: 'telegram 429: Too Many Requests: retry after 5' } : { status: 'sent' }) as DeliveryRecord);
     await sendCircleRead('morning', NOW_MS, read.io);
     failing = false;
     await k.loseClaims();
@@ -210,8 +211,8 @@ describe('the friends read when the cache loses its claims between two firings',
     expect(read.sent).toEqual(['1001', '1002', '1002']);
   });
 
-  it('does not send again a copy that may have arrived, when delivery recovery is on', async () => {
-    vi.stubEnv('DELIVERY_RECOVERY', 'on');
+  it.each(['off', 'on'])('keeps an uncertain copy claimed after cache loss, recovery %s', async (mode) => {
+    vi.stubEnv('DELIVERY_RECOVERY', mode);
     const k = keeper();
     await k.store.saveMember(friend('1001'));
     const read = friendsRead(k, true, () => ({ status: 'failed', errorMessage: 'telegram sendMessage timed out after 8000ms' }) as DeliveryRecord);

@@ -5,7 +5,8 @@ import { TickerLogo } from '@/components/TickerLogo';
 import { SourceFavicon } from '@/components/SourceFavicon';
 import { FILINGS_SAMPLE, listFilings } from '@/lib/filings';
 import { TRANSCRIPTS_SAMPLE, listTranscripts, type PassageSentiment } from '@/lib/transcripts';
-import { LiveFilingsSection } from './LiveFilingsSection';
+import { LiveFilingsSection, type Unchecked } from './LiveFilingsSection';
+import type { RowPrice } from '@/components/radar/useRowCloses';
 import type { LiveFilingsBoard } from '@/lib/sec/filings-live';
 
 const SENTIMENT_DOT: Record<PassageSentiment, string> = {
@@ -20,7 +21,7 @@ function FilingsSection() {
     <section className="terminal-panel overflow-hidden rounded-md">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line-strong bg-panel text-blue-info">
-          <FileText size={14} />
+          <FileText aria-hidden size={14} />
         </span>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-3">What changed · filings</p>
@@ -66,7 +67,7 @@ function TranscriptSection() {
     <section className="terminal-panel overflow-hidden rounded-md">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line-strong bg-panel text-[#a78bfa]">
-          <Quote size={14} />
+          <Quote aria-hidden size={14} />
         </span>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-3">Transcript evidence</p>
@@ -103,20 +104,23 @@ function TranscriptSection() {
  * Filings - the primary-source layer: "what changed" in recent filings with the exact passages,
  * plus earnings-transcript evidence stacks, all sourced + dated. The trust spine the grounded
  * copilot reads from. Research only. With a live SEC read (row 524) the filings are real and linked,
- * as explore-filings.html draws them; earnings-call passages stay withheld until a verified feed
+ * as explore-filings-v3.html draws them; earnings-call passages stay withheld until a verified feed
  * exists, and the page no longer says so under the list, because its name no longer promises them.
  */
 export function FilingsView({
   live,
   book,
   summarised,
+  compared,
+  unchecked,
   groups,
   read,
-}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; groups?: Record<string, string>; read?: string } = {}) {
+  prices,
+}: { live?: LiveFilingsBoard; book?: BriefingBook; summarised?: string[]; compared?: string[]; unchecked?: Unchecked; groups?: Record<string, string>; read?: string; prices?: Record<string, RowPrice> } = {}) {
   if (live) {
     return (
       <div className="space-y-[12px]">
-        <LiveFilingsSection board={live} book={book} summarised={summarised} groups={groups} read={read} />
+        <LiveFilingsSection board={live} book={book} summarised={summarised} compared={compared} unchecked={unchecked} groups={groups} read={read} prices={prices} />
         {TRANSCRIPTS_SAMPLE ? null : <TranscriptSection />}
       </div>
     );

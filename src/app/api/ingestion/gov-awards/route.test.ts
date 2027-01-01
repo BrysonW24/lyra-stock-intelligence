@@ -40,6 +40,18 @@ it('answers with what is held, then stores what was read after the reply', async
   expect(mocks.store.mock.calls[1]![1]).toBe(rest.awards);
 });
 
+it('reports a clipped company even when all companies answered, without caching the partial reply', async () => {
+  mocks.read.mockResolvedValue(answer({ readStatus: 'partial', recipientsSucceeded: 30, truncatedRecipients: ['AMSC'] }));
+  const response = await GET();
+  expect(await response.json()).toMatchObject({ readStatus: 'partial', truncatedRecipients: ['AMSC'] });
+  expect(response.headers.get('cache-control')).toBe('no-store');
+});
+
+it('says how many a finished search found where only the largest are sent', async () => {
+  mocks.read.mockResolvedValue(answer({ readStatus: 'complete', recipientsSucceeded: 30, foundCounts: { AMSC: 48 } }));
+  expect(await (await GET()).json()).toMatchObject({ readStatus: 'complete', foundCounts: { AMSC: 48 } });
+});
+
 it('lets a whole answer be held, and answers inside the eight seconds Home gives it', async () => {
   mocks.read.mockResolvedValue(answer({ readStatus: 'complete', recipientsSucceeded: 30 }));
   const response = await GET();

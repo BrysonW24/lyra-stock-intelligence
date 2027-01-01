@@ -12,6 +12,17 @@ interface Position {
   shares?: number | null;
   prev_shares?: number | null;
   share_class?: string | null;
+  /** Complete-book comparison fields. Absent on older, display-only rows. */
+  comparison_only?: boolean;
+  comparison_verified?: boolean;
+  previous_period_end?: string | null;
+  previous_accession?: string | null;
+  prev_weight_pct?: number | null;
+  /** On the first position only: later amendments for this quarter that only add holdings. `counted` when their lines are in the row. */
+  added_later?: { accession?: string | null; filing_date?: string | null; counted?: boolean | null }[] | null;
+  /** The day a holding was reported, when a later filing added it. */
+  filed_later?: string | null;
+  filed_later_accession?: string | null;
 }
 interface OptionLine {
   cusip: string;
@@ -53,7 +64,12 @@ export function shareChangePct(shares: number | null | undefined, before: number
 export function investorFromFiling(roster: Investor, filing: FilingRow): Investor {
   const options = filing.options ?? [];
   const optionFor = (cusip: string) => options.filter((o) => o.cusip === cusip);
-  const moves: InvestorMove[] = (filing.positions ?? []).map((p) => {
+  /** The later filing that added a holding: its day, and its page when the accession number gives one. */
+  const laterOf = ({ filed_later, filed_later_accession }: Position) => {
+    const url = edgarFilingUrl(filing.cik, filed_later_accession);
+    return filed_later ? { filedLater: { day: filed_later, ...(url ? { url } : {}) } } : {};
+  };
+  const moves: InvestorMove[] = (filing.positions ?? []).filter((p) => !p.comparison_only).map((p) => {
     const beside = optionFor(p.cusip)
       .filter((o) => o.pct_of_shares_book != null)
       .map((o) => `${o.kind} options over shares worth ${o.pct_of_shares_book!.toFixed(1)}% of its share book`);
@@ -67,6 +83,7 @@ export function investorFromFiling(roster: Investor, filing: FilingRow): Investo
       action: soldButOptions ? 'sold_options' : (ACTIONS[p.action] ?? 'listed'),
       ...(soldButOptions && kinds.length ? { optionsHeld: kinds.map((k) => `${k}s`).join(' and ') } : {}),
       ...(p.share_class ? { shareClass: p.share_class } : {}),
+      ...laterOf(p),
       ...(p.weight_pct != null ? { weightPct: Math.round(p.weight_pct * 1000) / 1000 } : {}),
       ...(changePct != null ? { changePct } : {}),
       ...(p.shares != null ? { shares: p.shares } : {}),
@@ -77,7 +94,11 @@ export function investorFromFiling(roster: Investor, filing: FilingRow): Investo
   const shown: InvestorOption[] = options
     .filter((o) => o.pct_of_shares_book != null)
     .map((o) => ({ symbol: o.symbol ?? '', name: o.name, kind: o.kind, pctOfSharesBook: o.pct_of_shares_book! }));
-  return { ...roster, filingType: filing.form, filingDate: filing.filing_date, periodEnd: filing.period_end, moves, options: shown, source: 'sec', ...(edgarFilingUrl(filing.cik, filing.accession) ? { filingUrl: edgarFilingUrl(filing.cik, filing.accession)! } : {}) };
+  const addedLater = (filing.positions?.[0]?.added_later ?? []).flatMap(({ accession, filing_date, counted }) => {
+    const url = edgarFilingUrl(filing.cik, accession);
+    return url && filing_date && /^\d{4}-\d{2}-\d{2}$/.test(filing_date) ? [{ filingDate: filing_date, url, ...(counted ? { counted: true } : {}) }] : [];
+  });
+  return { ...roster, ...(addedLater.length ? { addedLater } : {}), filingType: filing.form, filingDate: filing.filing_date, periodEnd: filing.period_end, moves, options: shown, source: 'sec', ...(edgarFilingUrl(filing.cik, filing.accession) ? { filingUrl: edgarFilingUrl(filing.cik, filing.accession)! } : {}) };
 }
 
 /** The roster with each manager's newest stored filing; a manager with none keeps the hand-typed list, marked as such. */

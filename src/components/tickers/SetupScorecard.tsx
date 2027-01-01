@@ -6,6 +6,7 @@ import { locationBandWord, macdBandWord, rsiBandWord, volumeBandWord } from '@/l
 import { TrackRecordLink } from '@/components/track-record/TrackRecordLink';
 import { ScoreBar } from '@/components/visual/SharedVisuals';
 import { isKnown } from '@/lib/score-words';
+import { ScoreChanges } from './ScoreChanges';
 import { dayLabel } from '@/lib/local-day';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 
@@ -60,6 +61,8 @@ export function reading(signal: SignalRow, key: keyof ScoreBreakdown, pct = 100,
 export function SetupScorecard({ signal, solo = false }: { signal: SignalRow; solo?: boolean }) {
   const factors = buildScoreBreakdown(signal.scoreBreakdown);
   const verdict = VERDICT[signal.status];
+  // A saved score whose figures have changed since has no parts to count or add up.
+  const parts = factors.every((factor) => factor.value !== null);
   const inBand = factors.filter((f) => f.pct >= 66).length;
 
   return (
@@ -69,18 +72,18 @@ export function SetupScorecard({ signal, solo = false }: { signal: SignalRow; so
         <p className="text-sm leading-snug text-ink-2">{verdict.line}</p>
         {/* "Valid" is the engine's word for the setup, not a result: the label says what the score has shown. */}
         <ScoreLabel />
-        <p className="text-xs text-ink-3">{inBand} of {factors.length} factors in band</p>
+        {parts ? <p className="text-xs text-ink-3">{inBand} of {factors.length} parts near full points</p> : null}
       </div>
       <ScoreBar
         score={signal.score}
         parts={factors.map((factor) => {
           const observed = reading(signal, factor.key, factor.pct, solo);
-          return { label: factor.label, value: factor.pct, points: `${factor.value}/${factor.max}`, metric: observed.metric, band: observed.band };
+          return { label: factor.label, value: factor.pct, points: factor.value === null ? '-' : `${factor.value}/${factor.max}`, metric: observed.metric, band: observed.band };
         })}
       />
 
       <p className="border-t border-line pt-2 text-xs leading-snug text-ink-dim">
-        {isKnown(signal.score) ? `Five factors, scored server-side and summed to the ${signal.score}.` : 'No score yet, so no factor is summed.'} A high score means beaten-down and turning up,
+        {isKnown(signal.score) ? parts ? `Five parts, which add up to the ${signal.score}.` : 'The parts of this score are not available.' : 'No score yet, so there are no parts to add up.'} A high score means beaten-down and turning up,
         not breaking out. Research only, never advice.
       </p>
       {isKnown(signal.score) && !signal.sample ? (
@@ -88,6 +91,7 @@ export function SetupScorecard({ signal, solo = false }: { signal: SignalRow; so
           Worked out by Lyra from Yahoo Finance prices{signal.scoredDay ? ` to ${dayLabel(signal.scoredDay)}` : ''}
         </p>
       ) : null}
+      <ScoreChanges signal={signal} />
       <TrackRecordLink />
     </section>
   );

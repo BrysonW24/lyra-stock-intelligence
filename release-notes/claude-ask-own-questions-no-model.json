@@ -1,0 +1,9 @@
+{
+  "title": "Ask, with no AI model: your own portfolio and watchlist",
+  "highlights": [
+    "Ask what moved your portfolio and it gives the day's move and the holding that moved it the most.",
+    "Ask which watched names are closest to their level and it lists them with the distance, closest first.",
+    "Ask whether a holding is past its stop or target and it checks each one saved, and names any it could not check."
+  ],
+  "bump": "patch"
+}

@@ -5,14 +5,20 @@ import { CURRENCY_SETUP_HREF } from '@/components/CurrencyNotSet';
 import { Action, KeyValueLine, KeyValueRow, ListCard, Notice, ReasonTags, TextAction, TickerRow } from '@/components/ScreenKit';
 import { DoneLine, Segmented, Sheet, TextField } from '@/components/ScreenKitForms';
 import { levelOf, levelWrong, moreCouldFix, type LevelSide } from '@/components/practice/level';
+import { BuysAtOpen, Waits } from '@/components/practice/OpenBuy';
 import { PinnedFoot } from '@/components/practice/PinnedFoot';
-import type { PlanToTry } from '@/components/practice/TryWithPretendMoney';
+import type { TryAsked } from '@/components/practice/PretendTradeHost';
+import { NOTES_ADDRESS, ReasonAfterBuy, ReasonQuestions, ReasonRow, type ReasonSent, type ReasonState } from '@/components/practice/ReasonQuestions';
 import { forgetBuy, keepBuy, unansweredBuy, untilSettled, type SentBuy } from '@/components/practice/unanswered-buy';
 import { dayInWords } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
+import { practiceFetch } from '@/lib/practice-on-device';
+import { scanTimeWords } from '@/lib/price-as-of';
 import type { DollarLine } from '@/lib/trading/paper-dollar';
+import { NO_ANSWERS, givenOf, reasonGiven, sameReason, type KeptReason, type ReasonDraft, type ReasonGiven } from '@/lib/trading/paper-reasons';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
-import type { PaperIdea } from '@/lib/trading/paper-idea';
+import { quoteChange } from '@/lib/quote-change';
+import type { WaitsForOpen } from '@/lib/trading/open-buys';
 import type { PaperTryChecks, PaperTryFill, PaperTryNoOffer, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
 
 /**
@@ -30,7 +36,7 @@ const TITLE = 'Try it with pretend money';
 const DOLLAR_TITLE = 'The dollar and this trade';
 const ADDRESS = '/api/trading/paper-try';
 /** Where these trades are shown with their results. */
-const RESULTS = '/track-record#pretend-trades';
+export const RESULTS = '/track-record#pretend-trades';
 const PRACTICE = '/paper-bot';
 /** How long a typed number of shares rests before it is priced. */
 const TYPING_MS = 400;
@@ -49,17 +55,19 @@ type Step =
   /** A buy sent from here before has no end the reader was told of, so that is found out first. */
   | { at: 'settling' }
   /** What to press next: sign in, set a currency, or nothing but close when trying again now cannot help. */
-  | { at: 'stopped'; said: Said; signIn?: boolean; needsCurrency?: boolean; wait?: boolean }
+  | { at: 'stopped'; said: Said; signIn?: boolean; needsCurrency?: boolean; wait?: boolean; belowNought?: boolean }
   | { at: 'ready'; offer: PaperTryOffer }
   /** `checks` left out: it was bought before the sheet was opened again. */
-  | { at: 'done'; shares: number; symbol: string; checks?: PaperTryChecks | null };
+  | { at: 'done'; shares: number; symbol: string; checks?: PaperTryChecks | null }
+  /** It waits for the market to open. `about` left out: it was placed before the sheet was opened again. */
+  | { at: 'waits'; waits: WaitsForOpen; shares: number; symbol: string; company?: string; about?: string; reasonKept?: boolean };
 
 export type Refused = Partial<PaperTryNoOffer> & { ok: false; signIn?: boolean };
 
 const Small = ({ children }: { children: ReactNode }) => <p className="text-center text-xs text-ink-3">{children}</p>;
 
 /** "7 shares", "1 share", "1,200 shares". */
-export const sharesWords = (count: number) => `${count.toLocaleString('en-AU')} ${count === 1 ? 'share' : 'shares'}`;
+export const sharesWords = (count: number) => `${count.toLocaleString('en-AU', { maximumFractionDigits: 6 })} ${count === 1 ? 'share' : 'shares'}`;
 /** "23 Dec". */
 const dayAndMonth = (day: string) => dayInWords(day).replace(/^\S+ /, '');
 
@@ -78,7 +86,8 @@ export const ANSWER_LIMIT_MS = 35_000;
 /** Null when no answer came back, or none came in time. One that is not Lyra's own, or was cut off, has no reason in it. */
 export async function post<T>(body: unknown, address = ADDRESS): Promise<{ status: number; answer: T | Refused } | null> {
   try {
-    const response = await fetch(address, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
+    // Only the sheet's own route works on the trades kept in this browser.
+    const response = await (address === ADDRESS ? practiceFetch : fetch)(address, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
     return { status: response.status, answer: ((await response.json().catch(() => null)) ?? { ok: false }) as T | Refused };
   } catch {
     return null;
@@ -89,8 +98,9 @@ export async function post<T>(body: unknown, address = ADDRESS): Promise<{ statu
  * What became of a buy whose end the reader was not told. Ask once it can no longer be on its way (`untilSettled`).
  * "not yours" is kept all the same: the reader who made it may only be signed out for now.
  */
-export async function whatBecameOf(sent: SentBuy): Promise<{ end: 'bought' | 'nothing' | 'not yours' } | { end: 'not known'; signIn?: boolean; said: Said }> {
-  const reply = await post<{ ok: true; bought: boolean }>({ action: 'bought', id: sent.id, symbol: sent.symbol, quantity: sent.quantity, token: sent.token });
+export async function whatBecameOf(sent: SentBuy): Promise<{ end: 'bought' | 'nothing' | 'not yours' } | { end: 'waits'; waits: WaitsForOpen } | { end: 'not known'; signIn?: boolean; said: Said }> {
+  const reply = await post<{ ok: true; bought: boolean; waits?: WaitsForOpen }>({ action: 'bought', id: sent.id, symbol: sent.symbol, quantity: sent.quantity, token: sent.token });
+  if (reply?.answer.ok && reply.answer.waits) return { end: 'waits', waits: reply.answer.waits };
   if (reply?.answer.ok) return { end: reply.answer.bought ? 'bought' : 'nothing' };
   const refused = reply?.answer as (Refused & { notYours?: boolean }) | undefined;
   if (refused?.notYours) return { end: 'not yours' };
@@ -111,7 +121,7 @@ export function saysHowItEnded(reply: { status: number; answer: Extract<PaperTry
   return Boolean(refused.reason) && (reply.status < 500 || reply.status === 503) && refused.saved !== 'unsure';
 }
 
-export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol: string; cameFrom: PaperIdea['cameFrom']; plan?: PlanToTry; onClose: () => void }) {
+export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }: TryAsked & { onClose: () => void }) {
   const [step, setStep] = useState<Step>({ at: 'reading' });
   const [picked, setPicked] = useState<number | null>(null);
   const [typed, setTyped] = useState(plan?.shares ? String(plan.shares) : '');
@@ -122,6 +132,12 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
   const [dollar, setDollar] = useState(false);
   /** Back was pressed in the second view, so the reader's place goes back to the link that opened it. */
   const cameBack = useRef(false);
+  /** The three questions are showing. Nothing in them buys or changes the order. */
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState<ReasonDraft>(NO_ANSWERS);
+  const leftReason = useRef(false);
+  /** The reason sent for the trade just bought, and whether it is kept. Apart from the trade: one never undoes the other. */
+  const [written, setWritten] = useState<{ sent: ReasonSent; state: ReasonState } | null>(null);
   /** What the last press of buy came to, when it bought nothing. `look`: it may have, so buying again is not offered. */
   const [trouble, setTrouble] = useState<{ said: Said; look?: boolean } | null>(null);
   const asked = useRef(0);
@@ -142,6 +158,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
     if (turn !== asked.current) return false;
     if (became.end === 'not known') setStep({ at: 'stopped', signIn: became.signIn, said: became.said });
     else if (became.end !== 'not yours') forgetBuy(sent.symbol);
+    if (became.end === 'waits') setStep({ at: 'waits', waits: became.waits, shares: sent.quantity, symbol: sent.symbol });
     if (became.end === 'bought') setStep({ at: 'done', shares: sent.quantity, symbol: sent.symbol });
     return became.end === 'nothing' || became.end === 'not yours';
   }, []);
@@ -157,7 +174,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
     if (turn !== asked.current) return;
     if (reply?.answer.ok) return setStep({ at: 'ready', offer: reply.answer });
     const refused = reply?.answer as Refused | undefined;
-    setStep({ at: 'stopped', signIn: refused?.signIn, needsCurrency: refused?.needsCurrency, wait: refused?.wait, said: { headline: refused?.reason ?? 'Lyra could not read a price just now, so try again.' } });
+    setStep({ at: 'stopped', signIn: refused?.signIn, needsCurrency: refused?.needsCurrency, wait: refused?.wait, belowNought: refused?.belowNought, said: { headline: refused?.reason ?? 'Lyra could not read a price just now, so try again.', lines: refused?.lines } });
   }, [symbol, settle]);
 
   // The first tap, and again when the number of shares is changed, once the typing rests.
@@ -178,7 +195,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
 
   // The button that was pressed has gone, so a keyboard and a screen reader go to what took its place.
   useEffect(() => {
-    if (step.at === 'done') done.current?.focus();
+    if (step.at === 'done' || step.at === 'waits') done.current?.focus();
   }, [step.at]);
 
   /** Nothing is changed while it is buying, nor once it may have bought: a new check would offer to buy again. */
@@ -190,8 +207,20 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
   const again = () => {
     setTrouble(null);
     setDollar(false);
+    setAsking(false);
     setStep({ at: 'reading' });
     void read(planned ? count : null);
+  };
+
+  /** Keeps the reason for a trade already bought. It goes on after the sheet is closed, since the trade is theirs either way. */
+  const keepReason = async (sent: ReasonSent) => {
+    if (here.current) setWritten({ sent, state: 'saving' });
+    const reply = await post<{ ok: true; kept?: KeptReason }>({ action: 'reason', orderId: sent.orderId, reason: sent.given }, NOTES_ADDRESS);
+    if (!here.current) return;
+    if (!reply?.answer.ok) return setWritten({ sent, state: 'failed' });
+    // One kept before this save stands: the first try can be kept though its answer was lost.
+    const given = reply.answer.kept ? givenOf(reply.answer.kept) : sent.given;
+    setWritten({ sent: { ...sent, given, first: !sameReason(given, sent.given) }, state: 'saved' });
   };
 
   const buy = async (offer: PaperTryOffer, size: PaperTrySize) => {
@@ -204,19 +233,26 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
     const perUnit = offer.rate?.rate ?? 1;
     const { id, symbol: name } = offer;
     const order = { id, symbol: name, quantity: size.shares, token: size.token };
+    const stopWords = stopPrice ? moneyNamed(stopPrice, offer.currency) : null;
+    const given = offer.reasonDays ? reasonGiven(reason, stopWords !== null) : null;
     const answer = post<Extract<PaperTryFill, { ok: true }>>({
       action: 'buy',
       ...order,
       upTo: size.amount === null ? size.costOwn : Math.max(size.costOwn, size.amount / perUnit),
       idea: { cameFrom, ...(stopPrice ? { stopPrice } : {}), ...(targetPrice ? { targetPrice } : {}) },
+      // There is no trade to keep it with until the market opens, so it waits with the buy.
+      ...(offer.opens && given ? { reason: given } : {}),
     });
     keepBuy({ ...order, settledAt: Date.now() + ANSWER_LIMIT_MS }, answer.then(saysHowItEnded));
     const reply = await answer;
+    if (reply?.answer.ok && !reply.answer.waits && given) void keepReason({ orderId: id, given, stop: stopWords, from: offer.priceDay, days: offer.reasonDays ?? [] });
     // Closed before the answer: nobody saw it, so the sheet finds out when it is opened again.
     if (!here.current) return;
     if (reply?.answer.ok) {
       forgetBuy(name);
-      setStep({ at: 'done', shares: reply.answer.order.quantity, symbol: reply.answer.order.symbol, checks: reply.answer.checks });
+      const { waits } = reply.answer;
+      if (waits) setStep({ at: 'waits', waits, shares: reply.answer.order.quantity, symbol: name, company: offer.company, about: wholeMoneyNamed(size.cost, offer.account), reasonKept: given !== null && Boolean(offer.opens) });
+      else setStep({ at: 'done', shares: reply.answer.order.quantity, symbol: reply.answer.order.symbol, checks: reply.answer.checks });
     } else if (!reply || !(reply.answer as Refused).reason) {
       // Without words of Lyra's own it may have been saved: a timeout can come after the save.
       setTrouble({ look: true, said: { headline: 'Lyra did not get an answer.', lines: ['Check your practice account before you try again.'] } });
@@ -237,9 +273,16 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
 
   // One answer for the title and the body, so the second view's title is never over the trade.
   const second = dollar ? dollarOf(step, picked) : null;
+  const questions = asking && step.at === 'ready' && step.offer.reasonDays ? { offer: step.offer, days: step.offer.reasonDays } : null;
+  const leaveReason = () => {
+    leftReason.current = true;
+    setAsking(false);
+  };
   return (
-    <Sheet open title={second ? DOLLAR_TITLE : TITLE} onClose={onClose}>
-      {second ? (
+    <Sheet open title={questions ? 'Your reason' : second ? DOLLAR_TITLE : TITLE} onClose={onClose} onBack={questions ? leaveReason : undefined}>
+      {questions ? (
+        <ReasonQuestions draft={reason} stop={stopInWords(stop, questions.offer)} from={questions.offer.opens?.day ?? questions.offer.priceDay} days={questions.days} onChange={setReason} onDone={leaveReason} />
+      ) : second ? (
         <DollarView
           offer={second.offer}
           rate={second.rate}
@@ -258,18 +301,38 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
           <Notice kind="caution" headline={step.said.headline} lines={step.said.lines} />
           {step.signIn ? <Action block href="/auth/login">Sign in</Action>
             : step.needsCurrency ? <Action block href={CURRENCY_SETUP_HREF}>Set your currency</Action>
+            : step.belowNought ? <Action block quiet href="/paper-bot">See your practice account</Action>
             : step.wait ? <Action block quiet onClick={onClose}>Done</Action>
             : <Action block onClick={again}>Try again</Action>}
           <Small>No real money and no real order.</Small>
         </div>
+      ) : step.at === 'waits' ? (
+        <div ref={done} tabIndex={-1} className="space-y-3 outline-none">
+          <Waits id={step.waits.id} opens={step.waits.opens} symbol={step.symbol} company={step.company} quantity={step.shares} about={step.about} reasonKept={step.reasonKept} account={<Action block href={PRACTICE}>See your practice account</Action>} />
+          <Small>No real money and no real order.</Small>
+        </div>
       ) : step.at === 'done' ? (
         <div ref={done} tabIndex={-1} className="space-y-3 outline-none">
-          <Bought shares={step.shares} symbol={step.symbol} checks={step.checks} />
-          <Action block quiet onClick={onClose}>Done</Action>
+          <Bought
+            shares={step.shares}
+            symbol={step.symbol}
+            checks={step.checks}
+            reason={written ? (
+              <ReasonAfterBuy
+                sent={written.sent}
+                state={written.state}
+                onAgain={(again: ReasonGiven) => void keepReason({ ...written.sent, given: again })}
+                onLeave={() => setWritten(null)}
+              />
+            ) : null}
+          />
+          {written?.state === 'failed' ? null : <Action block quiet onClick={onClose}>Done</Action>}
+          {written ? <Small>No real money and no real order.</Small> : null}
         </div>
       ) : (
         <Ready
           offer={step.offer}
+          goalQuote={cameFrom === 'goal_card' ? goalQuote : undefined}
           picked={picked}
           onPick={(amount) => change(() => setPicked(amount))}
           shares={planned ? { typed, count, onType: (text) => change(() => setTyped(text)) } : null}
@@ -282,6 +345,15 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, onClose }: { symbol:
             if (!buying) setDollar(true);
           }}
           cameBack={cameBack}
+          reason={step.offer.reasonDays ? (
+            <ReasonRow
+              given={reasonGiven(reason, stopInWords(stop, step.offer) !== null)}
+              cameBack={leftReason}
+              onOpen={() => {
+                if (!buying && !trouble?.look) setAsking(true);
+              }}
+            />
+          ) : null}
         />
       )}
     </Sheet>
@@ -299,12 +371,17 @@ export const breakBeforeDay = (move: string) => move.replace(/ (?!on |last )/g, 
 /** The words on the left never squeeze a figure or a day onto two lines. */
 const WHOLE_FIGURES = '[&_[data-key-value]>b]:shrink-0 [&_[data-key-value]>b]:whitespace-nowrap';
 
-export function Bought({ shares, symbol, checks }: { shares: number; symbol: string; checks?: PaperTryChecks | null }) {
+export function Bought({ shares, symbol, checks, reason = null }: { shares: number; symbol: string; checks?: PaperTryChecks | null; /** The reader's own reason, which has the days in it, in place of the list of them. */ reason?: ReactNode }) {
   const fund = checks?.index ? FUND[checks.index] : null;
   return (
     <>
       <DoneLine>{shares.toLocaleString('en-AU')} {symbol} bought with pretend money</DoneLine>
-      {checks === undefined ? (
+      {reason ? (
+        <>
+          {reason}
+          <Action block quiet href={RESULTS}>See it in Track Record</Action>
+        </>
+      ) : checks === undefined ? (
         <Action block href={RESULTS}>See it in Track Record</Action>
       ) : checks ? (
         <>
@@ -319,8 +396,8 @@ export function Bought({ shares, symbol, checks }: { shares: number; symbol: str
           <Action block href={RESULTS}>See it in Track Record</Action>
         </>
       ) : (
-        // A copy with no accounts keeps the trade in memory, and no idea with it, so there is no result to promise.
-        <Small>This copy of Lyra keeps it until it restarts.</Small>
+        // With no accounts the trade is kept in this browser, and no idea with it, so there is no result to promise.
+        <Small>It is saved on this device.</Small>
       )}
     </>
   );
@@ -339,8 +416,30 @@ function sizeShown(offer: PaperTryOffer, picked: number | null): PaperTrySize | 
   return offer.sizes.find((size) => size.amount === picked) ?? (first?.shares === 0 ? offer.sizes.find((size) => size.shares > 0) : undefined) ?? first;
 }
 
-function Ready({ offer, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack }: {
+function changedQuote(offer: PaperTryOffer, card: TryAsked['goalQuote']): string | null {
+  if (!card) return null;
+  const move = quoteChange(card.change)?.text;
+  const sameMove = offer.dayChangePct === undefined || move === quoteChange(offer.dayChangePct)?.text;
+  const price = moneyNamed(card.value, card.currency);
+  if (card.day === offer.priceDay && card.currency === offer.currency && price === moneyNamed(offer.price, offer.currency) && sameMove) return null;
+  const shown = `Your goal card showed ${price}${move ? ` (${move})` : ''}`;
+  // The card's price is always a close (closingScan). Its stamp is when the day's last bar began, so the time is compared and never shown.
+  const cardTime = card.day === offer.priceDay ? scanTimeWords(card.at, offer.symbol) : null;
+  if (!cardTime) return `${shown} on ${dayInWords(card.day)}.`;
+  const offerTime = scanTimeWords(offer.priceAt, offer.symbol);
+  const here = offer.priceFinal || offerTime === cardTime ? " The price here is another read of the same close." : offerTime ? ` The price here is from ${offerTime}.` : '';
+  return `${shown} as the close of ${dayInWords(card.day)}.${here}`;
+}
+
+/** The stop typed on the sheet, in words, when it is one the buy would take. Null otherwise. */
+function stopInWords(typed: string, offer: PaperTryOffer): string | null {
+  const price = levelOf(typed);
+  return price && !levelWrong(typed, offer.price, 'stop') ? moneyNamed(price, offer.currency) : null;
+}
+
+function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, trouble, troubleRef, onBuy, onDollar, cameBack, reason }: {
   offer: PaperTryOffer;
+  goalQuote?: TryAsked['goalQuote'];
   picked: number | null;
   onPick: (amount: number) => void;
   /** Only for a plan, which brings its own number of shares. */
@@ -353,8 +452,11 @@ function Ready({ offer, picked, onPick, shares, levels, buying, trouble, trouble
   /** Opens the second view. */
   onDollar: () => void;
   cameBack: RefObject<boolean>;
+  /** The row that opens the three questions, where a reason can be kept. */
+  reason: ReactNode;
 }) {
   const { account, currency } = offer;
+  const earlier = changedQuote(offer, goalQuote);
   const whole = (amount: number) => wholeMoneyNamed(amount, account);
   const unit = currency === 'USD' ? 'US$' : 'A$';
   const size = sizeShown(offer, picked);
@@ -395,7 +497,7 @@ function Ready({ offer, picked, onPick, shares, levels, buying, trouble, trouble
               <KeyValueRow label="Currency cost" value={size.currencyCost === null ? 'Not counted' : moneyNamed(size.currencyCost, account)} second={size.currencyCost === null ? "Lyra can't tell your account's currency" : 'To change money, in the total below'} />
             )}
             {size.mostShares ? <KeyValueRow label="Most shares in one trade" value={PAPER_BOT_MAX_SHARES.toLocaleString('en-AU')} /> : null}
-            <KeyValueRow label="Practice cash left" value={pricing ? '...' : whole(size.cashLeft)} second={offer.rate ? undefined : 'After the price and its costs'} />
+            <KeyValueRow label="Practice cash left" value={pricing ? '...' : whole(size.cashLeft)} second={`From ${whole(offer.cash)}, after the price and its costs`} />
           </ListCard>
         </div>
         <ExchangeNote offer={offer} size={size} pricing={pricing} onOpen={onDollar} cameBack={cameBack} />
@@ -406,6 +508,8 @@ function Ready({ offer, picked, onPick, shares, levels, buying, trouble, trouble
           </div>
           <p className="mt-1 text-xs text-ink-3">Kept as a note: nothing is sold and no alert is sent.</p>
         </div>
+        {reason}
+        {offer.opens ? <BuysAtOpen opens={offer.opens} /> : null}
         {trouble ? <div ref={troubleRef}><Notice kind="caution" headline={trouble.said.headline} lines={trouble.said.lines} /></div> : null}
       </>
     );
@@ -425,7 +529,7 @@ function Ready({ offer, picked, onPick, shares, levels, buying, trouble, trouble
       return (
         <>
           <p className="text-sub text-ink-3">Type how many shares to see the cost.</p>
-          <Action block disabled>Buy with pretend money</Action>
+          <Action block disabled>{offer.opens ? 'Buy at the open' : 'Buy with pretend money'}</Action>
         </>
       );
     }
@@ -434,10 +538,11 @@ function Ready({ offer, picked, onPick, shares, levels, buying, trouble, trouble
     return (
       <>
         <div data-total className="whitespace-nowrap text-[16px] leading-6">
-          {pricing ? <p role="status" className="text-ink-3">Working out what {sharesWords(count)} cost...</p> : <KeyValueLine label={`Buys ${sharesWords(size.shares)}`} value={whole(size.cost)} />}
+          {pricing ? <p role="status" className="text-ink-3">Working out what {sharesWords(count)} cost...</p> : <KeyValueLine label={offer.opens ? `${sharesWords(size.shares)}, about` : `Buys ${sharesWords(size.shares)}`} value={whole(size.cost)} />}
         </div>
+        {offer.opens ? <p className="text-xs text-ink-3">The open can cost more or less.</p> : null}
         <Action block disabled={buying || pricing || wrong} onClick={() => onBuy(size)}>
-          {buying ? 'Buying...' : `Buy ${count.toLocaleString('en-AU')} with pretend money`}
+          {buying ? (offer.opens ? 'Placing...' : 'Buying...') : `Buy ${count.toLocaleString('en-AU')} ${offer.opens ? 'at the open' : 'with pretend money'}`}
         </Action>
       </>
     );
@@ -449,6 +554,7 @@ function Ready({ offer, picked, onPick, shares, levels, buying, trouble, trouble
         <TickerRow symbol={offer.symbol} company={offer.company} value={moneyNamed(offer.price, currency)} sub={breakBeforeDay(offer.move.text)} subTone={offer.move.tone} />
       </ul>
       <p data-price-from className="text-xs text-ink-3">Price from {offer.priceFrom}, {dayInWords(offer.priceDay)}.</p>
+      {earlier ? <p className="text-sub text-ink-2">{earlier} <span className="block">This practice trade uses the new reading above.</span></p> : null}
       <ReasonTags reasons={offer.reasons} />
       <WhatCouldGoWrong risk={offer.risk} />
       {shares ? (

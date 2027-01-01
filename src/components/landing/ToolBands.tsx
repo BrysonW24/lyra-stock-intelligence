@@ -38,7 +38,7 @@ export function ToolBands({ briefingOn }: { briefingOn: boolean }) {
           const folds = group.items.length > PHONE_ROW && !open.has(group.id);
           const hidden = group.items.length - (PHONE_ROW - 1);
           return (
-            <div key={group.id} className={`${GLASS} grid items-center gap-[14px] p-[14px] lg:grid-cols-[190px_1fr] lg:gap-2 lg:px-[18px] lg:py-4`}>
+            <div key={group.id} data-tool-group className={`${GLASS} grid items-center gap-[14px] p-[14px] lg:grid-cols-[190px_1fr] lg:gap-2 lg:px-[18px] lg:py-4`}>
               <h3 className={`flex items-center gap-3 ${INK}`}>
                 <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-[13px] text-white lg:h-14 lg:w-14 lg:rounded-[16px]" style={tile(TILE[group.id])}>
                   <GroupIcon size={26} strokeWidth={1.75} />
@@ -49,13 +49,13 @@ export function ToolBands({ briefingOn }: { briefingOn: boolean }) {
                   {group.items.length}
                 </span>
               </h3>
-              <ul className="grid list-none grid-cols-4 gap-x-[2px] gap-y-[10px] lg:grid-cols-7 lg:gap-x-1 lg:gap-y-[14px]">
+              <ul data-tools className="grid list-none grid-cols-4 gap-x-[2px] gap-y-[10px] lg:grid-cols-7 lg:gap-x-1 lg:gap-y-[14px]">
                 {group.items.map((item, index) => {
                   const Icon = item.icon;
                   return (
                     <li key={item.href} className={`text-center text-[13px] leading-[1.25] ${INK} ${folds && index >= PHONE_ROW - 1 ? 'hidden lg:block' : ''}`}>
                       <span aria-hidden className="mx-auto mb-[6px] grid h-[46px] w-[46px] place-items-center rounded-[13px] text-white" style={tile(TILE[group.id])}>
-                        <Icon size={22} strokeWidth={1.75} />
+                        <Icon aria-hidden size={22} strokeWidth={1.75} />
                       </span>
                       {item.label}
                     </li>

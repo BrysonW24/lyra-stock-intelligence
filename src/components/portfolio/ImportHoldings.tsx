@@ -1,5 +1,6 @@
 'use client';
 
+import { Sentences } from '@/components/Sentences';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { currencyLabel } from '@/lib/money-named';
@@ -45,7 +46,7 @@ export function troubleWords(trouble: Trouble): string {
     case 'unopened': return `Could not read ${title(trouble.files)}. Try choosing again.`;
     case 'device': return 'Could not save on this device. Check browser storage permissions and try again.';
     case 'refused': return trouble.why || 'Nothing was saved. Try again.';
-    case 'unreachable': return 'Could not reach Lyra, so check your holdings before trying again.';
+    case 'unreachable': return 'Could not reach Lyra, so check your holdings and sales before trying again.';
   }
 }
 function waitWords(wait: Wait, holdings: boolean): string {
@@ -103,14 +104,31 @@ export function ImportHoldings({ held, onView, onSaving }: {
   } = useBrokerFile({ held, onSaving, onSaved: () => router.refresh() });
   // The file box moves out of view once a file is read, so someone on a keyboard goes on from the file's name.
   const fileHead = useRef<HTMLHeadingElement>(null);
+  const resultHead = useRef<HTMLDivElement>(null);
   // "Import another file" gives way to the file box, so a keyboard goes on from there.
   const fileBox = useRef<HTMLInputElement>(null);
   const hasRead = parsed !== null;
+  // A sale can share its tick with a holding. soldBare only lists sales with no holding row.
+  const missingCost = new Set(savesSales ? parsed?.salesWithNoPurchase.map((sale) => sale.symbol) : []);
+  const selectedMissingCost = [...missingCost].filter((symbol) => ticked.includes(symbol));
+  const noPurchase: ImportIssue[] = [];
+  const leftOut: ImportIssue[] = [];
+  for (const issue of parsed?.issues ?? []) {
+    // ImportIssue has no kind. Only group the parser's shortage notes, never a refused row for the same code.
+    if (issue.symbol && missingCost.has(issue.symbol) && /^(The file sells|These files sell) more /.test(issue.reason)) {
+      if (ticked.includes(issue.symbol)) noPurchase.push(issue);
+    } else leftOut.push(issue);
+  }
   useEffect(() => {
     if (hasRead && document.activeElement === document.body) fileHead.current?.focus({ preventScroll: true });
   }, [hasRead]);
+  useEffect(() => {
+    // Save removes its button; focus the result only if nothing else took focus.
+    if (outcome && document.activeElement === document.body) resultHead.current?.focus();
+  }, [outcome]);
   const [dragging, setDragging] = useState(false);
 
+  const refusedSales = outcome?.sales?.lost.filter((symbol) => !outcome.sales?.uncertain?.includes(symbol)) ?? [];
   const small = 'text-xs leading-relaxed text-ink-3';
   const toCheck = parsed?.notes.filter((note) => !parsed.explains.includes(note)) ?? [];
   const sentLine = <p>When you press Save in an account, the names you tick are sent, with their sales in this file.</p>;
@@ -168,8 +186,8 @@ export function ImportHoldings({ held, onView, onSaving }: {
     <div className="grid min-w-0 gap-3 [overflow-wrap:anywhere]">
       {outcome && (
         <div className="terminal-panel grid gap-3 rounded-panel p-4">
-          <div role="status" className="space-y-1 text-sub text-ink-2 [&>p:first-child]:text-body [&>p:first-child]:font-semibold [&>p:first-child]:text-ink">
-            {outcome.holdings > 0 && <p>Saved {outcome.withSold ? `${outcome.saved} holding${outcome.saved === 1 ? '' : 's'}` : names(outcome.saved)}.</p>}
+          <div ref={resultHead} tabIndex={-1} role="status" className="space-y-1 text-sub text-ink-2 [&>p:first-child]:text-body [&>p:first-child]:font-semibold [&>p:first-child]:text-ink">
+            {outcome.holdings > 0 && (outcome.saved > 0 || !outcome.checkHoldings.length) && <p>Saved {outcome.withSold ? `${outcome.saved} holding${outcome.saved === 1 ? '' : 's'}` : names(outcome.saved)}.</p>}
             {outcome.skipped.length > 0 && <p>Left as they were, already held: {outcome.skipped.join(', ')}.</p>}
             {outcome.checkLevels.length > 0 && (
               <p>Your lots of {outcome.checkLevels.join(', ')} had different targets or stops, so set those again.</p>
@@ -183,13 +201,26 @@ export function ImportHoldings({ held, onView, onSaving }: {
               <>
                 <p>The file sells more {outcome.sales.unmatched.join(', ')} than it shows bought.</p>
                 <p>A sale Lyra has no purchase for is saved without one, and is in no gain or tax figure.</p>
-                <p>Import the earlier files to add the purchases.</p>
+                <p>To include earlier purchases, choose the purchase and sale files together.</p>
               </>
             )}
-            {outcome.sales && outcome.sales.lost.length > 0 && (
-              <p>Your sales of {outcome.sales.lost.join(', ')} could not be saved.</p>
+            {!!outcome.sales?.uncertain?.length && (
+              <div>
+                <p><Sentences plain headline={`Lyra couldn’t confirm the sales of ${outcome.sales.uncertain.join(', ')}.`} lines={['Check your saved sales before trying again.']} /></p>
+                <Action quiet wide href="/portfolio/sold" className="mt-[8px]">View sales</Action>
+              </div>
             )}
-            {outcome.sales && outcome.sales.lost.length > 0 && outcome.holdings > 0 && outcome.saved === outcome.holdings && <p>Your holdings were.</p>}
+            {!!outcome.sales?.review?.length && (
+              <div>
+                <p><Sentences plain headline={`Check ${outcome.sales.review.join(', ')}.`} lines={['A sale has the same date and quantity but a different price.', 'We kept your saved sales.']} /></p>
+                <p><Sentences plain headline="For a correction, remove the old sale first." lines={['For two separate sales, import a file that lists both.']} /></p>
+                <Action quiet wide href="/portfolio/sold" className="mt-[8px]">Check saved sales</Action>
+              </div>
+            )}
+            {refusedSales.length > 0 && (
+              <p>Your sales of {refusedSales.join(', ')} could not be saved.</p>
+            )}
+            {refusedSales.length > 0 && outcome.holdings > 0 && outcome.saved === outcome.holdings && <p>Your holdings were.</p>}
             {outcome.stillHeld.length > 0 && (
               <>
                 <p>{outcome.stillHeld.join(', ')} {outcome.stillHeld.length === 1 ? 'is' : 'are'} still in your holdings.</p>
@@ -199,13 +230,15 @@ export function ImportHoldings({ held, onView, onSaving }: {
             {outcome.salesNeedAccount && <p>Sales are saved only in an account.</p>}
             {outcome.failed.map((failure, index) => (
               <p key={`${failure.symbol}-${index}`} className="text-negative-soft">
-                {failure.symbol} was not saved. {failure.reason}
+                {outcome.checkHoldings.includes(failure.symbol)
+                  ? <><strong>{failure.symbol}</strong> {failure.reason}</>
+                  : <>{failure.symbol} was not saved. {failure.reason}</>}
               </p>
             ))}
           </div>
           {outcome.saved > 0 || outcome.skipped.length > 0 || outcome.stillHeld.length > 0 || outcome.checkHoldings.length > 0
             ? onView && <Action wide onClick={onView}>View holdings</Action>
-            : !!outcome.sales && outcome.sales.added + outcome.sales.already > 0 && <Action wide href="/portfolio/sold">View sales</Action>}
+            : !!outcome.sales && !outcome.sales.uncertain?.length && outcome.sales.added + outcome.sales.already > 0 && <Action wide href="/portfolio/sold">View sales</Action>}
           <Action quiet wide onClick={() => { flushSync(reset); fileBox.current?.focus(); }}>Import another file</Action>
         </div>
       )}
@@ -216,7 +249,12 @@ export function ImportHoldings({ held, onView, onSaving }: {
           <TextAction label="Cancel" onClick={reset} />
         </div>
       )}
-      {trouble && <p role="alert" className="rounded-control bg-negative-tint p-3 text-sub text-negative-soft">{troubleWords(trouble)}</p>}
+      {trouble && (
+        <div className="grid gap-2">
+          <p role="alert" className="rounded-control bg-negative-tint p-3 text-sub text-negative-soft">{troubleWords(trouble)}</p>
+          {trouble.kind === 'unreachable' && onView && <Action quiet wide onClick={onView}>View holdings</Action>}
+        </div>
+      )}
       {unmatched && (
         <MatchColumns
           key={unmatched.file}
@@ -386,11 +424,22 @@ export function ImportHoldings({ held, onView, onSaving }: {
             </section>
           )}
 
-          {parsed.issues.length > 0 && (
+          {selectedMissingCost.length > 0 && (
+            <div role="region" aria-label="Purchase cost warning" aria-live="polite" className="space-y-1 rounded-control bg-accent-tint p-3 text-sub text-ink-2">
+              <p className={kitLabelClass}>Check before saving</p>
+              <p className="font-semibold text-ink">Purchase cost unknown for {selectedMissingCost.join(', ')} in this import.</p>
+              <p><Sentences plain headline="You can save these sales." lines={['Without a matching purchase, Lyra excludes them from gains and tax figures.']} /></p>
+              <p>To include earlier purchases, choose the purchase and sale files together.</p>
+              {noPurchase.map((issue, index) => (
+                <p key={index}>{place(issue)}{issue.reason}</p>
+              ))}
+            </div>
+          )}
+          {leftOut.length > 0 && (
             <div className="rounded-control bg-accent-tint p-3">
               <p className={kitLabelClass}>Left out</p>
               <ul className="mt-1 space-y-1 text-sub text-ink-2">
-                {parsed.issues.map((issue, index) => (
+                {leftOut.map((issue, index) => (
                   <li key={`${issue.file}-${issue.sheet}-${issue.line}-${index}`}>
                     {place(issue)}
                     {issue.reason}

@@ -34,14 +34,14 @@ export function Dots({ items }: { items: Item[] }) {
 }
 
 /** The key with its counts, added up from the list. A state nothing is in is left out. */
-export function StateKey({ items }: { items: Item[] }) {
+export function StateKey({ items, unit }: { items: Item[]; unit?: 'component' | 'task' }) {
   const count = countOf(items);
   return (
     <ul aria-label="Key" className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-xs text-ink-2">
       {STATES.filter((state) => count[state] > 0).map((state) => (
         <li key={state} className="flex items-center gap-[6px]">
           <StateMark state={state} />
-          <span>{STATE_WORDS[state]} <b className="ml-[2px] font-semibold tabular-nums text-ink">{count[state]}</b></span>
+          <span>{STATE_WORDS[state]} <b className="ml-[2px] font-semibold tabular-nums text-ink">{count[state]}</b>{unit ? ` ${unit}${count[state] === 1 ? '' : 's'}` : ''}</span>
         </li>
       ))}
     </ul>

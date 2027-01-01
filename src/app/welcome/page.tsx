@@ -31,11 +31,12 @@ import { LegalLinks } from '@/components/LegalLinks';
 import { BRAND_NAME } from '@/lib/brand';
 import { showsLogoDevMarks } from '@/lib/ticker-logos';
 import { getWelcomeEntry } from '@/lib/welcome-entry';
+import { WELCOME_TEXT_CSS } from './welcome-text';
 import { WELCOME_DARK_CSS } from './welcome-theme';
 
 export const metadata: Metadata = {
   title: { absolute: `Welcome · ${BRAND_NAME}` },
-  description: 'Lyra finds US tech stocks that have fallen, and ranks the ones starting to turn up.',
+  description: 'Lyra finds US-listed stocks that have fallen, and ranks the ones starting to turn up.',
 };
 
 // Light premium "Vivacity.ai" brand surface - the calm front door before the dark command
@@ -58,14 +59,16 @@ export default async function WelcomePage() {
   // Whether the rising names engine has a finished run on this site: the models' statuses hang off it.
   const run = await engineRunState();
   const cards = sourceCards({
-    // The account site's scan reads Finnhub with the worker's key; Solo reads it only with its own.
+    solo: soloMode,
+    // The account site's scan reads Finnhub with the worker's key; Solo reads its headlines only with its own.
     finnhub: supabaseConfigured || Boolean(process.env.FINNHUB_API_KEY?.trim()),
     asxFeed: supabaseConfigured && asxFeedEnabled(),
     worldEvents: supabaseConfigured && process.env.MARKET_STORY_WORLD_EVENTS_ENABLED === 'true',
   });
   return (
-    <main className="welcome-page relative min-h-screen overflow-hidden bg-[#F7F6F2] text-[#0E1E3A]">
+    <main data-follows-text className="welcome-page relative min-h-screen overflow-hidden bg-[#F7F6F2] text-[#0E1E3A]">
       <style>{WELCOME_DARK_CSS}</style>
+      <style>{WELCOME_TEXT_CSS}</style>
       {/* Ambient brand glow + light geometric texture - premium, never busy */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-[#1E63FF]/10 blur-3xl" />
@@ -122,9 +125,9 @@ export default async function WelcomePage() {
               Which stocks are<br />
               <span className="text-[#1E63FF]">bouncing back?</span>
             </h1>
-            <p className="mt-[14px] max-w-[400px] text-[18px] leading-normal text-[#4a5a72]">Self-driving research on US tech stocks.</p>
+            <p className="mt-[14px] max-w-[400px] text-[18px] leading-normal text-[#4a5a72]">Self-driving research on US-listed stocks.</p>
 
-            <div className="mt-[22px] grid gap-2 min-[360px]:grid-cols-2">
+            <div data-stack className="mt-[22px] grid gap-2 min-[360px]:grid-cols-2">
               <Link href={setupHref} className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-control bg-gradient-to-r from-[#5b7cf0] via-[#43d18b] to-[#f3a33a] px-2 text-base font-semibold text-[#07090c] shadow-[0_8px_22px_-12px_rgba(30,99,255,0.55)] transition hover:brightness-105">
                 {setupLabel} <ArrowRight size={17} aria-hidden="true" />
               </Link>

@@ -3,16 +3,15 @@
  * contracts/message-news-names.json, and no others. The news worker tags every scanned company, and reads the same
  * file, so the app can show more news without the messages changing. Adding a name there changes what messages say.
  */
+import { indexStoredArticles, storedArticleKey } from './stored-article';
 import messageNames from '../../../contracts/message-news-names.json';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 
 export const MESSAGE_NEWS_NAMES: ReadonlySet<string> = new Set(Object.keys(messageNames));
 
-type Story = { headline?: string | null; title?: string | null; source?: string | null };
-type Tag = { ticker?: string | null; headline?: string | null; source?: string | null };
-
-const keyOf = (story: Story) => JSON.stringify([story.headline ?? story.title, story.source]);
+type Story = { headline?: string | null; title?: string | null; source?: string | null; published_at?: string | null };
+type Tag = Story & { ticker?: string | null };
 
 /**
  * Stored stories published since `since` that are tagged to one of the 15, newest first. A story with no tag is left out:
@@ -26,10 +25,10 @@ export async function storedForMessages<T extends Story>(db: SupabaseLike, colum
   };
   const [stories, tags] = await Promise.all([
     fetchAllRows<T>(page('news_items', columns)),
-    fetchAllRows<Tag>(page('ticker_news_map', 'ticker, headline, source')),
+    fetchAllRows<Tag>(page('ticker_news_map', 'ticker, headline, source, published_at')),
   ]);
   if (!stories.complete || !tags.complete) return null;
   const ours = new Set<string>();
-  for (const tag of tags.rows) if (tag.ticker && MESSAGE_NEWS_NAMES.has(tag.ticker)) ours.add(keyOf(tag));
-  return stories.rows.filter((story) => ours.has(keyOf(story)));
+  for (const tag of tags.rows) if (tag.ticker && MESSAGE_NEWS_NAMES.has(tag.ticker)) ours.add(storedArticleKey(tag));
+  return [...indexStoredArticles(stories.rows).values()].filter((story) => ours.has(storedArticleKey(story)));
 }

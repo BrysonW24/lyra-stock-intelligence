@@ -1,0 +1,5 @@
+{
+  "title": "Updates counts only companies still listed",
+  "highlights": ["A company that has left its exchange is no longer counted on Updates as a name whose price was not read."],
+  "bump": "patch"
+}

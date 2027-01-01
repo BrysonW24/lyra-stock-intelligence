@@ -11,6 +11,8 @@ import { WhatIsNew, WhatIsNewCard } from '@/components/tickers/WhatIsNew';
 import { whatIsNew, type NewReason } from '@/components/tickers/what-is-new';
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), client: vi.fn(), quarters: vi.fn(), index: vi.fn(), later: vi.fn(), closes: vi.fn(), events: vi.fn(), filed: vi.fn() }));
+// Its splits and dividends have their own tests, in share-marks.test.tsx: here it had none, and nothing leaves the machine.
+vi.mock('@/components/tickers/read-actions', () => ({ actionsForChart: async () => ({ currency: 'USD', dividends: [], splits: [], readAt: '2026-12-30T22:00:00Z' }) }));
 vi.mock('@/lib/market/daily-closes', () => ({ readDailyCloses: mocks.closes }));
 // The candles have their own tests, in candles-card.test.tsx: here their read did not come back, so nothing leaves the machine.
 vi.mock('@/lib/market/day-bars', () => ({ readDayBars: async () => ({ status: 'unread' }) }));
@@ -26,6 +28,7 @@ const AWARD: NewReason = { kind: 'gov_award', symbol: 'NWR', agency: 'Department
 const NO_AMOUNT: NewReason = { kind: 'gov_award', symbol: 'NWR', agency: 'Department of Energy', date: '2026-10-02', sourceUrl: 'https://www.usaspending.gov/award/CONT_AWD_2', readAt: '2026-12-11T02:00:00Z' };
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   vi.clearAllMocks();
   mocks.client.mockResolvedValue({ from: () => ({}) });
   mocks.quarters.mockResolvedValue(null);
@@ -45,13 +48,13 @@ describe('What is new, as drawn', () => {
     expect(rows.map((row) => row.textContent)).toEqual([
       'An officer bought sharesInsider · 10 DecUS$1.0m',
       'Department of EnergyContract · 2 Oct',
-      'Department of DefenseContract · 11 SepUS$48m so far, read 11 Dec',
+      'Department of DefenseContract · 11 SepUS$48m reported, read 11 Dec',
     ]);
   });
 
   it('a contract says what was bought, in the words of its record', () => {
     render(<WhatIsNewCard items={whatIsNew([{ ...AWARD, purpose: 'Warehouse robots' }])} />);
-    expect(within(screen.getByTestId('ticker-what-is-new')).getByRole('listitem').textContent).toBe('Warehouse robotsContract · Department of Defense · 11\u00a0SepUS$48m so far, read 11 Dec');
+    expect(within(screen.getByTestId('ticker-what-is-new')).getByRole('listitem').textContent).toBe('Warehouse robotsContract · Department of Defense · 11\u00a0SepUS$48m reported, read 11 Dec');
   });
 
   it('cuts no word of either line, with or without numbered dots', () => {
@@ -63,11 +66,11 @@ describe('What is new, as drawn', () => {
     }
   });
 
-  it('a contract with no amount has no figure and no "so far": never a zero', () => {
+  it('hides the figure and label when the award amount is absent', () => {
     render(<WhatIsNewCard items={whatIsNew([NO_AMOUNT])} />);
     const row = within(screen.getByTestId('ticker-what-is-new')).getByRole('listitem');
     expect(row.textContent).not.toContain('US$');
-    expect(row.textContent).not.toContain('so far');
+    expect(row.textContent).not.toContain('reported');
   });
 
   it('each row opens the filing or the award on its source\'s own site, in a new tab', () => {
@@ -171,18 +174,22 @@ describe('the numbered dots on the line and at the start of the rows', () => {
     mocks.closes.mockResolvedValue(CLOSES);
     render(<>{await HowItIsDoing({ symbol: 'NWR' })}{await WhatIsNew({ symbol: 'NWR' })}</>);
     const doing = screen.getByRole('region', { name: 'How it is doing' });
-    expect(within(doing).getAllByRole('button').map((dot) => dot.getAttribute('aria-label'))).toEqual(['1. Department of Defense contract, 11 Sep · US$48m so far, read 11 Dec', '2. An officer bought shares, 10 Dec · US$1.0m']);
+    expect(within(doing).getAllByRole('button').map((dot) => dot.getAttribute('aria-label'))).toEqual(['1. Department of Defense contract, 11 Sep · US$48m reported, read 11 Dec', '2. An officer bought shares, 10 Dec · US$1.0m']);
     // Newest first; the contract dated by the day its work starts has a row and no dot.
     expect(rowNumbers()).toEqual(['2', null, '1']);
     expect(screen.getByTestId('ticker-what-is-new').querySelectorAll('[data-no-dot]')).toHaveLength(1);
     expect(within(doing).getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('1Its row under What is new');
 
     fireEvent.click(within(doing).getByRole('button', { name: /^1\./ }));
-    expect(doing.querySelector('[data-pin-label]')!.textContent).toBe('Department of Defense contract11 Sep · US$48m so far, read 11 Dec');
+    // Its words are in the panel under the chart, with the closes around the day.
+    expect(doing.querySelector('[data-pin-label]')).toBeNull();
+    const panel = screen.getByRole('region', { name: 'Dot 1: Department of Defense contract' });
+    expect(within(panel).getByText('Signed Fri 11 Sep · US$48m reported, read 11 Dec')).toBeTruthy();
+    expect(panel.querySelector('[data-marked]')!.textContent).toContain('Fri 11 Sep');
     // A month back the contract is off the line: its dot goes, its words go with it, and the other keeps its number.
     fireEvent.click(within(doing).getByRole('radio', { name: '1M' }));
     expect(within(doing).getAllByRole('button').map((dot) => dot.getAttribute('data-pin-press'))).toEqual(['2']);
-    expect(doing.querySelector('[data-pin-label]')).toBeNull();
+    expect(screen.queryByRole('region', { name: /^Dot/ })).toBeNull();
     expect(within(doing).getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('2Its row under What is new');
   });
 
@@ -192,6 +199,14 @@ describe('the numbered dots on the line and at the start of the rows', () => {
     render(await WhatIsNew({ symbol: 'NWR' }));
     expect(rowNumbers()).toEqual([null, null]);
     expect(screen.getByTestId('ticker-what-is-new').querySelector('[data-no-dot]')).toBeNull();
+  });
+
+  it('names no row in the key where the page has no What is new card', async () => {
+    mocks.read.mockResolvedValue({ NWR: [BUY] });
+    mocks.closes.mockResolvedValue(CLOSES);
+    render(await HowItIsDoing({ symbol: 'NWR', rowsShown: false }));
+    expect(screen.getByRole('list', { name: 'Lines in the chart' }).textContent).toContain('1What happened that day');
+    expect(screen.queryByText('Its row under What is new')).toBeNull();
   });
 
   it('a stock with nothing new has no dots and no dot in the legend', async () => {

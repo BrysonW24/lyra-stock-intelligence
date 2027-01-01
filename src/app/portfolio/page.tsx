@@ -1,9 +1,15 @@
 import { cookies } from 'next/headers';
 import { AppShell } from '@/components/AppShell';
+import { HoldingsInTheNews } from '@/components/portfolio/HoldingsInTheNews';
 import { PortfolioView } from '@/components/portfolio/PortfolioView';
+import { readHoldingsNews } from '@/components/portfolio/read-holdings-news';
+import { newsCountsOn } from '@/components/tickers/news-page-href';
 import { getCalendarEventsLive } from '@/lib/calendar-live';
 import { getDashboardData, getSampleBook } from '@/lib/data';
 import { TOUR_BOOK_COOKIE, tourShown } from '@/lib/looking-around';
+import { linkRecords } from '@/lib/findings/holding-links';
+import { supplyRecords } from '@/lib/findings/supply-records';
+import { localDayIso } from '@/lib/local-day';
 import { getAccountLimits } from '@/lib/next-reader';
 import { lookCalendar } from '@/lib/portfolio-look';
 import { parseViewMode, VIEW_MODE_COOKIE } from '@/lib/view-mode';
@@ -16,10 +22,14 @@ export default async function PortfolioPage() {
   const [data, calendar, limits] = await Promise.all([getDashboardData(), getCalendarEventsLive().catch(() => null), getAccountLimits()]);
   // Null for everyone but a visitor on Look around, whose Portfolio opens on the sample.
   const sample = data.lookAround ? await getSampleBook() : null;
+  // Only an account's holdings are here: a list kept on the device never leaves it. Switched off, nothing is read.
+  const inTheNews = newsCountsOn() && data.mode === 'supabase' && !data.lookAround && !data.unavailable ? await readHoldingsNews(data.portfolio.map((holding) => holding.symbol)) : null;
 
   return (
     <AppShell data={data}>
-      <PortfolioView data={data} calendar={lookCalendar(calendar)} limits={limits} firstView simple={simple} showDividends={!data.unavailable} sample={sample} start={tourShown((await cookies()).get(TOUR_BOOK_COOKIE)?.value)} />
+      <div data-follows-text>
+        <PortfolioView data={data} calendar={lookCalendar(calendar)} limits={limits} firstView simple={simple} showDividends={!data.unavailable} sample={sample} linkRecords={linkRecords(supplyRecords(localDayIso(new Date())))} inTheNews={inTheNews ? <HoldingsInTheNews news={inTheNews} /> : undefined} start={tourShown((await cookies()).get(TOUR_BOOK_COOKIE)?.value)} />
+      </div>
     </AppShell>
   );
 }

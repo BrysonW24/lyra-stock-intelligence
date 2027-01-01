@@ -1,13 +1,14 @@
 import { AppShell } from '@/components/AppShell';
-import { PageHeader } from '@/components/ScreenKitForms';
 import { dayMove } from '@/lib/day-move';
 import { groupsBySymbol } from '@/lib/group-names';
-import { ResearchQueueView, type CurrentSnapshot } from '@/components/research/ResearchQueueView';
+import type { CurrentSnapshot } from '@/components/research/ResearchQueueView';
+import { SavedViews } from '@/components/research/SavedViews';
 import { getDashboardData } from '@/lib/data';
 
 export const metadata = { title: 'Saved' };
 
-export default async function SavedPage() {
+export default async function SavedPage({ searchParams }: { searchParams?: Promise<{ show?: string | string[]; question?: string | string[] }> }) {
+  const { show, question } = (await searchParams) ?? {};
   const data = await getDashboardData();
   const current: Record<string, CurrentSnapshot> = {};
   const groups = groupsBySymbol(data.tickers ?? []);
@@ -21,10 +22,16 @@ export default async function SavedPage() {
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-3 pb-28 xl:pb-6">
-        <PageHeader title="Saved" />
-        <ResearchQueueView current={current} watchlist={data.watchlist.map((row) => row.symbol.toUpperCase())} mode={data.mode} />
-      </div>
+      <SavedViews
+        // A link from one view to another starts the new one afresh.
+        key={`${String(show)}:${String(question)}`}
+        show={show === 'questions' || show === 'archive' ? show : 'names'}
+        question={typeof question === 'string' && question ? question : undefined}
+        current={current}
+        watchlist={data.watchlist.map((row) => row.symbol.toUpperCase())}
+        mode={data.mode}
+        unavailable={Boolean(data.unavailable)}
+      />
     </AppShell>
   );
 }

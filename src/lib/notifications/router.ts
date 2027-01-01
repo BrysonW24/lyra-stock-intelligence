@@ -199,6 +199,14 @@ export function isWithinQuietHours(now: Date, quietStart: string, quietEnd: stri
   return minutesNow >= start || minutesNow < end;
 }
 
+/** When the quiet window `at` falls in ends, or `at` itself when it falls in none. */
+export function quietHoursEndAfter(at: Date, quietStart: string, quietEnd: string, timeZone?: string): Date {
+  const end = parseTimeToMinutes(quietEnd);
+  if (end === null || !isWithinQuietHours(at, quietStart, quietEnd, timeZone)) return at;
+  const minutes = (end - minutesSinceMidnightInZone(at, timeZone) + 1440) % 1440;
+  return new Date(at.getTime() + minutes * 60_000);
+}
+
 /** Enabled delivery channels in a stable order (native push first). */
 function enabledChannels(prefs: NotificationPreferences): ChannelType[] {
   const channels: ChannelType[] = [];
@@ -240,6 +248,32 @@ function matchesMutedList(
   return mutedLower.some((value) => tokens.includes(value));
 }
 
+function muteReason(event: NotificationEvent, prefs: NotificationPreferences): string | null {
+  if (prefs.muteAll && !SAFETY_CRITICAL_TYPES.has(event.type)) {
+    return DROP_REASONS.mutedAll;
+  }
+  if (matchesMutedList(event, prefs.mutedSymbols, SYMBOL_ENTITY_TYPES)) {
+    return DROP_REASONS.mutedSymbol;
+  }
+  if (matchesMutedList(event, prefs.mutedThemes, THEME_ENTITY_TYPES)) {
+    return DROP_REASONS.mutedTheme;
+  }
+  return null;
+}
+
+// Only retire a retry for a saved mute. A quiet window can end while a retry is still useful.
+export function retryMuteReason(event: NotificationEvent, prefs: NotificationPreferences): string | null {
+  if (SAFETY_CRITICAL_TYPES.has(event.type)) return null;
+  return muteReason(event, prefs)
+    ?? (isReaderLevel(event) && prefs.levelAlerts === false ? DROP_REASONS.levelAlertsDisabled : null);
+}
+
+// A temporary score filter can outrank a mute in the router. A sweep still needs
+// the saved mute reason to retire a price crossing without changing routing order.
+export function readerLevelMuteReason(event: NotificationEvent, prefs: NotificationPreferences): string | null {
+  return isReaderLevel(event) ? retryMuteReason(event, prefs) : null;
+}
+
 /**
  * Decide whether, where, and how a notification event is delivered.
  * Pure and side-effect free - persistence and sending live behind adapters.
@@ -267,15 +301,8 @@ export function routeNotification(
   // snooze) drops everything EXCEPT the safety-critical types: a mute is a request for silence,
   // not for an approval workflow to stall or a kill-switch notice to vanish - those keep the same
   // only-no-channels-can-stop-them contract documented at SAFETY_CRITICAL_TYPES.
-  if (prefs.muteAll && !SAFETY_CRITICAL_TYPES.has(event.type)) {
-    return { deliver: false, reason: DROP_REASONS.mutedAll };
-  }
-  if (matchesMutedList(event, prefs.mutedSymbols, SYMBOL_ENTITY_TYPES)) {
-    return { deliver: false, reason: DROP_REASONS.mutedSymbol };
-  }
-  if (matchesMutedList(event, prefs.mutedThemes, THEME_ENTITY_TYPES)) {
-    return { deliver: false, reason: DROP_REASONS.mutedTheme };
-  }
+  const mute = muteReason(event, prefs);
+  if (mute) return { deliver: false, reason: mute };
 
   // 3. Dedupe - same-content collapse across the recent window.
   if (recentDedupeKeys.includes(event.dedupeKey)) {

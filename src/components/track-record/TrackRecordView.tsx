@@ -3,7 +3,7 @@
 import { ChartPie, Clock, Gauge, List, Percent, Ruler } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Action, EmptyState, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
-import { ChartOutline, MoveBars } from '@/components/ScreenKitCharts';
+import { MoveBars } from '@/components/ScreenKitCharts';
 import { OpeningRow, PageHeader } from '@/components/ScreenKitForms';
 import { DataMark } from '@/components/phone/DataLabel';
 import { ShareButton } from '@/components/native/ShareButton';
@@ -16,6 +16,7 @@ import { STATUS_WORD } from '@/lib/score-words';
 import { ProofCard, ProofFailed } from './ProofCard';
 import { PROOF_SOURCE, ProofIdeas, useIdeasOpen } from './ProofIdeas';
 import { PretendTradesCard, usePretendTrades } from './PretendTrades';
+import { RecordOutline, TITLE, UNDER_TITLE } from './RecordOutline';
 import { SignalList } from './SignalList';
 import { ByHowMuchCard, HowSureIsThis, NotYetStrongCard, StrongerFlagsCard, flagsWhen } from './StrongerFlags';
 import {
@@ -47,10 +48,6 @@ interface TrackRecordResponse extends TrackRecord {
   /** Every Strong idea against the fund. Null when it could not be worked out; left out of replies cached before it existed. */
   proof?: PicksProof | null;
 }
-
-/** The page's one name, here, in the menu and on every link to it (ruled 26 Dec 2026). What it holds goes under it. */
-const TITLE = 'Track Record';
-const UNDER_TITLE = 'How past signals did';
 
 const STATUS_LABEL: Record<string, string> = {
   strong_setup: 'Strong setup',
@@ -129,7 +126,7 @@ function roseWords(month: HorizonStat | undefined): string {
  * each side returned is one tap down (`bothSides`): it is the same Strong figure in both rows, so on the first
  * view it was said twice.
  */
-function YardstickRow({ name, result, note = '' }: { name: string; result: YardstickComparison | null; /** After the count, such as ", from today's list". */ note?: string }) {
+function YardstickRow({ name, result, note = '' }: { name: string; result: YardstickComparison | null; /** After the count, such as ", from the scanned list". */ note?: string }) {
   if (!result) return <PlainRow name={name} second="Not measured yet" />;
   // Nothing is averaged from a handful: its count is said, and when the average starts.
   if (result.n < MIN_SAMPLE_FOR_CONFIDENCE) return <PlainRow name={name} second={`${setups(result.n)}, no average until ${MIN_SAMPLE_FOR_CONFIDENCE}`} />;
@@ -288,7 +285,7 @@ export function ScoreVerdictCard({ test, measuredAt, now = new Date(), besidePro
       ) : null}
       {progress ? <VerdictDots {...progress} /> : null}
       {month ? <StretchBars gaps={stretchesOf(month)} /> : null}
-      <YardstickRow name="Average scanned stock" result={month?.scan ?? null} note={besideProof ? ", from today's list" : ''} />
+      <YardstickRow name="Average scanned stock" result={month?.scan ?? null} note={besideProof ? ", from the scanned list" : ''} />
       <YardstickRow name="Nasdaq-100 fund" result={month?.index ?? null} />
     </ListCard>
   );
@@ -317,6 +314,9 @@ export function HowTheTestWorks({ test, today = new Date().toISOString().slice(0
       : [`Each setup counts once, until its stock has been out of the band for ${NEW_SETUP_AFTER_DAYS} days.`]),
     // The rows under these say it in the ideas' own words, when the ideas are on the page.
     ...(withProof ? [] : [`${ROUND_TRIP_COST_PCT}% comes off for trading costs.`]),
+    'A rule set on 31 Dec 2026 counts a bought-out Strong setup at the buyer\'s price, or its last close, from 18 Jan 2027.',
+    ...boughtOutWords(test),
+    ...leftOutWords(test),
     'To pass, Strong setups must beat both, in rising and in falling markets.',
   ];
   // How much the result can be trusted yet, worked out from how far setups scatter. A reply cached before the
@@ -347,10 +347,30 @@ const PROOF_RULES = [
   ['Each stock counts once', 'in each four weeks'],
   [`${ROUND_TRIP_COST_PCT}% comes off each idea`, 'for trading costs, and nothing off the fund'],
   ['The fund is the Nasdaq-100, QQQ', 'Home uses the S&P 500, so the two differ'],
-  ['Average scanned stock', "From today's list, without the stocks that left it"],
+  ['Average scanned stock', "From the scanned list, and stocks that left it count from 18 Jan 2027"],
   ['Scores from hourly prices', 'Most other screens use daily prices'],
   ['Added up, not one account', 'Ideas overlap, so no portfolio made this'],
 ] as const;
+
+/** More companies than this are counted and not named. */
+const MOST_NAMED = 5;
+
+/** How many setups the bought-out rule has counted. Nothing until there is one. */
+function boughtOutWords({ boughtOut }: ScoreTest): string[] {
+  if (!boughtOut?.setups) return [];
+  const { setups, symbols, atLastClose } = boughtOut;
+  const names = symbols.length <= MOST_NAMED ? `: ${symbols.join(', ')}` : '';
+  const counted = `${setups} Strong ${setups === 1 ? 'setup was' : 'setups were'} bought out and ${setups === 1 ? 'counts' : 'count'} this way${names}.`;
+  return atLastClose ? [counted, `${atLastClose} of ${setups} ${atLastClose === 1 ? 'uses' : 'use'} the last close.`] : [counted];
+}
+
+/** The finished setups with no result, so nobody has to guess what the averages leave out. Nothing when there are none. */
+function leftOutWords({ leftOut }: ScoreTest): string[] {
+  if (!leftOut?.setups) return [];
+  const { setups, symbols } = leftOut;
+  const names = symbols.length <= MOST_NAMED ? `: ${symbols.join(', ')}` : '';
+  return [`${setups} finished Strong ${setups === 1 ? 'setup has' : 'setups have'} no result to compare and ${setups === 1 ? 'is' : 'are'} left out${names}.`];
+}
 
 /** The gaps as the test first counted them; null on too few setups to read, and on a reply from before the change. */
 function firstCountWords({ firstCounting }: ScoreTest): string | null {
@@ -417,18 +437,10 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
   const pretendTrades = <PretendTradesCard read={pretend.read} onRetry={pretend.retry} mine={mine} />;
 
   return (
-    <div className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test ? 'xl:max-w-none' : ''}`}>
+    <div data-follows-text className={`mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6 ${test || state === 'loading' ? 'xl:max-w-none' : ''}`}>
       <PageHeader title={TITLE} sub={calibration ? flagsWhen(calibration) : UNDER_TITLE} />
 
-      {state === 'loading' && (
-        // The shape the verdict card will take, so the page does not jump when it arrives.
-        <section aria-busy="true" aria-label="Does the score beat simply holding?" className="terminal-panel rounded-panel px-4 pt-4">
-          <p role="status" className="pb-[12px] text-sub text-ink-3">
-            Measuring the record...
-          </p>
-          <ChartOutline />
-        </section>
-      )}
+      {state === 'loading' && <RecordOutline />}
 
       {state === 'error' && (
         <>
@@ -457,20 +469,21 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
             <Notice kind="caution" headline={`The newest signal is from ${dateWithAge(data.window.to)}.`} />
           )}
 
-          <div className={!test ? 'grid gap-[12px]' : `grid gap-[12px] xl:items-start xl:gap-[16px] ${withProof ? 'xl:grid-cols-[2fr_3fr] xl:grid-rows-[auto_1fr_auto]' : 'xl:grid-cols-[3fr_2fr]'}`}>
+          <div className={!test ? 'grid gap-[12px]' : `grid gap-[12px] xl:items-start xl:gap-[16px] ${withProof ? 'xl:grid-cols-[2fr_3fr] xl:grid-rows-[auto_auto_1fr]' : 'xl:grid-cols-[3fr_2fr]'}`}>
             {test ? <ScoreVerdictCard test={test} measuredAt={data.measuredAt} besideProof={withProof} /> : null}
-            {/* Under the verdict on a phone. On a laptop it is the wide side, beside the verdict and the rows. */}
-            {withProof ? (
-              <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-                {proof ? <ProofCard proof={proof} test={test} onOpen={ideas.show} /> : <ProofFailed trying={trying} onRetry={() => { setTrying(true); setAttempt((value) => value + 1); }} />}
-              </div>
-            ) : null}
-            {/* On a laptop the chart and its two cards are a row of their own under the verdict, side by side as drawn. */}
-            {test && calibration ? (
-              <div className={`min-w-0 ${withProof ? 'xl:col-start-2 xl:row-start-3' : 'xl:col-start-1 xl:row-start-2'}`}>
-                <StrongerFlagsCard calibration={calibration} passed={test.passMark === 'passed'} />
-              </div>
-            ) : null}
+            {/* The two charts stay together on the wide side even when a row opens on the left. */}
+            <div className={withProof ? 'contents xl:col-start-2 xl:row-span-3 xl:row-start-1 xl:grid xl:min-w-0 xl:grid-cols-1 xl:gap-[16px]' : 'contents'}>
+              {withProof ? (
+                <div className="min-w-0">
+                  {proof ? <ProofCard proof={proof} test={test} onOpen={ideas.show} /> : <ProofFailed trying={trying} onRetry={() => { setTrying(true); setAttempt((value) => value + 1); }} />}
+                </div>
+              ) : null}
+              {test && calibration ? (
+                <div className={withProof ? 'min-w-0' : 'min-w-0 xl:col-start-1 xl:row-start-2'}>
+                  <StrongerFlagsCard calibration={calibration} passed={test.passMark === 'passed'} />
+                </div>
+              ) : null}
+            </div>
             {calibration ? (
               <div className={`grid gap-[12px] empty:hidden ${withProof ? 'xl:col-start-1 xl:row-start-3' : 'xl:col-start-2 xl:row-start-2'}`}>
                 {/* On a phone it is one tap down, behind each bar. */}
@@ -527,7 +540,7 @@ export function TrackRecordView({ mine = false }: { mine?: boolean } = {}) {
                       const month = group.horizons.find((row) => row.horizon === '20d');
                       return (
                         <section key={group.signalStatus} aria-label={label}>
-                          <h3 className="flex items-baseline justify-between gap-3 text-sub font-semibold text-ink">
+                          <h3 data-name-row="first" className="flex items-baseline justify-between gap-3 text-sub font-semibold text-ink">
                             <span>{label}</span>
                             <span className="shrink-0 text-xs font-normal text-ink-3">
                               {setups(group.totalRows)}

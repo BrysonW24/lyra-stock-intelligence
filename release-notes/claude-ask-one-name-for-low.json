@@ -1,0 +1,7 @@
+{
+  "title": "Ask calls a stock's low by one name",
+  "highlights": [
+    "When Ask says how far a stock is above its low, it now says 60-day for a score worked out on daily prices, the same name the stock's own page uses. Before, one answer could use two names for the same low."
+  ],
+  "bump": "patch"
+}

@@ -43,6 +43,7 @@ export function PhoneBar({ bar, pathname, pageFigures = false, scrollRef, onExpl
         paddingRight: 'env(safe-area-inset-right)',
       }}
       aria-label="Primary"
+      data-phone-bar
     >
       <div ref={scrollRef} className="flex items-stretch px-[2px] pt-[6px]">
         {bar.items.map((item) => (
@@ -54,7 +55,7 @@ export function PhoneBar({ bar, pathname, pageFigures = false, scrollRef, onExpl
               isOnPage(pathname, item.href) ? 'font-semibold text-blue-info' : 'text-ink-3 active:bg-panel'
             }`}
           >
-            <item.icon size={18} strokeWidth={1.75} />
+            <item.icon aria-hidden size={18} strokeWidth={1.75} />
             <span data-bar-label={item.short} className={BAR_LABEL}>{item.short}</span>
           </Link>
         ))}
@@ -71,7 +72,7 @@ export function PhoneBar({ bar, pathname, pageFigures = false, scrollRef, onExpl
             exploreLit ? 'font-semibold text-blue-info' : 'text-ink-3 active:bg-panel'
           }`}
         >
-          <LayoutGrid size={18} strokeWidth={1.75} />
+          <LayoutGrid aria-hidden size={18} strokeWidth={1.75} />
           <span data-bar-label={bar.exploreName} className={BAR_LABEL}>{bar.exploreName}</span>
         </button>
       </div>

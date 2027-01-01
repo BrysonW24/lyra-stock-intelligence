@@ -42,7 +42,7 @@ afterEach(cleanup);
 describe('the places', () => {
   it('counts every name once, and says which were not read', () => {
     const strip = moversStrip(SCAN, none)!;
-    expect(strip).toMatchObject({ total: 21, up: 13, down: 6, flat: 1, unread: 1, end: 6, past: [] });
+    expect(strip).toMatchObject({ total: 21, up: 13, down: 6, flat: 1, unread: 1, unreadNames: ['GONE'], end: 6, past: [] });
     expect(strip.dots).toHaveLength(20);
     expect(strip.dots.some(({ symbol }) => symbol === 'GONE')).toBe(false);
   });
@@ -126,11 +126,13 @@ describe('on Today\'s scan', () => {
     const card = within(screen.getByRole('region', { name: 'Movers strip' }));
     // Non-breaking spaces keep each count with its word where the line has to break.
     expect(card.getByText('13 up · 6 down').textContent).toBe('13\u00a0up\u00a0· 6\u00a0down');
-    expect(card.getByText("Each dot is one of the 21 names Lyra scans, placed by its day's move. 1 did not move · 1 name not read.")).toBeTruthy();
+    expect(card.getByText('21 scanned · 1 flat · 1 unread').closest('[hidden]')).toBeNull();
+    expect(card.getByText('Each dot shows one measured move.')).toBeTruthy();
+    expect(card.getByText('Moves under 0.05% either way count as flat.')).toBeTruthy();
     expect(card.getByText('Median +0.3%')).toBeTruthy();
     expect(card.getByText(/Wed 23 Dec close$/)).toBeTruthy();
     expect(card.getByText('Prices: Yahoo Finance, Wed close')).toBeTruthy();
-    expect(card.getByRole('img', { name: '13 names rose, 6 fell and 1 did not move. The middle move was +0.3%.' })).toBeTruthy();
+    expect(card.getByRole('img', { name: '13 names rose, 6 fell, 1 flat, 1 unread. The middle move was +0.3%.' })).toBeTruthy();
   });
 
   it('starts slim, with the counts, the day, the source and the dots, and keeps the rest one tap down', () => {
@@ -146,6 +148,17 @@ describe('on Today\'s scan', () => {
     expect(screen.getByRole('list', { name: 'Your names' })).toBeTruthy();
     more();
     expect(rest.some(shows)).toBe(false);
+  });
+
+  it('names what it could not read, one tap down, and says nothing when every move was read', () => {
+    const { unmount } = render(page());
+    const words = screen.getByText('No move was read for GONE.');
+    expect(words.closest('[hidden]')).not.toBeNull();
+    more();
+    expect(words.closest('[hidden]')).toBeNull();
+    unmount();
+    render(page({ signals: SCAN.filter(({ symbol }) => symbol !== 'GONE') }));
+    expect(screen.queryByText(/No move was read for/)).toBeNull();
   });
 
   it('rings the names held and watched, and gives each its move', () => {

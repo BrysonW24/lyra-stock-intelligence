@@ -15,6 +15,7 @@ vi.mock('@/lib/data', () => ({ getDashboardData: async () => ({ signals: [] }) }
 
 import { buildPaperOrderIntent } from '../order-intent-builder';
 import { getPaperAccountSummaryAuthAware, persistFillIfAuthed } from '../paper-account-repo';
+import { withDeviceBook } from '../device-book';
 import { recordPaperFill } from '../paper-account-store';
 import type { PaperFill } from '../paper-bot';
 
@@ -32,7 +33,7 @@ afterEach(() => {
 describe('a paper fill made by nobody, on a site with accounts', () => {
   it('is saved to no account, and the account read back is empty and says nobody is signed in', async () => {
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://accounts.example');
-    // What an approved fill does: it goes into the server's memory, then to the account if there is one.
+    // What an approved fill does: it goes to the account if there is one.
     recordPaperFill(fill);
     expect(await persistFillIfAuthed(fill, intent)).toBe(false);
 
@@ -42,13 +43,16 @@ describe('a paper fill made by nobody, on a site with accounts', () => {
     expect(account.equity).toBe(account.startingEquity);
   });
 
-  it('is kept for the session on a site with no accounts, which never says to sign in', async () => {
+  it('is kept in the book the reader sent on a site with no accounts, which never says to sign in', async () => {
     site.accounts = false;
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
     vi.stubEnv('SUPABASE_URL', '');
-    recordPaperFill(fill);
+    const done = await withDeviceBook(undefined, async () => {
+      recordPaperFill(fill);
+      return getPaperAccountSummaryAuthAware();
+    });
 
-    const account = (await getPaperAccountSummaryAuthAware())!;
+    const account = done!.answer!;
     expect(account.signedOut).toBeUndefined();
     expect(account.fillCount).toBeGreaterThan(0);
     expect(account.positions.map((position) => position.symbol)).toEqual(['NVDA']);

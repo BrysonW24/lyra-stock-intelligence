@@ -13,6 +13,7 @@ export const DYNAMIC: Record<string, string> = {
   '/education/lesson/[track]/[n]': '/education/lesson/lyra-itself/1',
   '/education/tracks/[track]': '/education/tracks/lyra-itself',
   '/filings/[accession]': '/filings/0000000000-26-000000',
+  '/filings/[accession]/changes': '/filings/0000000000-26-000000/changes',
   // The first story of the sample news read, which CI serves with no database.
   '/intelligence/[story]': '/intelligence/intel-001',
   '/ipos/[symbol]': '/ipos/MRDC9',
@@ -21,6 +22,9 @@ export const DYNAMIC: Record<string, string> = {
   '/small-caps/[symbol]': '/small-caps/POWL',
   // A link of the written supply-chain research, which CI serves with no database.
   '/supply-chain/[link]': '/supply-chain/agi-transformers-switchgear',
+  '/portfolio/linked/[record]': '/portfolio/linked/tsmc-to-apple',
+  '/supply-chain/[link]/two-steps': '/supply-chain/space-launch-providers/two-steps',
+  '/supply-chain/[link]/two-steps/[step]': '/supply-chain/space-launch-providers/two-steps/1',
   // A part, and a thing it can do, from the written map of how the AI works.
   '/transparency/can-do/[group]': '/transparency/can-do/answer',
   '/transparency/can-do/[group]/[item]': '/transparency/can-do/answer/in-ask',
@@ -38,11 +42,21 @@ export const DYNAMIC: Record<string, string> = {
   '/themes/[slug]/[part]': '/themes/cybersecurity/what-they-sell',
   '/themes/[slug]/[part]/all': '/themes/cybersecurity/funds/all',
   '/themes/[slug]/idea': '/themes/cybersecurity/idea',
+  '/themes/[slug]/accounts': '/themes/power-grid/accounts',
+  '/themes/[slug]/accounts/none': '/themes/power-grid/accounts/none',
   // One pretend trade's own page. CI has no accounts, so the page says a pretend trade is kept on an account.
   '/track-record/trade/[id]': '/track-record/trade/3f6f2a51-6a0e-4a4f-9f6d-0d1c6c1f0a01',
   '/tickers/[symbol]': '/tickers/NVDA',
   '/tickers/[symbol]/events': '/tickers/NVDA/events',
+  '/tickers/[symbol]/evidence': '/tickers/NVDA/evidence',
+  '/tickers/[symbol]/fair-value': '/tickers/NVDA/fair-value',
+  '/tickers/[symbol]/industry': '/tickers/NVDA/industry',
+  '/tickers/[symbol]/counted': '/tickers/NVDA/counted',
+  '/tickers/[symbol]/first-and-newest': '/tickers/NVDA/first-and-newest',
   '/tickers/[symbol]/more': '/tickers/NVDA/more',
+  '/tickers/[symbol]/news': '/tickers/NVDA/news',
+  '/tickers/[symbol]/supply/[record]': '/tickers/AAPL/supply/tsmc-to-apple',
+  '/tickers/[symbol]/coverage': '/tickers/NVDA/coverage',
 };
 
 /** Read the page list from the app itself, so a new page is covered the day it lands. */

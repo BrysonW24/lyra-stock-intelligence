@@ -1,5 +1,6 @@
 'use client';
 
+import { SentencesText } from '@/components/Sentences';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Flag } from 'lucide-react';
@@ -22,12 +23,13 @@ import { DataMark } from '@/components/phone/DataLabel';
 import { useGoalTarget } from '@/components/GoalTargetEditor';
 import { formatWholeMoney } from '@/lib/format';
 import { currencyWord, moneyNamed } from '@/lib/money-named';
+import { splitAfterMarks } from '@/lib/sentences';
 
 const PROTECT = new Set(['exit', 'urgent']);
 
 /** A line of words, one sentence to a line on the screen. */
 function sentences(text: string): string[] {
-  return text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  return splitAfterMarks(text).filter(Boolean);
 }
 
 /** Rows in sight before the rest of the opportunity flags fold under "N more". */
@@ -212,6 +214,7 @@ export function SimpleGoal({
   noTarget,
   isEmptyState = false,
   uncounted = false,
+  incomplete = false,
   noHoldings = false,
   editing = false,
   sample = false,
@@ -244,6 +247,8 @@ export function SimpleGoal({
   noHoldings?: boolean;
   /** Holdings, but none in the total (`noneCounted`): no share of the goal, book total or gain is drawn from it. */
   uncounted?: boolean;
+  /** Show the subtotal, but withhold comparisons that depend on the whole balance. */
+  incomplete?: boolean;
   /** Asked for by "/?goal=1": the editor starts open. */
   editing?: boolean;
   sample?: boolean;
@@ -271,7 +276,7 @@ export function SimpleGoal({
   const savedGoal = noGoal && currentTarget !== null && currentTarget > 0;
   const goalNoCurrency = savedGoal && goalCurrency === null;
   const goalElsewhere = savedGoal && goalCurrency !== null && goalCurrency !== currency;
-  const goalReached = savedGoal && goalCurrency === currency && currentTarget !== null && goal.equity >= currentTarget;
+  const goalReached = !incomplete && savedGoal && goalCurrency === currency && currentTarget !== null && goal.equity >= currentTarget;
   const signedOut = !canSetTarget && noTarget === 'signed-out';
   const sub = signedOut
     ? 'Sign in to set a goal'
@@ -307,7 +312,7 @@ export function SimpleGoal({
           </>
         ) : null}
         <div className={ahead ? 'hidden' : 'grid gap-2 py-1'}>
-          {!noGoal && !isEmptyState && !uncounted ? (
+          {!noGoal && !isEmptyState && !uncounted && !incomplete ? (
             <>
               <p className="text-[28px] font-semibold leading-none tabular-nums text-ink">{goal.progressPct}%</p>
               <div
@@ -327,6 +332,7 @@ export function SimpleGoal({
           ) : bookLine ? (
             <p className="text-sub text-ink-2">{bookLine}</p>
           ) : null}
+          {totalsNote ? <p className="text-xs text-ink-2"><SentencesText text={totalsNote} /></p> : null}
           {goalNoCurrency && !cashUnread ? <p className="text-xs text-ink-2">Progress shows once your currency is set.</p> : null}
           {goalElsewhere ? (
             <div data-goal-elsewhere className="text-xs text-ink-2">
@@ -336,13 +342,12 @@ export function SimpleGoal({
           ) : null}
           {!isEmptyState && !noHoldings && !uncounted ? <p className="text-xs text-ink-2">{goal.returnLine}</p> : null}
           {kept?.path && !isEmptyState ? <PathBar path={kept.path} words={kept.standing.join(' ')} money={money} /> : (!noGoal || kept?.standing.length) && !isEmptyState
-            ? (kept?.standing.length ? kept.standing : uncounted ? [] : sentences(goal.paceLine)).map((line) => (
+            ? (kept?.standing.length ? kept.standing : uncounted || incomplete ? [] : sentences(goal.paceLine)).map((line) => (
                 <p key={line} className="text-xs text-ink-2">
                   {line}
                 </p>
               ))
             : null}
-          {totalsNote ? <p className="text-xs text-ink-2">{totalsNote}</p> : null}
           {otherCurrency ? (
             <div data-currency-note className="text-xs text-ink-2">
               <p>Shown in {currencyWord(currency)}, the currency of these holdings.</p>

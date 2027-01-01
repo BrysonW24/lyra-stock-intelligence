@@ -6,6 +6,9 @@ import { NOT_COVERED } from '@/lib/request-quote';
 import { isRetired } from '@/lib/retired-symbols';
 import { canReadAsxFeed, isAsxSymbol, readAsxQuote } from './eodhd-asx';
 import { localDayIso } from '@/lib/local-day';
+import { adjacentSessions } from '@/lib/market-calendar';
+import { lastFinishedSession, listingOf } from '@/lib/price-as-of';
+import { validTimezone } from '@/lib/timezone';
 
 export interface MarketQuote {
   valid: boolean;
@@ -15,7 +18,7 @@ export interface MarketQuote {
   currency: string | null;
   exchange: string | null;
   changePercent: number | null;
-  /** The close of the session before `price`; absent or null when the source gives none. */
+  /** The daily close of the session before `price`; absent or null when the source gives none. */
   previousClose?: number | null;
   /** ISO instant the price is from, when the source gives one. */
   asOf?: string | null;
@@ -45,7 +48,6 @@ interface YahooMeta {
   exchangeName?: string;
   fullExchangeName?: string;
   regularMarketPrice?: number;
-  chartPreviousClose?: number;
   /** Unix seconds of the price. */
   regularMarketTime?: number;
   shortName?: string;
@@ -85,9 +87,10 @@ function isListingAsked(chart: YahooChart, symbol: string): boolean {
   return !(isAsxSymbol(symbol) && currency && currency !== 'AUD');
 }
 
-async function yahooChart(symbol: string, range: '1d' | '5d'): Promise<ChartRead> {
+/** Five days of daily bars, with the price now in `meta`: one request holds the price and the close before it. */
+async function yahooChart(symbol: string): Promise<ChartRead> {
   try {
-    const url = chartAddress(symbol, `range=${range}&interval=1d`);
+    const url = chartAddress(symbol, 'range=5d&interval=1d');
     // Never Next's saved answer: after its window Next serves the old answer once more, however old,
     // and refreshes behind it, so the first asker after a quiet spell got the last asker's price.
     const res = await fetch(url, {
@@ -107,15 +110,51 @@ async function yahooChart(symbol: string, range: '1d' | '5d'): Promise<ChartRead
   }
 }
 
+/** The clock a chart's bars are dated on. */
+function zoneOf(chart: YahooChart, symbol: string): string {
+  const listing = listingOf(symbol);
+  // A source zone cannot move a US or ASX bar onto another exchange day. For other listings use
+  // a valid source zone, then the listing's known zone rather than Sydney's default.
+  return listing.sessions ? listing.zone : validTimezone(chart.meta?.exchangeTimezoneName) ?? listing.zone;
+}
+
+/**
+ * The daily close of the session before the one a live price is from. The source's own `chartPreviousClose` can differ
+ * from it by a cent (NVX, 31 Dec 2026: 1.54 beside a daily close of 1.55), and every other move in Lyra is measured
+ * from daily closes, so one day read as two figures. Null when that session's close was not sent: an older one would
+ * tell several days' move as one.
+ */
+function closeBefore(chart: YahooChart, symbol: string, pricedAt: number): number | null {
+  const zone = zoneOf(chart, symbol);
+  const dayOf = (stamp: number) => localDayIso(new Date(stamp * 1000), zone);
+  const priced = dayOf(pricedAt);
+  const closes = chart.indicators?.quote?.[0]?.close ?? [];
+  const timestamps = chart.timestamp ?? [];
+  for (let index = timestamps.length - 1; index >= 0; index--) {
+    const stamp = timestamps[index];
+    if (!isPastStamp(stamp) || dayOf(stamp) >= priced) continue;
+    const close = closes[index];
+    if (typeof close !== 'number' || !Number.isFinite(close) || close <= 0) return null;
+    const { sessions } = listingOf(symbol);
+    return !sessions || adjacentSessions(dayOf(stamp), priced, sessions) ? close : null;
+  }
+  return null;
+}
+
 function latestDatedClose(chart: YahooChart, symbol: string): { price: number; sessionDate: string } | null {
   const closes = chart.indicators?.quote?.[0]?.close ?? [];
   const timestamps = chart.timestamp ?? [];
-  const zone = chart.meta?.exchangeTimezoneName ?? (symbol.endsWith('.AX') ? 'Australia/Sydney' : 'America/New_York');
+  const zone = zoneOf(chart, symbol);
+  const finished = listingOf(symbol).sessions ? lastFinishedSession(symbol, new Date()) : null;
   for (let index = Math.min(closes.length, timestamps.length) - 1; index >= 0; index--) {
     const price = closes[index];
     const stamp = timestamps[index];
     if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || !isPastStamp(stamp)) continue;
-    return { price, sessionDate: localDayIso(new Date(stamp * 1000), zone) };
+    const sessionDate = localDayIso(new Date(stamp * 1000), zone);
+    // A daily chart can include today's still-forming bar. Without a trusted regular-market
+    // timestamp it is not an exchange close, so fall back to the last finished session.
+    if (finished && sessionDate > finished) continue;
+    return { price, sessionDate };
   }
   return null;
 }
@@ -158,7 +197,7 @@ export async function lookupMarketQuoteUncached(rawIn: string): Promise<MarketQu
   }
   if (await isRetired(raw)) return notCovered(raw);
   let resolved = raw;
-  let read = await yahooChart(raw, '1d');
+  let read = await yahooChart(raw);
   let chart = read.chart;
   // True only while every symbol asked for came back as one the source has nothing under.
   let missing = read.missing;
@@ -167,7 +206,7 @@ export async function lookupMarketQuoteUncached(rawIn: string): Promise<MarketQu
   if (missing && !raw.includes('.')) {
     resolved = `${raw}.AX`;
     if (await isRetired(resolved)) return notCovered(resolved);
-    read = await yahooChart(resolved, '1d');
+    read = await yahooChart(resolved);
     chart = read.chart;
     missing = missing && read.missing;
   }
@@ -183,9 +222,10 @@ export async function lookupMarketQuoteUncached(rawIn: string): Promise<MarketQu
     && regularPrice > 0 && isPastStamp(regularTime);
   let close = hasDatedRegularPrice ? null : latestDatedClose(chart ?? {}, resolved);
   if (!hasDatedRegularPrice && !close) {
-    const week = await yahooChart(resolved, '5d');
-    if (week.another) return noPrice();
-    chart = week.chart ?? chart;
+    // Asked once more: a read that did not come back, or came without a price, often does the second time.
+    const again = await yahooChart(resolved);
+    if (again.another) return noPrice();
+    chart = again.chart ?? chart;
     close = latestDatedClose(chart ?? {}, resolved);
   }
   if ((!hasDatedRegularPrice && !close) || !chart?.meta?.currency) {
@@ -198,10 +238,8 @@ export async function lookupMarketQuoteUncached(rawIn: string): Promise<MarketQu
 
   const meta = chart.meta;
   const price = hasDatedRegularPrice ? regularPrice : close?.price ?? null;
-  // `chartPreviousClose` is the close before the whole chart. That is yesterday's only on a one-day chart with a
-  // live price; on the five-day read it is a week old, and a week's move would be told as today's.
-  const prev = hasDatedRegularPrice ? meta?.chartPreviousClose ?? null : null;
-  const changePercent = hasDatedRegularPrice && price != null && prev !== null && prev !== 0 ? ((price - prev) / prev) * 100 : null;
+  const prev = hasDatedRegularPrice ? closeBefore(chart, resolved, regularTime) : null;
+  const changePercent = price != null && prev !== null ? ((price - prev) / prev) * 100 : null;
 
   return {
     valid: true,

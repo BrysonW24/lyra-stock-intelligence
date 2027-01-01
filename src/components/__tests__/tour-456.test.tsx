@@ -53,7 +53,7 @@ describe('the quick tour', () => {
       render(<ProductTour />);
       const dialog = screen.getByRole('dialog');
       fireEvent.click(screen.getByText('Next'));
-      expect(screen.getByRole('heading', { name: 'Each name gets a score' })).toBeTruthy();
+      expect(screen.getByRole('heading', { name: 'Ones to watch' })).toBeTruthy();
       fireEvent.touchStart(dialog, { touches: [{ clientX: 10, clientY: 120 }] });
       fireEvent.touchEnd(dialog, { changedTouches: [{ clientX: 160, clientY: 130 }] });
       expect(screen.getByRole('heading', { name: 'This is Home' })).toBeTruthy();
@@ -63,7 +63,8 @@ describe('the quick tour', () => {
       fireEvent.click(screen.getByText('Next'));
       fireEvent.click(screen.getByText('Next'));
       expect(screen.getByRole('heading', { name: 'Ask anything' })).toBeTruthy();
-      expect(screen.queryByRole('button', { name: /skip/i })).toBeNull();
+      // Skip keeps its place on the last card too (onboarding-tour-v3.html, frame 3).
+      expect(screen.getByRole('button', { name: 'Skip tour' })).toBeTruthy();
       openLauncher('chat');
       fireEvent.click(screen.getByRole('button', { name: 'Done' }));
       expect(launch).not.toHaveBeenCalled();

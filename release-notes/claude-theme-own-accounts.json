@@ -1,0 +1,8 @@
+{
+  "title": "See a theme by its companies' own accounts",
+  "highlights": [
+    "An opened theme has a new row, By their own accounts. It ranks the companies by sales growth, or by the profit kept from each US$100 of sales before interest and tax.",
+    "The figures are the yearly ones Lyra already keeps from filings with SEC. A company with none is named, with the reason."
+  ],
+  "bump": "minor"
+}

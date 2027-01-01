@@ -48,6 +48,8 @@ describe('/why /level /goal /week /when', () => {
     expect(unscanned).toContain('It is not checked yet');
     expect(unscanned).not.toContain('tells you when');
     expect(await ask('level', '', answers([])).reply).toContain('saved, not yet checked');
+    // Bought in October 2026, with its row still switched on.
+    expect(await ask('level', 'QRVO 120', answers([{ symbol: 'QRVO' }])).reply).not.toContain('Lyra scans QRVO');
     for (const question of ['when', 'week'] as const) expect(await ask(question, '').reply).toContain('names Lyra scans');
   });
 

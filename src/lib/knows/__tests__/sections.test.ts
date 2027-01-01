@@ -14,6 +14,11 @@ describe('what Lyra knows, in words', () => {
     expect(section.actions?.map((a) => a.item)).toEqual(['setup']);
   });
 
+  it('says which horizon the places are shown for once one is chosen, and nothing before', () => {
+    expect(setupSection({ placeView: 'Three years' }, 'account').facts).toEqual([{ label: 'Places shown for', value: 'Three years' }]);
+    expect(setupSection({ placeView: null }, 'account').facts).toEqual([]);
+  });
+
   it('offers no clear when only a name and currency are held', () => {
     expect(setupSection({ displayName: 'Sam', baseCurrency: 'AUD' }, 'device').actions).toEqual([]);
   });
@@ -39,6 +44,17 @@ describe('what Lyra knows, in words', () => {
         { label: 'Evening days', value: 'Mon, Fri' },
       ]),
     );
+  });
+
+  it('lists what a read is built around once it is saved, with the page that changes it', () => {
+    const prefs = { quietHoursEnabled: true, quietStart: '22:00', quietEnd: '07:00', schedule: null };
+    const saved = messageSection({ ...prefs, readTune: 'Cybersecurity, Chips \u00b7 headlines \u00b7 evening' }, 'account');
+    expect(saved.facts).toContainEqual({ label: 'Your read', value: 'Cybersecurity, Chips \u00b7 headlines \u00b7 evening' });
+    expect(saved.links).toContainEqual({ href: '/account/read', label: 'Edit your read' });
+    expect(holdsSomething(saved)).toBe(true);
+    const none = messageSection(prefs, 'account');
+    expect(none.facts.map((fact) => fact.label)).not.toContain('Your read');
+    expect(none.links).toHaveLength(2);
   });
 
   it('says when a noticed interest lapses', () => {

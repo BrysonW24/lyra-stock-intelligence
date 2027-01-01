@@ -5,16 +5,21 @@
  * Worked out from finished days' open, high and low (day-bars.ts), so the answer is the same whenever it is asked for.
  * A fill is never at a price the day did not reach, and a day that could not be read stops the count: a later day
  * cannot say whether the order had already filled.
+ *
+ * A market buy is the exception to finished days: it is bought at the first opening price after it was placed, and that
+ * price does not change once the day has begun, so it is read as soon as the source has it.
  * Pure: no network, nothing saved, and the clock is passed in.
  */
 import { PAPER_SLIPPAGE_RATE } from '@/lib/edge/costs';
-import { exchangeOf, isTradingDayOn } from '@/lib/market-calendar';
+import { closeOf, closeOn, exchangeOf, isTradingDayOn, type Exchange } from '@/lib/market-calendar';
 import type { DayBar } from '@/lib/market/day-bars';
 import { sessionDay } from '@/lib/saved-price-since';
-import { exchangeDay, plusDays } from './trade-splits';
+import { exchangeDay, openingOf, plusDays } from './trade-splits';
+import { roundedPrice as rounded } from './waiting-orders';
 
 /** Prices as the person typed them. Named as paper_orders names them. A stop only sells: no other one is drawn. */
 export type OrderRule =
+  | { type: 'market'; side: 'buy' }
   | { type: 'limit'; side: 'buy' | 'sell'; limit: number }
   | { type: 'stop'; side: 'sell'; stop: number }
   | { type: 'stop_limit'; side: 'sell'; stop: number; limit: number };
@@ -63,7 +68,7 @@ export type OrderAnswer = { days: OrderDays } & (
 export interface DaysRead {
   /** Oldest first, as `readDayBars` gives them for a year. Empty when the source has none for this name. */
   days: ReadonlyArray<Pick<DayBar, 'date' | 'range'>>;
-  /** False while the last day is still trading. It is then not looked at. */
+  /** False while the last day is still trading. Only a market buy then looks at it, and only at its open. */
   lastDayFinished: boolean;
 }
 
@@ -76,6 +81,41 @@ export function orderDays(symbol: string, placedAt: string): OrderDays {
   let firstDay = plusDays(sessionDay(placedAt, symbol) ?? placedOn, 1);
   while (!isTradingDayOn(firstDay, exchange)) firstDay = plusDays(firstDay, 1);
   return { placedOn, firstDay, endsOn: plusDays(placedOn, ORDER_WAITS_DAYS) };
+}
+
+/** The next open a market buy waits for. */
+export interface NextOpen {
+  /** The moment it opens, as an instant. */
+  at: string;
+  /** The exchange's own day it opens on. */
+  day: string;
+  exchange: Exchange;
+  /** The weekdays before it that the exchange is shut for a holiday. */
+  shut: string[];
+  /** The exchange was trading when this was worked out, so today's open has gone. */
+  trading: boolean;
+}
+
+export function nextOpen(symbol: string, placedAt: string, now: Date): NextOpen {
+  const exchange = exchangeOf(symbol);
+  const { placedOn, firstDay } = orderDays(symbol, placedAt);
+  const shut: string[] = [];
+  for (let day = placedOn; day < firstDay; day = plusDays(day, 1)) {
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+    if (weekday !== 0 && weekday !== 6 && !isTradingDayOn(day, exchange)) shut.push(day);
+  }
+  const today = exchangeDay(now, exchange);
+  const trading = isTradingDayOn(today, exchange) && now.getTime() >= openingOf(today, exchange) && now < closeOf(today, exchange);
+  return { at: new Date(openingOf(firstDay, exchange)).toISOString(), day: firstDay, exchange, shut, trading };
+}
+
+/** The moment trading ended there that day, so a saved time reads back as the same day. */
+export function closingOf(day: string, symbol: string): string {
+  if (exchangeOf(symbol) === 'US') return closeOn(day).toISOString();
+  // 4pm in Sydney is 5am UTC in summer and 6am in winter.
+  const [summer, winter] = ['05', '06'].map((hour) => new Date(`${day}T${hour}:00:00Z`)) as [Date, Date];
+  const hour = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', hour: '2-digit', hourCycle: 'h23' }).format(summer);
+  return (Number(hour) === 16 ? summer : winter).toISOString();
 }
 
 /** What filled a limit that day, or null when no price reached it. */
@@ -91,9 +131,6 @@ function stopOn(stop: number, day: Range): Pick<OrderFill, 'at' | 'dayPrice'> | 
   return day.low <= stop ? { at: 'stop', dayPrice: stop } : null;
 }
 
-/** Cents, or a hundredth of a cent for a share under a dollar, where a cent is a large part of the price. */
-const rounded = (price: number) => Number(price.toFixed(price < 1 ? 4 : 2));
-
 /**
  * The usual 0.1% against the person, but never past their limit, nor past the lowest or highest price of the day.
  * Rounding never hands it back: 0.1% is under half a cent below US$5, so a buy at 1.0033 would round to 1.00.
@@ -105,6 +142,7 @@ function withCost(side: 'buy' | 'sell', dayPrice: number, day: Range, limit: num
 
 /** The order with its prices in today's shares, as the daily prices are: US$180 is US$18 after a 10-for-1 split. */
 function restated(order: OrderRule, factor: number): OrderRule {
+  if (order.type === 'market') return order;
   if (order.type === 'limit') return { ...order, limit: order.limit / factor };
   if (order.type === 'stop') return { ...order, stop: order.stop / factor };
   return { ...order, stop: order.stop / factor, limit: order.limit / factor };
@@ -132,7 +170,9 @@ export function workOutOrder(placed: WaitingOrder, read: DaysRead, shareBecame: 
   if (shareBecame === null || !isPrice(shareBecame)) return { days, state: 'unread', what: 'splits' };
 
   const order = restated(placed, shareBecame);
-  const finished = read.lastDayFinished ? read.days : read.days.slice(0, -1);
+  const trading = read.lastDayFinished ? undefined : read.days.at(-1)?.date;
+  // A market buy needs only the open, so the day still trading counts once it has one.
+  const finished = read.lastDayFinished || (order.type === 'market' && read.days.at(-1)?.range) ? read.days : read.days.slice(0, -1);
   const ranges = new Map(finished.map((day) => [day.date, day.range]));
   const today = exchangeDay(now, exchange);
   const ended = today > days.endsOn;
@@ -143,12 +183,13 @@ export function workOutOrder(placed: WaitingOrder, read: DaysRead, shareBecame: 
     const day = ranges.get(on);
     if (day === undefined) {
       // Today's prices are not due until it has closed. A day the exchange was shut has none.
-      if (on === today || !isTradingDayOn(on, exchange)) continue;
+      if (on === today || on === trading || !isTradingDayOn(on, exchange)) continue;
     }
     if (!day) return ended ? { days, state: 'ended', unreadDay: on } : { days, state: 'unread', what: { day: on } };
 
     let hit: Pick<OrderFill, 'at' | 'dayPrice'> | null;
-    if (order.type === 'limit') hit = limitOn(order.side, order.limit, day);
+    if (order.type === 'market') hit = { at: 'open', dayPrice: day.open };
+    else if (order.type === 'limit') hit = limitOn(order.side, order.limit, day);
     else if (order.type === 'stop') hit = stopOn(order.stop, day);
     else if (stopReachedOn !== null) hit = limitOn('sell', order.limit, day);
     else {

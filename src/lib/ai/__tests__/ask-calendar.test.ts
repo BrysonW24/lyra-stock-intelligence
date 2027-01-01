@@ -5,7 +5,8 @@
  * nothing is on Lyra's calendar in those 14 days.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ASK_CALENDAR_LINES, calendarGrounding } from '@/lib/ai/calendar-facts';
+import { ASK_CALENDAR_LINES, calendarGrounding, calendarNothingComing, calendarReadNote, calendarReadSentence } from '@/lib/ai/calendar-facts';
+import { catalystListLines, datedCatalystAnswer } from '@/lib/ai/scan-basis';
 import { readCalendarForAi } from '@/lib/ai/ipo-read';
 import { buildGrounding, type SoloDeviceContext } from '@/lib/ai/chat-context';
 import { deviceBookNames } from '@/lib/ai/solo-context';
@@ -133,6 +134,58 @@ describe('the calendar block', () => {
   });
 });
 
+describe('the company asked about', () => {
+  const about = (asked: string[], events: CalendarEvent[], names = NAMES) =>
+    calendarGrounding(live(events), { now: TODAY, zone: 'Australia/Sydney', names, scanned: SCANNED, asked });
+  const busy = Array.from({ length: 10 }, (_, i) => event({ ticker: 'AAPL', date: `2026-12-${19 + i}`, title: `Apple ${i}` }));
+
+  it('comes first, soonest first, even when the reader\'s own names fill the list', () => {
+    const lines = about(['NVDA'], [...busy, event({ ticker: 'NVDA', date: '2026-12-30', title: 'Nvidia talk', type: 'conference' }), event({ ticker: 'NVDA', date: '2026-12-29', title: 'Nvidia results' })]).split('\n');
+    expect(lines[0]).toContain('only; the company asked about first, then your held and watched names, then scanned names, then market-wide dates;');
+    expect(lines.slice(1, 4)).toEqual([
+      '- NVDA earnings: Nvidia results on Tue 29 Dec (in 11 days; a scanned name; source: Nasdaq, read 17 Dec 2026)',
+      '- NVDA conference: Nvidia talk on Wed 30 Dec (in 12 days; a scanned name; source: Nasdaq, read 17 Dec 2026)',
+      '- AAPL earnings: Apple 0 on Sat 19 Dec (tomorrow; your name; source: Nasdaq, read 17 Dec 2026)',
+    ]);
+    expect(lines.filter((line) => / on [A-Z][a-z]{2} \d/.test(line))).toHaveLength(ASK_CALENDAR_LINES);
+    expect(lines.join('\n')).not.toContain('Your held and watched names: nothing');
+  });
+
+  it('gives its next date after the 14 days, with the year, when it has none inside them', () => {
+    const next = [event({ ticker: 'NVDA', date: '2027-01-20', title: 'Nvidia investor call', type: 'investor_day' }), event({ ticker: 'NVDA', date: '2027-01-13', title: 'Nvidia results' })];
+    const line = '- NVDA earnings: Nvidia results on Wed 13 Jan 2027 (in 26 days, after this window; a scanned name; source: Nasdaq, read 17 Dec 2026)';
+    const among = about(['NVDA'], [...busy, ...next]);
+    expect(among.split('\n')[1]).toBe(line);
+    expect(calendarNothingComing("Lyra's calendar has nothing for NVDA in the next 14 days.", among)).toBeNull();
+    const alone = about(['NVDA'], next);
+    expect(alone).toContain('nothing dated from today through Thu 31 Dec');
+    expect(alone.split('\n').at(-1)).toBe(line);
+    expect(alone).not.toContain('It shows nothing later than that');
+    expect(calendarNothingComing('NVDA has nothing coming up.', alone)).toBe("Lyra's calendar has nothing dated in the next 14 days.");
+    // Asked about another company, a date past the window is still left out.
+    expect(about(['AMD'], [...busy, ...next])).not.toContain('Nvidia');
+  });
+
+  it('is said to have nothing in the window, and an answer that says so stands', () => {
+    const block = about(['AMD'], busy);
+    expect(block.split('\n')[1]).toBe('- AMD, asked about: nothing on the calendar in this window.');
+    expect(calendarNothingComing("Lyra's calendar has nothing for AMD in the next 14 days.", block)).toBeNull();
+    expect(calendarNothingComing("Lyra's calendar has nothing for AMD, a US company, in the next 14 days.", block)).toBeNull();
+    // One quiet company does not clear another that has a date.
+    expect(calendarNothingComing("Lyra's calendar has nothing for AMD or AAPL in the next 14 days.", block)).toBe("Lyra's calendar does show dated events in the next 14 days.");
+    expect(calendarNothingComing("Lyra's calendar has nothing for AAPL in the next 14 days.", block)).toBe("Lyra's calendar does show dated events in the next 14 days.");
+  });
+
+  it('a name Lyra does not cover changes nothing', () => {
+    expect(about(['ZZZZ'], busy)).toBe(about([], busy));
+  });
+
+  it('reaches the chat grounding', () => {
+    const block = blockOf(buildGrounding(SIGNED_IN, TODAY, undefined, { timeZone: 'Australia/Sydney', calendarRead: twoNames, asked: ['MSFT'] }));
+    expect(block.split('\n')[1]).toMatch(/^- MSFT earnings: Microsoft results on Tue 22 Dec/);
+  });
+});
+
 describe('whose names are "your names"', () => {
   it('signed in: the account\'s own book comes first as "your name"', () => {
     const block = blockOf(buildGrounding(SIGNED_IN, TODAY, undefined, { timeZone: 'Australia/Sydney', calendarRead: twoNames }));
@@ -230,5 +283,87 @@ describe('the calendar read the chat waits for', () => {
     const slow = readCalendarForAi(TODAY);
     await vi.advanceTimersByTimeAsync(3000);
     await expect(slow).resolves.toEqual(gone);
+  });
+});
+
+describe('the ABS and RBA dates Lyra holds, as the Calendar page adds them', () => {
+  // Fri 1 Jan 2027, midday in Sydney. The stored calendar, read at 9:12am, holds company results and no market-wide date.
+  const NEW_YEAR = new Date('2027-01-01T01:00:00Z');
+  const READ = '2026-12-31T22:12:00Z';
+  const to = { now: NEW_YEAR, zone: 'Australia/Sydney', names: [], scanned: SCANNED };
+  const block = calendarGrounding(live([event({ ticker: 'ZZZZ', date: '2027-01-04', title: 'Other results' })], { updatedAt: READ }), to);
+  const HELD_LINE = '- economic date: Australian inflation figures (11:30am Sydney) on Wed 6 Jan (in 5 days; market-wide; source: ABS release calendar, read 18 Dec 2026, a date Lyra holds from the published schedule)';
+  const SAID = 'Australian inflation figures are due on Wednesday 6 January at 11:30am Sydney.';
+
+  it('gives the inflation figures the page shows, marked with their schedule and the day it was read', () => {
+    const lines = block.split('\n');
+    expect(lines[0]).toContain("CALENDAR (Lyra's stored calendar, last read 9:12am today; the next 14 days, today through Thu 14 Jan, only;");
+    expect(lines[0]).toContain('a line marked as a date Lyra holds comes from a published schedule read on the day that line gives');
+    // Jobs figures on 21 Jan are held too, and fall after the fourteen days.
+    expect(lines.slice(1)).toEqual([HELD_LINE]);
+  });
+
+  it('keeps a stored row for the same announcement, unmarked, and adds no second one', () => {
+    const row = event({ id: 'abs-cpi-2027-01-06', date: '2027-01-06', type: 'macro', title: 'Australian inflation figures (11:30am Sydney)', source: { name: 'ABS release calendar', url: null, readAt: READ } });
+    const lines = calendarGrounding(live([row], { updatedAt: READ }), to).split('\n');
+    expect(lines.slice(1)).toEqual(['- economic date: Australian inflation figures (11:30am Sydney) on Wed 6 Jan (in 5 days; market-wide; source: ABS release calendar, read 31 Dec 2026)']);
+    expect(lines[0]).not.toContain('a date Lyra holds');
+  });
+
+  it('says nothing is dated only when the held dates have none in the window either', () => {
+    // Thu 7 Jan: the next held date is the jobs figures on 21 Jan.
+    const after = calendarGrounding(live([]), { ...to, now: new Date('2027-01-07T01:00:00Z') });
+    expect(after.split('\n')[0]).toBe("CALENDAR: Lyra's stored calendar was read just now and has nothing dated from today through Wed 20 Jan for the scanned names or the market.");
+  });
+
+  it('adds none to a failed read or the sample set', () => {
+    expect(calendarGrounding(live([], { unavailable: true, updatedAt: null }), to)).not.toContain('inflation');
+    expect(calendarGrounding(live([], { source: 'sample', updatedAt: null }), to)).toBe('');
+  });
+
+  it('gives an answer that names a held date its schedule and read day, never the read time', () => {
+    expect(calendarReadNote(SAID, block)).toEqual({ text: `${SAID}\n\nDates from the ABS release calendar are as Lyra read them on 18 Dec 2026.`, noted: true });
+    const sourced = `${SAID} That is from the ABS release calendar, read 18 December 2026.`;
+    expect(calendarReadNote(sourced, block)).toEqual({ text: sourced, noted: false });
+  });
+
+  it("never gives the hand-kept list's date as when the calendar was read or updated", () => {
+    const context = [block, ...catalystListLines(NEW_YEAR)].join('\n');
+    expect(calendarReadSentence(context)).toBe("Lyra's calendar was last read 9:12am today.");
+    // The live answer on Solo, 1 January 2027.
+    const live1 = datedCatalystAnswer('There are no events on the calendar for the next 14 days. The last update to the calendar was on 13 June 2026.', context);
+    expect(live1).toMatchObject({ text: "There are no events on the calendar for the next 14 days. Lyra's calendar was last read 9:12am today.", listDate: true });
+    expect(datedCatalystAnswer(`${SAID} The calendar was last updated June 13, 2026.`, context).text)
+      .toBe(`${SAID} Lyra's calendar was last read 9:12am today.\n\nDates from the ABS release calendar are as Lyra read them on 18 Dec 2026.`);
+    // In a list, only the wrong row is mended: the true row beside it stays, and so do the rows' marks.
+    expect(datedCatalystAnswer('On the calendar:\n- Australian inflation figures on Wed 6 Jan\n- The calendar was last updated 13 June 2026\n\nAnything else?', context).text)
+      .toBe("On the calendar:\n- Australian inflation figures on Wed 6 Jan\n- Lyra's calendar was last read 9:12am today.\n\nAnything else?\n\nDates from the ABS release calendar are as Lyra read them on 18 Dec 2026.");
+    expect(datedCatalystAnswer('1. Australian inflation figures on Wed 6 Jan\n2. The calendar was last updated 13 June 2026', context).text)
+      .toBe("1. Australian inflation figures on Wed 6 Jan\n2. Lyra's calendar was last read 9:12am today.\n\nDates from the ABS release calendar are as Lyra read them on 18 Dec 2026.");
+    // Two wrong rows: one is mended, the other goes whole, mark and all.
+    expect(datedCatalystAnswer('- The calendar was last updated 13 June 2026\n- The calendar was refreshed on 13 June 2026\n- HLDN scores 64', context).text)
+      .toBe("- Lyra's calendar was last read 9:12am today.\n- HLDN scores 64");
+    // Said twice, it is put right once.
+    expect(datedCatalystAnswer('The calendar was updated on 13 June 2026. The calendar was last refreshed 13 June.', context).text).toBe("Lyra's calendar was last read 9:12am today.");
+    // The list's date, given as the list's, is true.
+    for (const right of ["Lyra's hand-kept catalyst list was last updated 13 June 2026.", 'The calendar was read at 9:12am today; the catalyst list was last updated 13 June 2026.']) {
+      expect(datedCatalystAnswer(right, context)).toMatchObject({ text: right, listDate: false });
+    }
+    // With no calendar given, the date goes back to the list it belongs to.
+    expect(datedCatalystAnswer('The calendar was last updated on 13 June 2026.', catalystListLines(NEW_YEAR).join('\n')).text)
+      .toBe("Lyra's hand-kept catalyst list was last updated 13 June 2026, and that list is not a calendar.");
+  });
+
+  it('is told in Ask that the list is not the calendar, and the answer check flags the wrong date', () => {
+    const dashboard = buildGrounding(demoDashboardData, NEW_YEAR, undefined, { timeZone: 'Australia/Sydney', calendarRead: live([], { updatedAt: READ }) });
+    expect(dashboard).toContain(HELD_LINE);
+    expect(dashboard).toContain("The catalyst list below is not Lyra's calendar.");
+    expect(buildGrounding(demoDashboardData, NEW_YEAR)).not.toContain("The catalyst list below is not Lyra's calendar.");
+    const input = { conversation: [{ role: 'user' as const, content: 'What is on the calendar this week?' }], actionsEnabled: false, tone: '', limits: '', dashboard, card: '', deviceBook: '', history: '', docs: '' };
+    const checked = CHAT_ANSWER.check(`${SAID} The last update to the calendar was on 13 June 2026.`, input, CHAT_ANSWER.render(input));
+    expect(checked.status).toBe('ok');
+    expect(checked.value?.text).toContain("Lyra's calendar was last read 9:12am today.");
+    expect(checked.value?.text).not.toContain('13 June');
+    expect(checked.flags).toContain('list_date_as_calendar');
   });
 });

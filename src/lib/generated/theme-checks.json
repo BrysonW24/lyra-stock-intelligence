@@ -1,0 +1,112 @@
+[
+  {
+    "slug": "agi-infrastructure",
+    "publisher": "NVIDIA",
+    "published": "2026-11-17",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-expands-commitments-with-supply-chain-partners-to-support-ai-infrastructure-buildout",
+    "finding": "NVIDIA reported that its first volume shipments of Vera Rubin systems used chips made and packaged by TSMC.",
+    "limit": "Packaging agreements reserve capacity. Orders can still fall short of that capacity.",
+    "checked": "2026-12-28",
+    "due": "2027-02-01"
+  },
+  {
+    "slug": "space-economy",
+    "publisher": "European Space Agency",
+    "published": "2026-09-14",
+    "url": "https://www.esa.int/articles/esa-space-environment-report-2026",
+    "finding": "ESA found that too few satellites leave crowded orbits at the end of their working lives.",
+    "limit": "Cheaper launches can put more satellites in orbit while making collisions harder to avoid.",
+    "checked": "2026-12-28",
+    "due": "2027-01-15"
+  },
+  {
+    "slug": "power-grid",
+    "publisher": "International Energy Agency",
+    "published": "2026-02-06",
+    "url": "https://www.iea.org/reports/electricity-2026/grids",
+    "finding": "The IEA found a record queue of projects waiting to connect to power grids.",
+    "limit": "Some can connect sooner by agreeing to use less power at busy times. A queue can shrink without new lines.",
+    "checked": "2026-12-28",
+    "due": "2027-01-10"
+  },
+  {
+    "slug": "nuclear-uranium",
+    "publisher": "US Department of Energy",
+    "published": "2026-11-13",
+    "url": "https://www.energy.gov/ne/articles/dow-x-energy-receive-construction-permit-advanced-nuclear-project-texas",
+    "finding": "Dow and X-energy received a construction permit for reactors at an industrial site in Texas.",
+    "limit": "Fuel production and an operating licence still matter. A permit alone tells us little about when the plant will use uranium.",
+    "checked": "2026-12-28",
+    "due": "2027-02-13"
+  },
+  {
+    "slug": "semiconductors",
+    "publisher": "NVIDIA",
+    "published": "2026-11-17",
+    "url": "https://nvidianews.nvidia.com/news/nvidia-expands-commitments-with-supply-chain-partners-to-support-ai-infrastructure-buildout",
+    "finding": "NVIDIA reported agreements to expand advanced chip packaging with Amkor in the US and South Korea.",
+    "limit": "A customer can reserve factory space years before it fills it. Watch how much of the new capacity actually gets used.",
+    "checked": "2026-12-28",
+    "due": "2027-02-01"
+  },
+  {
+    "slug": "critical-minerals",
+    "publisher": "International Energy Agency",
+    "published": "2026-07-16",
+    "url": "https://www.iea.org/reports/global-critical-minerals-outlook-2026/executive-summary",
+    "finding": "The IEA reported a rebound in critical mineral prices after several years of declines.",
+    "limit": "A higher price can reward an existing producer before a proposed mine has funding or a buyer.",
+    "checked": "2026-12-28",
+    "due": "2027-01-15"
+  },
+  {
+    "slug": "defence-drones",
+    "publisher": "US Army",
+    "published": "2026-08-14",
+    "url": "https://www.army.mil/article/294637/drone_marketplace_goes_live_expands_functionality",
+    "finding": "The US Army described a single purchasing platform covering air, sea, ground and counter-drone systems.",
+    "limit": "Listing a system makes it easier to find. Only an order shows that a buyer chose it.",
+    "checked": "2026-12-28",
+    "due": "2027-01-15"
+  },
+  {
+    "slug": "robotics-automation",
+    "publisher": "International Federation of Robotics",
+    "published": "2026-09-24",
+    "url": "https://ifr.org/ifr-press-releases/news/five-million-robots-now-operate-in-factories-globally",
+    "finding": "Factories installed 11% more industrial robots worldwide in 2025 than in 2024.",
+    "limit": "In Italy, installations fell 11% over the same period. A supplier selling mainly there faced a different market.",
+    "checked": "2026-12-28",
+    "due": "2027-01-24"
+  },
+  {
+    "slug": "cybersecurity",
+    "publisher": "Australian Signals Directorate",
+    "published": "2026-10-27",
+    "url": "https://www.cyber.gov.au/news/asd-releases-seventh-annual-cyber-threat-report-2025-26",
+    "finding": "Australia’s cyber security centre received over 82,000 cybercrime reports in the 2025-26 financial year.",
+    "limit": "Reporting can increase even if security budgets stay flat. Check customer renewals before assuming demand grew.",
+    "checked": "2026-12-28",
+    "due": "2027-01-27"
+  },
+  {
+    "slug": "quantum-computing",
+    "publisher": "IBM Research",
+    "published": "2026-11-11",
+    "url": "https://www.ibm.com/quantum/blog/path-to-ibm-quantum-starling",
+    "finding": "IBM reported linking two Nighthawk processors, with an average error rate of 1% on the connections.",
+    "limit": "Errors can accumulate across a long calculation. A working connection leaves the cost of a useful result open.",
+    "checked": "2026-12-28",
+    "due": "2027-02-11"
+  },
+  {
+    "slug": "fusion-energy",
+    "publisher": "ITER",
+    "published": "2026-11-27",
+    "url": "https://www.iter.org/sites/default/files/media/2026-11/2026-11_seventh-sector-module_press_release_0.pdf",
+    "finding": "ITER installed the seventh of nine sections of its experimental fusion chamber.",
+    "limit": "Assembly progress leaves two big questions open. How much power could a plant deliver, and at what cost?",
+    "checked": "2026-12-28",
+    "due": "2027-02-27"
+  }
+]

@@ -8,8 +8,8 @@ import { CHARTS, madeByLyra, marketsOf, publishers, publishersOf, type ChartEntr
 import { storedBy, type DayRow, type PastRecord, type Run, type StoredChange, type SummaryRow, type Trend } from './read';
 import { averageWords, changeWords, highWords, kindOf, levelLabel, levelWords, listed, moveWords, type Frame } from './words';
 
-/** `late`: a newer figure was due. `stuck`: the source keeps sending the same one. `none`: nothing stored yet. */
-export type TileState = 'ok' | 'late' | 'stuck' | 'none';
+/** `late`: a newer figure was due. `weekly`: its source publishes once a week and the next is not due yet. `stuck`: the source keeps sending the same one. `none`: nothing stored yet. */
+export type TileState = 'ok' | 'late' | 'weekly' | 'stuck' | 'none';
 
 export interface Tile {
   id: string;
@@ -70,7 +70,7 @@ export interface World {
 }
 
 const NO_TRENDS: Tile['trends'] = { d: null, w: null, m: null };
-const stateOf = (why: string | null): TileState => (why === null ? 'ok' : why === 'not_updating' ? 'stuck' : 'late');
+const stateOf = (why: string | null): TileState => (why === null ? 'ok' : why === 'not_updating' ? 'stuck' : why === 'weekly' ? 'weekly' : 'late');
 
 /** The day the page closes to: the US session of the run, or the one before when the US was shut. */
 export function closesTo({ summary }: Run): string {

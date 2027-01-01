@@ -19,7 +19,7 @@ import type { DepositDue } from '@/lib/goal-deposits';
 import { moneyNamed } from '@/lib/money-named';
 import { escapeHtml as esc, visibleText } from '@/lib/notifications/telegram-templates';
 import type { PassMark } from '@/lib/score-test';
-import { SCORE_FROM_HOURLY } from '@/lib/score-words';
+import { SCORE_FROM_HOURLY, STRONG_LIST_UNTESTED } from '@/lib/score-words';
 import { tradeCurrency } from '@/lib/symbols';
 import { UNIVERSE_TICKERS } from '@/lib/universe';
 import { sessionLabel } from '@/lib/world/text';
@@ -112,7 +112,8 @@ export interface Idea {
   symbol: string;
   company: string;
   industry: string | null;
-  price: (Dated & { value: number; change: number | null }) | null;
+  /** `at` is the time stamp of the scan the price was read in, so two prices from one day can be told apart. */
+  price: (Dated & { value: number; change: number | null; at?: string }) | null;
   reasons: Reason[];
   risks: Risk[];
   /** How its sales are going could not be told, so the message says that. */
@@ -169,6 +170,8 @@ export interface GoalNoteInput {
   own: OwnName[] | null;
   /** Companies to choose from, the strongest first. */
   ideas: Idea[] | null;
+  /** A filtered list during a sales outage cannot establish that nothing happened. */
+  salesLimited?: boolean;
   /** The keys earlier goal messages saved, with the day each went out. */
   past: Array<{ key: string; on: string }> | null;
   /** The keys of what the morning, midday and evening reads already showed, an `ideaKey` included. */
@@ -496,11 +499,11 @@ export function composeGoalNote(input: GoalNoteInput, app: string, practice: Pra
     };
   }
 
-  const known = allRead(input);
   const shut = isWeekend(date);
+  const pick = !shut && allRead(input) ? pickIdea(date, input, practice) : null;
+  const known = allRead(input) && (!input.salesLimited || Boolean(pick));
   // Neither the goal nor a company could be read: there is nothing to tell.
   if ((!known || shut) && goal.state === 'unread') return null;
-  const pick = known && !shut ? pickIdea(date, input, practice) : null;
   const standing = goalLine(goal, date);
   const price = pick && priceOf(pick, date);
   // Every figure from closing prices. When they share one close it is said once, at the foot.
@@ -509,8 +512,9 @@ export function composeGoalNote(input: GoalNoteInput, app: string, practice: Pra
   const closeOf = (d: Dated | null) => (d && !one ? ` (${esc(d.source.trim())}, ${short(d.on)} close)` : '');
   const top = [head, [`${standing.text}${closeOf(standing.close)}.`, standing.then].filter(Boolean).join(' '), ...(standing.shares ? [standing.shares] : [])];
   const owed = depositLines(input.deposit, date);
-  // The score is the hourly scan's, and its stock page shows one from daily prices.
-  const scores = pick?.why.some((l) => l.text.startsWith('Lyra score ')) ? [SCORE_FROM_HOURLY] : [];
+  // The score is the hourly scan's, and its stock page shows one from daily prices. It is given only where the test's
+  // record is not, and that record says for itself what the score is worth.
+  const scores = pick?.why.some((l) => l.text.startsWith('Lyra score ')) ? [SCORE_FROM_HOURLY, STRONG_LIST_UNTESTED] : [];
   const end = [...scores, ...(one ? [`Prices: ${esc(closes[0]!.source.trim())}, ${dayLabel(closes[0]!.on)} close`] : []), foot];
   if (!pick) {
     // At a weekend nobody looks for one, so it does not say that there was nothing.

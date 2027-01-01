@@ -6,6 +6,7 @@
  */
 import type { IndexSeries } from '@/lib/portfolio-frame';
 import { priceDayOf } from '@/lib/price-as-of';
+import { monthsBefore } from '@/lib/price-range';
 import { costOf, currencyOf, hasCost, isPriced, noWorth } from '@/lib/portfolio-totals';
 import type { ClosesRange } from '@/lib/market/daily-closes';
 import type { PortfolioHolding } from '@/types/scanner';
@@ -21,8 +22,8 @@ export type LineSpan = (typeof LINE_SPANS)[number];
 /** The periods your one line can cover. Home draws 30 days; Portfolio's switch draws a week, a month and a year. */
 export const PERIOD_SPANS = ['1W', '30D', '1M', '1Y'] as const;
 export type PeriodSpan = (typeof PERIOD_SPANS)[number];
-/** What the one line can be worked out over: a period, or the whole time you have held something. No switch offers the second. */
-export type HeldSpan = PeriodSpan | 'Held';
+/** What the one line can be worked out over: a period, or the whole time you have held something. The Trade log also draws three months. */
+export type HeldSpan = PeriodSpan | '3M' | 'Held';
 
 /**
  * How far back the closes must reach for a period. The year asks for the long read: the source's own year starts
@@ -75,17 +76,13 @@ export interface HoldingLines {
   leftOut: LeftOutOfLine[];
 }
 
-/** The day that long before another. A day the earlier month does not have becomes that month's last day. */
+/** The day that long before another. Months are counted as the stock page counts them. */
 export function dayBefore(end: string, back: { days: number } | { months: number }): string {
-  const [year, month, date] = end.split('-').map(Number) as [number, number, number];
-  if ('days' in back) return new Date(Date.UTC(year, month - 1, date - back.days)).toISOString().slice(0, 10);
-  const day = new Date(Date.UTC(year, month - 1 - back.months, date));
-  if (day.getUTCDate() !== date) day.setUTCDate(0);
-  return day.toISOString().slice(0, 10);
+  return 'months' in back ? monthsBefore(end, back.months) : new Date(Date.parse(`${end}T00:00:00Z`) - back.days * 86_400_000).toISOString().slice(0, 10);
 }
 
-const BACK: Record<PeriodSpan, Parameters<typeof dayBefore>[1]> = { '1W': { days: 7 }, '30D': { days: 30 }, '1M': { months: 1 }, '1Y': { months: 12 } };
-const startOf = (span: PeriodSpan, end: string) => dayBefore(end, BACK[span]);
+const BACK: Record<Exclude<HeldSpan, 'Held'>, Parameters<typeof dayBefore>[1]> = { '1W': { days: 7 }, '30D': { days: 30 }, '1M': { months: 1 }, '3M': { months: 3 }, '1Y': { months: 12 } };
+const startOf = (span: Exclude<HeldSpan, 'Held'>, end: string) => dayBefore(end, BACK[span]);
 
 /**
  * The days a period draws. A period can start on a day nothing traded, a weekend or a holiday: it is then measured
@@ -431,7 +428,7 @@ export function timeWeightedLine<Span extends HeldSpan>(
   const index = indexRead && indexRead.closes.length > 1 && daysApart(lastDay(indexRead), newest) <= INDEX_BEHIND_DAYS ? indexRead : null;
   const end = index && lastDay(index) < newest ? lastDay(index) : newest;
   const bought = (holding: PortfolioHolding) => holding.purchaseDate!.slice(0, 10);
-  const start = span === 'Held' ? read.map(({ holding }) => bought(holding)).reduce((first, day) => (day < first ? day : first)) : startOf(span as PeriodSpan, end);
+  const start = span === 'Held' ? read.map(({ holding }) => bought(holding)).reduce((first, day) => (day < first ? day : first)) : startOf(span as Exclude<HeldSpan, 'Held'>, end);
   // Held since a day or two ago has not traded since and is new. Prices that stopped well before the purchase, or well
   // before the line's last day, were not read: the share would draw as a flat line at its old price.
   const priced = ({ holding, series }: (typeof read)[number]) =>

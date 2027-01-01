@@ -49,6 +49,15 @@ describe('the setup alerts step over an account that has saved choices', () => {
     expect(row.macro_alerts).toBe(false);
   });
 
+  it('a briefs-only account stays on Sydney time when setup runs on a device somewhere else', async () => {
+    db.saved = briefsOnly;
+    expect((await submit({ ...repeatStep, timezone: 'America/New_York' })).ok).toBe(true);
+    expect(db.rows[0]).not.toHaveProperty('timezone');
+    db.saved = signUpRow;
+    await submit({ ...repeatStep, timezone: 'America/New_York' });
+    expect(db.rows[1]).toMatchObject({ timezone: 'America/New_York' });
+  });
+
   it('what the step actually sent is still written, so an answer is never lost', async () => {
     db.saved = briefsOnly;
     await submit({ alerts: { ...repeatStep.alerts, dailyDigest: false, digestTime: '09:15', minSignalScore: 80 } });

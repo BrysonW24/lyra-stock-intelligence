@@ -6,7 +6,10 @@ import { BriefingView } from '../BriefingView';
 
 vi.mock('next/link', () => ({ default: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock('@/lib/updates/use-company-sizes', () => ({ useCompanySizes: () => () => 'mega' }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/briefing');
+});
 
 const item = (headline: string, extra: Record<string, unknown> = {}) => ({
   headline, theme: 'semiconductors', desk: 'news', listed: true, lyra_symbols: ['NVDA'],
@@ -23,11 +26,11 @@ describe('the briefing as rows', () => {
 
   it('shows the count, section chips, and opens an item to what was not disclosed', () => {
     render(<BriefingView briefings={briefings} source="live" book={{ mode: 'none' } as never} />);
-    expect(screen.getByText('Items, each checked against its source')).toBeTruthy();
+    expect(screen.getByRole('region', { name: '2 items' }).textContent).toContain('Each checked against its source');
     expect(screen.getByRole('button', { name: 'All 2' })).toBeTruthy();
-    expect(screen.queryByText(/^Not disclosed/)).toBeNull();
+    expect(screen.queryByText('Not disclosed')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Chip order lands/ }));
-    expect(screen.getByText('Not disclosed: The price.')).toBeTruthy();
+    expect(screen.getByText('Not disclosed').closest('li')!.textContent).toBe('Not disclosedThe price.');
     expect(screen.getByRole('link', { name: /Wire/ })).toBeTruthy();
   });
 
@@ -38,28 +41,29 @@ describe('the briefing as rows', () => {
     ]);
     render(<BriefingView briefings={[tonight]} source="live" book={{ mode: 'none' } as never} />);
     const row = screen.getByRole('button', { name: /Pentagon awards a drone contract/ });
-    expect(row.textContent).toContain('Government money');
+    // Its chip's words, as explore-briefing-v3.html draws the line.
+    expect(row.textContent).toContain('Government');
     expect(row.textContent).not.toContain('Elsewhere in tech');
     expect(screen.getByRole('button', { name: /A chip maker raises prices/ }).textContent).toContain('Elsewhere in tech');
   });
 
-  it('keeps Research, not advice, and says how each earlier edition was checked', () => {
+  it('keeps Research, not advice, and says how an earlier edition was checked too', () => {
     render(<BriefingView briefings={briefings} source="live" book={{ mode: 'none' } as never} />);
     expect(document.body.textContent).toContain('Research,\u00a0not\u00a0advice');
-    // Tonight's count says what it counts; an earlier edition, opened, says how it was checked.
-    fireEvent.click(screen.getByRole('button', { name: /Thu 10 Dec/ }));
-    expect(screen.getAllByText(/each checked against the source it was taken from/).length).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Thu 10 Dec, 1 item' }));
+    expect(screen.getByRole('region', { name: '1 item' }).textContent).toContain('Checked against its source');
+    expect(document.body.textContent).toContain('Research,\u00a0not\u00a0advice');
   });
 
-  it('a section chip narrows the rows, and earlier editions show three at first with Show older', () => {
+  it('a section chip narrows the rows, and earlier editions show one at first with the rest under Show older', () => {
     render(<BriefingView briefings={briefings} source="live" book={{ mode: 'none' } as never} />);
     const chips = screen.getByRole('group', { name: 'Sections' });
     const second = Array.from(chips.querySelectorAll('button'))[2]!;
     fireEvent.click(second);
     expect(screen.getAllByRole('button', { name: /happened|Chip order|Lab files/ }).length).toBe(1);
-    expect(screen.getAllByRole('button', { name: /items?$/ })).toHaveLength(3);
-    fireEvent.click(screen.getByRole('button', { name: 'Show older' }));
-    expect(screen.getAllByRole('button', { name: /items?$/ })).toHaveLength(5);
-    expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+    const earlier = screen.getByRole('region', { name: 'Earlier editions' });
+    const older = screen.getByText('Show older').closest('details')!;
+    const rows = [...earlier.querySelectorAll('li button')].filter((row) => !row.hasAttribute('data-date-dot')).map((row) => [row.textContent, older.contains(row)]);
+    expect(rows).toEqual([['Thu 10 Dec1 item', false], ['Wed 9 Dec1 item', true], ['Tue 8 Dec1 item', true], ['Mon 7 Dec1 item', true], ['Fri 4 Dec1 item', true]]);
   });
 });

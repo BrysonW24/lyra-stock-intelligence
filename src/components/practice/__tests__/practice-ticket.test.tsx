@@ -81,10 +81,10 @@ describe('picking a company', () => {
     expect(tries()).toEqual([]);
   });
 
-  it('shows nothing that does not work yet: no Sell, no Short and no stop', async () => {
+  it('shows nothing that does not work yet: no Short, and no stop on a buy', async () => {
     const none = () => {
       for (const name of [/sell/i, /short/i, /stop/i]) expect(button(name)).toBeNull();
-      expect(screen.queryByRole('radio', { name: /sell|short/i })).toBeNull();
+      expect(screen.queryByRole('radio', { name: /short/i })).toBeNull();
     };
     await pick({ body: OFFER });
     none();
@@ -310,5 +310,34 @@ describe('when it cannot be bought', () => {
     fireEvent.click(button('Propose a practice trade')!);
     expect(await screen.findByRole('link', { name: 'Set it in Your money' })).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});
+
+describe('your reason on the Market ticket', () => {
+  const WAITS: PaperTryOffer = {
+    ...OFFER, opens: { at: '2026-12-09T14:30:00.000Z', day: '2026-12-09', exchange: 'US', shut: [], trading: false },
+    reasonDays: [{ days: 5, on: '2026-12-16' }, { days: 20, on: '2027-01-08' }, { days: 60, on: '2027-03-09' }],
+  };
+
+  it('is asked with the days it would be checked on, and goes with the buy', async () => {
+    await pick({ body: WAITS }, { body: { ok: false, reason: 'Nothing was bought.' } });
+    fireEvent.click(button(/^Your reason.*3 quick questions, or skip them/)!);
+    expect(screen.getByRole('heading', { level: 1, name: 'Your reason' })).toBeTruthy();
+    expect(screen.queryByText(/It closes under/)).toBeNull();
+    expect(screen.queryByText('The dates are set when it buys.')).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Why this one?' }), { target: { value: ' Sales are growing ' } });
+    fireEvent.click(button('Day 20, 8 Jan')!);
+    fireEvent.click(button('Done')!);
+    expect(button(/^Your reason.*2 of 3 answered/)).toBeTruthy();
+    fireEvent.click(button('Buy 5 at the open')!);
+    await screen.findByText('Nothing was bought.');
+    expect(tries()[1]).toMatchObject({ action: 'buy', quantity: 5, reason: { why: 'Sales are growing', lookAgainDays: 20 } });
+    // The words are still there to send with the next try.
+    expect(button(/2 of 3 answered/)).toBeTruthy();
+  });
+
+  it.each<[string, PaperTryOffer]>([['it cannot be kept', { ...WAITS, reasonDays: undefined }], ['the buy does not wait', { ...WAITS, opens: undefined }]])('is not asked for when %s', async (_when, offer) => {
+    await pick({ body: offer });
+    expect(screen.queryByText('Your reason')).toBeNull();
   });
 });

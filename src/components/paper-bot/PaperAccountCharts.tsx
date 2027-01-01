@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PieChart, BarChart2, TrendingUp, Globe } from 'lucide-react';
 import { TickerLogo } from '@/components/TickerLogo';
+import { endedListing } from '@/lib/ended-listings';
 import { formatSessionDay } from '@/lib/format';
 import { dayLabel, localDayIso } from '@/lib/local-day';
 import { moneyNamed, wholeMoneyNamed } from '@/lib/money-named';
@@ -121,9 +122,9 @@ function DonutChart({ slices }: { slices: { label: string; pct: number; color: s
   const active = arcs.find(a => a.label === hovered);
 
   return (
-    <div className="flex items-center gap-4">
+    <div data-fact-row className="flex items-center gap-4">
       {/* Drawn at 128px from a 104-unit box, so the centre labels paint at about 12-13px (row 618). */}
-      <svg viewBox="0 0 104 104" className="h-[128px] w-[128px] shrink-0">
+      <svg role="img" aria-label={`${slices.length} positions by size`} viewBox="0 0 104 104" className="h-[128px] w-[128px] shrink-0">
         {arcs.map(a => (
           <path key={a.label} d={a.d} fill={a.color}
             opacity={hovered && hovered !== a.label ? 0.25 : 1}
@@ -138,7 +139,7 @@ function DonutChart({ slices }: { slices: { label: string; pct: number; color: s
           {active ? `${active.pct.toFixed(1)}%` : 'positions'}
         </text>
       </svg>
-      <ul className="min-w-0 flex-1 space-y-1.5">
+      <ul data-row-words className="min-w-0 flex-1 space-y-1.5">
         {arcs.map(a => (
           <li key={a.label} className="flex items-center gap-2 cursor-pointer"
             onMouseEnter={() => setHovered(a.label)} onMouseLeave={() => setHovered(null)}>
@@ -159,7 +160,7 @@ function HorizBars({ bars }: { bars: { label: string; pct: number; color: string
     <ul className="space-y-3">
       {bars.map(b => (
         <li key={b.label}>
-          <div className="flex items-center justify-between mb-1">
+          <div data-name-row="first" className="flex items-center justify-between mb-1">
             <div className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: b.color }} />
               <span className="text-xs font-semibold text-ink-title">{b.label}</span>
@@ -187,16 +188,16 @@ function PnlBars({ positions, colors, currency }: { positions: Position[]; color
         // No price now: no percent, no profit, no bar and no "now" figure, the same as the list above says.
         if (p.priceMissing) return (
           <li key={p.symbol} data-no-price>
-            <div className="flex items-center justify-between mb-1">
+            <div data-name-row="first" className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: colors[i % colors.length] }} />
                 <TickerLogo symbol={p.symbol} size={14} />
                 <span className="font-mono text-xs font-bold text-ink-title">{p.symbol}</span>
               </div>
-              <span className="text-xs text-ink-3">{p.splitsUnread ? 'Not known' : 'No price yet'}</span>
+              <span className="text-xs text-ink-3">{endedListing(p.symbol) ? 'Not priced' : p.splitsUnread ? 'Not known' : 'No price yet'}</span>
             </div>
             <div className="h-2 w-full rounded-full bg-panel" />
-            <div className="flex justify-between mt-0.5 tabular-nums">
+            <div data-name-row="first" className="flex justify-between mt-0.5 tabular-nums">
               <span className="text-xs text-ink-dim/80">entry {priceOf(p, p.avgEntryPrice)}</span>
               <span className="text-xs text-ink-dim/80">{p.quantity} shares</span>
             </div>
@@ -204,7 +205,7 @@ function PnlBars({ positions, colors, currency }: { positions: Position[]; color
         );
         return (
           <li key={p.symbol}>
-            <div className="flex items-center justify-between mb-1">
+            <div data-name-row="first" className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: colors[i % colors.length] }} />
                 <TickerLogo symbol={p.symbol} size={14} />
@@ -220,7 +221,7 @@ function PnlBars({ positions, colors, currency }: { positions: Position[]; color
                 : 'bg-gradient-to-r from-negative/50 to-negative'}`}
                 style={{ width: `${Math.max(4, barPct)}%` }} />
             </div>
-            <div className="flex justify-between mt-0.5 tabular-nums">
+            <div data-name-row="first" className="flex justify-between mt-0.5 tabular-nums">
               <span className="text-xs text-ink-dim/80">entry {priceOf(p, p.avgEntryPrice)}</span>
               <span className="text-xs text-ink-dim/80">now {priceOf(p, p.currentPrice)} · {p.quantity} shares</span>
             </div>
@@ -285,7 +286,7 @@ function BenchmarkChart({
 
       {/* SVG chart */}
       <div className="relative overflow-hidden rounded-cell border border-line/70 bg-ground">
-        <svg
+        <svg aria-hidden
           viewBox={`0 0 ${W} ${H}`}
           className="w-full"
           style={{ height: '120px' }}
@@ -347,7 +348,7 @@ function BenchmarkChart({
 
         {/* Hover tooltip */}
         {hovered && (
-          <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 rounded-cell border border-line-strong bg-panel-deep/95 px-3 py-2 shadow-xl backdrop-blur-sm">
+          <div data-keeps-size className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 rounded-cell border border-line-strong bg-panel-deep/95 px-3 py-2 shadow-xl backdrop-blur-sm">
             {allSeries.map(s => {
               if (hovered.idx >= s.points.length) return null;
               const val = s.points[hovered.idx];
@@ -452,13 +453,13 @@ export function PaperAccountCharts({ positions, totalMarketValue, equityCurve, e
   return (
     <div className="rounded-cell border border-line bg-well overflow-hidden">
       {/* Tab bar */}
-      <div className="flex border-b border-line/70">
+      <div data-segments className="flex border-b border-line/70">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" onClick={() => setTab(id)}
             className={`flex min-h-[44px] flex-1 items-center justify-center gap-1 py-2.5 text-xs font-semibold transition-colors ${
               tab === id ? 'border-b-2 border-pending text-pending bg-panel-deep' : 'text-ink-dim hover:text-ink-3'
             }`}>
-            <Icon size={11} />{label}
+            <Icon aria-hidden size={11} />{label}
           </button>
         ))}
       </div>

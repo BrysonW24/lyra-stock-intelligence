@@ -153,7 +153,8 @@ export function PlanLine({
 /**
  * One fill of a `RangeBar`: its share of the track (0 to 1) and its look. `quiet` is what is already there, `accent` what
  * is being added, `blue` how far along, and `own` the first series colour (what happened, against a mark for what was
- * expected). `positive` and `negative` are a gain and a loss, whose words beside the bar say which.
+ * expected). `positive` and `negative` are a gain and a loss, whose words beside the bar say which. `ink` is a plain reading
+ * with no side to it, as explore-emerging-winners-v3.html draws how strong each area scored.
  */
 export type RangeFill = {
   name: string;
@@ -163,7 +164,7 @@ export type RangeFill = {
   figure?: string;
 };
 
-const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', positive: 'bg-positive', negative: 'bg-negative' } as const;
+const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', third: 'bg-series-3', positive: 'bg-positive', negative: 'bg-negative', ink: 'bg-ink-2' } as const;
 const RANGE_KEYS = 'flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2';
 
 /** One entry of a bar's key: the fill's colour, or the mark's line when there is no `tone`. */
@@ -191,7 +192,8 @@ function RangeEntry({ name, figure, tone }: { name: string; figure?: string; ton
 export function RangeBar({ fills, mark, label, bare = false, head }: {
   fills: RangeFill[];
   mark?: { at: number; name?: string; figure?: string; known?: boolean } | null;
-  label: string;
+  /** Left out where the words beside the bar say it all: the track is then silent. */
+  label?: string;
   bare?: boolean;
   head?: { name: string; figure: string };
 }) {
@@ -211,7 +213,7 @@ export function RangeBar({ fills, mark, label, bare = false, head }: {
           {head.name} <span className="font-semibold tabular-nums text-ink">{head.figure}</span>
         </p>
       ) : null}
-      <div role="img" aria-label={label} className="relative h-[8px] rounded-full bg-track">
+      <div {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} className="relative h-[8px] rounded-full bg-track">
         {placed.map((fill, order) => (
           <span
             key={fill.name}
@@ -228,6 +230,49 @@ export function RangeBar({ fills, mark, label, bare = false, head }: {
           {marked?.name ? <RangeEntry name={marked.name} figure={marked.figure} /> : null}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The bar under a row, which makes a list its own bar chart, as explore-data-v3.html and explore-fundamentals-v3.html draw
+ * it: a `RangeBar` with one fill and no words. `share` is the row's figure against the largest in its own card, 0 to 1,
+ * so a card added later never changes the bars above it. `positive` and `negative` are a rise and a fall, `quiet` is no
+ * change, and `own` is a size, which has no side. The row says the figure, so the bar is silent. Pass it as `below` to
+ * `TickerRow` and `PlainRow` alike, so every bar in the list is one width. A figure that was not read has no bar.
+ */
+export function RowBar({ share, tone }: { share: number; tone: 'positive' | 'negative' | 'quiet' | 'own' }) {
+  return <RangeBar bare fills={[{ name: 'row', share, tone }]} />;
+}
+
+/**
+ * A rule as a band on its scale, as practice-strategy-lab-b-v3.html draws one: the track is the whole scale, the
+ * band is what the rule allows (`from` to `to`, each 0 to 1), and an ink mark stands where each name sits (`marks`,
+ * each 0 to 1). `head` is the rule in words and what sits in the band ("RSI between 35 and 50", "ADBE 41"). With no
+ * marks it draws the band alone. One `RangeKey` under several says what a mark is. `label` is what a screen reader
+ * hears of the track; the words over it are plain text.
+ */
+export function BandBar({ from, to, marks = [], head, label }: {
+  from: number;
+  to: number;
+  marks?: number[];
+  head: { name: string; figure?: string };
+  label: string;
+}) {
+  const start = Math.min(1, Math.max(0, from));
+  const end = Math.min(1, Math.max(0, to));
+  return (
+    <div data-band-bar>
+      <p data-range-head className="mb-[8px] flex flex-wrap items-baseline justify-between gap-x-[12px] text-sub text-ink-2">
+        <span data-band-words className="min-w-0 break-words">{head.name}</span>
+        {head.figure ? <>{' '}<span data-band-figure data-whole-line className="whitespace-nowrap font-semibold tabular-nums text-ink">{head.figure}</span></> : null}
+      </p>
+      <div role="img" aria-label={label} className="relative h-[8px] rounded-full bg-track">
+        {end > start ? <span data-band className="absolute inset-y-0 min-w-[2px] rounded-full bg-series-1" style={{ left: percent(start), width: percent(end - start) }} /> : null}
+        {marks.filter((at) => Number.isFinite(at) && at >= 0 && at <= 1).map((at, order) => (
+          <span key={order} data-band-mark className="absolute bottom-[-5px] top-[-5px] ml-[-1px] w-[2px] bg-ink" style={{ left: percent(at) }} />
+        ))}
+      </div>
     </div>
   );
 }

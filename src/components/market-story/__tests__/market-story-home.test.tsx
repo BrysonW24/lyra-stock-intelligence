@@ -50,7 +50,8 @@ describe("Today's market story on Home", () => {
     expect(container.querySelectorAll('[data-story-line]')).toHaveLength(STORY_LINES_ON_HOME);
     // The day is the figures' own, Thursday's close in New York.
     expect(screen.getByText('Thu 10 Dec')).toBeTruthy();
-    // The line under each fact (its source, a link and when it was read) is on /story, one tap away.
+    // Whose figures they are is said once under the lines. Each fact's own link and when it was read are on /story, one tap away.
+    expect(container.querySelector('[data-story-from]')?.textContent).toBe('Source: Lyra market snapshot');
     expect(container.textContent).not.toMatch(/\bRead \w{3}\b/);
     expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/story']);
     expect(screen.getByRole('link', { name: 'Open the full story' }).getAttribute('href')).toBe('/story');
@@ -83,7 +84,21 @@ describe("Today's market story on Home", () => {
     const { container } = render(<MarketStoryCard />);
     expect(await screen.findByText('No story yet today')).toBeTruthy();
     expect(container.querySelectorAll('[data-story-line]')).toHaveLength(0);
+    // With no line there is no source to name.
+    expect(container.querySelector('[data-story-from]')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open the full story' }).getAttribute('href')).toBe('/story');
+  });
+
+  it('names every source of a line that several reported', async () => {
+    const told = { headline: 'Country signs new trade pact', publishedAt: '2026-12-10T21:00:00Z', readAt: '2026-12-10T22:00:00Z' };
+    const origins = [
+      { ...told, publisherId: 'reuters', publisherGroup: 'thomson-reuters', publisherName: 'Reuters', originalUrl: 'https://www.reuters.com/world/sample-event' },
+      { ...told, publisherId: 'ap', publisherGroup: 'associated-press', publisherName: 'Associated Press', originalUrl: 'https://apnews.com/article/sample-event' },
+    ];
+    serve({ ...enough, snapshot: null, headlines: [], worldEvents: [{ headline: told.headline, origins }] });
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText(/^2 independent sources reported/);
+    expect(container.querySelector('[data-story-from]')?.textContent).toBe('Sources: Lyra scan, Reuters, Associated Press');
   });
 
   it('keeps a gap in what was read in sight', async () => {
@@ -92,6 +107,51 @@ describe("Today's market story on Home", () => {
     const { container } = render(<MarketStoryCard />);
     await screen.findByText(/S&P 500/);
     expect(container.textContent).toContain('News could not be read just now.');
+  });
+
+  const full = (at: string, limit = 200) => ({ kind: 'cut' as const, at, limit });
+  const picture = () => screen.queryByRole('img', { name: /^Lyra read the latest/ });
+
+  it('draws once that a day held more headlines than are read, with the gap at the start of the day', async () => {
+    serve({ ...enough, newsNotes: [full('2026-12-09T17:00:00Z'), full('2026-12-10T17:00:00Z')] });
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText(/S&P 500/);
+    expect(screen.getAllByRole('img', { name: 'Lyra read the latest 200 headlines. There may be earlier ones that day.' })).toHaveLength(1);
+    expect(screen.getAllByText('A busy day, so an earlier story can be missing.')).toHaveLength(1);
+    // The gap comes before the bars, and has no number: how many were missed is not known.
+    const gap = container.querySelector('[data-gap]')!;
+    expect(gap.compareDocumentPosition(container.querySelector('[data-bar]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gap.textContent).toBe('');
+    expect(screen.getByText('Maybe more')).toBeTruthy();
+    // Which days they were stays on /story.
+    expect(container.textContent).not.toContain('looked for earlier reports');
+    expect(screen.queryByText('How much news was read')).toBeNull();
+  });
+
+  it('takes the number from the read itself', async () => {
+    serve({ ...enough, newsNotes: [full('2026-12-10T17:00:00Z', 350)] });
+    render(<MarketStoryCard />);
+    expect(await screen.findByText('Latest 350 headlines')).toBeTruthy();
+    expect(picture()?.getAttribute('aria-label')).toContain('350');
+  });
+
+  it.each<[string, StoryPayload]>([
+    ['on a usual day', { ...enough, newsNotes: [] }],
+    ['with no story to tell', { ...base, newsNotes: [full('2026-12-10T17:00:00Z')] }],
+    ['when a day was not read at all', { ...enough, newsNotes: [{ kind: 'unread', at: '2026-12-10T17:00:00Z' }] }],
+  ])('draws nothing %s', async (_, payload) => {
+    serve(payload);
+    const { container } = render(<MarketStoryCard />);
+    await screen.findByText(payload.held.length ? /S&P 500/ : 'No story yet today');
+    expect(picture()).toBeNull();
+    expect(container.textContent).not.toMatch(/headlines|busy day/);
+  });
+
+  it('keeps news that could not be read apart from a day that was cut', async () => {
+    serve({ ...enough, newsNotes: [full('2026-12-09T17:00:00Z'), { kind: 'unread', at: '2026-12-10T17:00:00Z' }] });
+    render(<MarketStoryCard />);
+    expect(await screen.findByText(/^News could not be read for \w{3} \d+ Dec\.$/)).toBeTruthy();
+    expect(picture()).toBeTruthy();
   });
 
   it('when the story cannot be read, says so, shows no sentence, and tries again on a tap', async () => {

@@ -12,6 +12,8 @@ export interface TryAsked {
   symbol: string;
   cameFrom: PaperIdea['cameFrom'];
   plan?: PlanToTry;
+  /** The card at the first tap. For comparison only, never sent as the order's price. */
+  goalQuote?: { value: number; currency: string; day: string; change: number | null; /** The time stamp of the scan it was read in. */ at?: string };
 }
 
 /** Null where the page never builds its cards again: the button then holds its own sheet. */

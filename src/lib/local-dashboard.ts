@@ -16,9 +16,10 @@ import { tradeCurrency } from '@/lib/symbols';
 import { APPROACHING_WITHIN_PCT, DEFAULT_TARGET_SIGNAL_SCORE } from '@/lib/watchlist-rule';
 import type { LocalWatchItem } from '@/lib/local-watchlist';
 import { isKnown } from '@/lib/score-words';
+import { changeFields } from '@/lib/score-comparison';
 
 /** Live prices for names outside the scan, by symbol, and what a share split means for a holding. */
-export type LocalQuotes = Record<string, { price?: number; changePercent?: number | null; asOf?: string | null; sessionDate?: string; source?: string; currency: string | null; split?: HoldingSplit; retired?: boolean; splitsRead?: 'ok' | 'failed'; /** The price lookup gave no answer (it failed, or was told to wait): not the same as a name with no listing. */ unread?: boolean }>;
+export type LocalQuotes = Record<string, { /** The company, as the price's own source names it. */ name?: string; price?: number; changePercent?: number | null; asOf?: string | null; sessionDate?: string; source?: string; currency: string | null; split?: HoldingSplit; retired?: boolean; splitsRead?: 'ok' | 'failed'; /** The price lookup gave no answer (it failed, or was told to wait): not the same as a name with no listing. */ unread?: boolean }>;
 
 /**
  * Keep the shared market scan while removing every private-looking sample field.
@@ -172,7 +173,7 @@ export function buildLocalPortfolioHoldings(
         ...(priceSessionDate ? { priceSessionDate, priceSource } : {}),
         portfolioWeight: 0,
         signalScore: signal ? signal.score : null,
-        scoreDelta: signal ? signal.scoreDelta : null,
+        ...(signal ? changeFields(signal) : { scoreDelta: null }),
         signalStatus,
         actionState: (signal?.actionState ?? 'hold') as ActionState,
         rsi,
@@ -251,7 +252,7 @@ export function buildLocalWatchlistRows(
     return [
       {
         symbol: item.symbol,
-        companyName: signal?.companyName ?? item.symbol,
+        companyName: signal?.companyName ?? quotes[item.symbol]?.name ?? item.symbol,
         category: 'Local watchlist',
         targetBuyZone: level ?? item.targetBuyPrice,
         ...(reading.note ? { levelNote: reading.note } : {}),
@@ -260,7 +261,7 @@ export function buildLocalWatchlistRows(
         dayChangePct: dayMove(item.symbol, scanned ? { signal } : { quote: quotes[item.symbol] })?.pct ?? null,
         distanceToTarget,
         signalScore: signal ? signal.score : null,
-        scoreDelta: signal ? signal.scoreDelta : null,
+        ...(signal ? changeFields(signal) : { scoreDelta: null }),
         ...(signal?.priceFinal === false ? { scoreOpen: true, scoredThrough: signal.scoredThrough ?? null } : {}),
         signalStatus: (signal?.status ?? 'no_signal') as SignalStatus,
         triggerState,

@@ -69,6 +69,10 @@ export interface SentMessage {
   doubt?: Doubt;
   /** True only when the record shows one try and no other can follow it. */
   notSentAgain?: boolean;
+  /** The company it is about, where the record names one. */
+  symbol?: string;
+  /** When it went, for a message that first waited for quiet hours or the hourly limit. */
+  heldTo?: string;
   opened: boolean;
 }
 
@@ -80,6 +84,7 @@ export interface EventRow {
   trigger_reason: string | null;
   created_at: string;
   dedupe_key?: string | null;
+  symbol?: string | null;
 }
 
 export interface DeliveryRow {
@@ -117,6 +122,13 @@ export function doubtLine(doubt: Doubt | undefined, via: string): string {
   return 'No record that it arrived, and no reason was kept';
 }
 
+/** What went wrong, said first on the row. The opened row says it in full, and what a doubt is. */
+export function troubleWords(message: SentMessage): string | null {
+  if (message.outcome === 'failed') return 'Not delivered';
+  if (message.outcome === 'unconfirmed') return message.doubt === 'no_reason' ? 'No record that it arrived' : 'May not have arrived';
+  return null;
+}
+
 /** `router` and `held` are the router's own notes, not places a message can arrive. */
 const REAL = (channel: string) => channel !== 'router' && channel !== 'held';
 
@@ -149,6 +161,9 @@ export function toMessages(events: EventRow[], deliveries: DeliveryRow[], opened
     const waiting = rows.some((r) => r.channel === 'held' && (r.status === 'held' || r.status === 'releasing'));
     const outcome: Outcome | null = sent.length ? 'sent' : waiting ? 'waiting' : doubt ? 'unconfirmed' : failed.length ? 'failed' : null;
     if (!outcome) return [];
+    // Its note is `released` once it has been let go, and the first accepted send is when it went.
+    const letGo = rows.some((r) => r.channel === 'held' && r.status === 'released');
+    const went = rows.filter((r) => REAL(r.channel) && r.status === 'sent').flatMap((r) => (r.created_at ? [r.created_at] : [])).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
     const reason = event.trigger_reason?.trim();
     return [
       {
@@ -162,6 +177,8 @@ export function toMessages(events: EventRow[], deliveries: DeliveryRow[], opened
         channels: outcome === 'sent' ? sent : outcome === 'failed' ? failed : outcome === 'unconfirmed' ? inDoubt : [],
         ...(outcome === 'unconfirmed' ? { doubt } : {}),
         ...((outcome === 'failed' || outcome === 'unconfirmed') && triedOnce(rows, now) ? { notSentAgain: true } : {}),
+        ...(event.symbol ? { symbol: event.symbol } : {}),
+        ...(outcome === 'sent' && letGo && went ? { heldTo: went } : {}),
         opened: openedIds.has(event.id),
       },
     ];
@@ -190,14 +207,15 @@ export interface MessageReader {
   from(table: string): any;
 }
 
-export type MessageRead = { status: 'ok'; messages: SentMessage[] } | { status: 'unavailable' };
+/** `oldest` is there only when the list stopped at its limit: before that time there may be more messages than it shows. */
+export type MessageRead = { status: 'ok'; messages: SentMessage[]; oldest?: string } | { status: 'unavailable' };
 
 const missingTable = (code: string | undefined) => code === '42P01' || code === 'PGRST205';
 
 export async function readSentMessages(client: MessageReader, userId: string): Promise<MessageRead> {
   const events = (await client
     .from('notification_events')
-    .select('id, type, title, body, trigger_reason, created_at, dedupe_key')
+    .select('id, type, title, body, trigger_reason, created_at, dedupe_key, symbol')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(MESSAGE_LIMIT)) as Result<EventRow>;
@@ -213,5 +231,9 @@ export async function readSentMessages(client: MessageReader, userId: string): P
   ])) as [Result<DeliveryRow>, Result<{ event_id: string }>];
   if (deliveries.error) return { status: 'unavailable' };
   // Opens are a nicety: without them a message is simply not marked as opened.
-  return { status: 'ok', messages: toMessages(rows, deliveries.data ?? [], new Set((opens.data ?? []).map((row) => row.event_id))) };
+  return {
+    status: 'ok',
+    messages: toMessages(rows, deliveries.data ?? [], new Set((opens.data ?? []).map((row) => row.event_id))),
+    ...(rows.length >= MESSAGE_LIMIT ? { oldest: rows[rows.length - 1]!.created_at } : {}),
+  };
 }

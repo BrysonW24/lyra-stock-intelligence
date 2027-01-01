@@ -1,6 +1,7 @@
 import type { DashboardData } from '@/types/scanner';
 import { SimpleSetups } from '@/components/simple/SimpleSetups';
 import { readWatchLines } from '@/lib/watch-lines';
+import type { Places } from '@/lib/research/places';
 import type { WatchReason } from '@/lib/watch-reasons';
 
 /**
@@ -9,7 +10,7 @@ import type { WatchReason } from '@/lib/watch-reasons';
  * fallback, so Home never waits on a price source: the card is there at once, and the lines join it when
  * they are read. `readWatchLines` never throws, and a name that cannot be read has no line.
  */
-export async function SimpleSetupsLines({ data, sourced }: { data: DashboardData; sourced?: Record<string, readonly WatchReason[]> }) {
+export async function SimpleSetupsLines({ data, sourced, size, places }: { data: DashboardData; sourced?: Record<string, readonly WatchReason[]>; size?: readonly string[] | null; places?: Promise<Places | null> }) {
   const lines = await readWatchLines(data);
-  return <SimpleSetups data={data} lines={lines} sourced={sourced} />;
+  return <SimpleSetups data={data} lines={lines} sourced={sourced} size={size} places={places} />;
 }

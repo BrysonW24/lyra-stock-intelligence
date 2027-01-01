@@ -57,7 +57,6 @@ describe('the More about screen addresses', () => {
 const figures = (over: Partial<TickerFundamentals> = {}): TickerFundamentals => ({
   symbol: 'NVDA',
   snapshotDate: '2026-12-11',
-  marketCapBillions: 4450,
   revenueGrowthPct: null,
   grossMarginPct: null,
   operatingMarginPct: null,
@@ -71,25 +70,26 @@ const figures = (over: Partial<TickerFundamentals> = {}): TickerFundamentals => 
 });
 
 describe('what the closed company rows say, as the render draws them', () => {
-  it('names market cap and P/E on Company figures when they are stored', () => {
-    expect(figuresLine({ status: 'ok', fundamentals: figures() })).toBe('Market cap $4.45T · P/E 52.3x');
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ marketCapBillions: 12.34 }) })).toBe('Market cap $12.3B · P/E 52.3x');
+  it('gives the size with its own source, then the P/E that is stored', () => {
+    expect(figuresLine({ status: 'ok', fundamentals: figures() }, 'US$4.5tn')).toBe('Market cap US$4.5tn by its SEC share count · P/E 52.3x');
     // A loss makes P/E not meaningful: the line leaves it off rather than print a negative multiple.
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ pe: -8 }) })).toBe('Market cap $4.45T');
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ marketCapBillions: null }) })).toBe('P/E 52.3x');
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ marketCapBillions: null, pe: null }) })).toBe('Reported figures, from the nightly read');
+    expect(figuresLine({ status: 'ok', fundamentals: figures({ pe: -8 }) })).toBe('Reported figures, from the nightly read');
+    expect(figuresLine({ status: 'ok', fundamentals: figures() })).toBe('P/E 52.3x');
+    expect(figuresLine({ status: 'ok', fundamentals: figures({ pe: null }) })).toBe('Reported figures, from the nightly read');
   });
 
   it('says whose figures they are when the source was kept, and names none beside no figure', () => {
     const source = { name: 'Finnhub company profile and metrics', url: null, readAt: null };
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ source }) })).toBe('Market cap $4.45T · P/E 52.3x · Finnhub');
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ marketCapBillions: null, pe: null, source }) })).toBe('Reported figures, from the nightly read');
+    expect(figuresLine({ status: 'ok', fundamentals: figures({ source }) })).toBe('P/E 52.3x · Finnhub');
+    expect(figuresLine({ status: 'ok', fundamentals: figures({ pe: null, source }) })).toBe('Reported figures, from the nightly read');
   });
 
   it('says a failed read failed, and says when nothing is stored', () => {
     expect(figuresLine({ status: 'unavailable' })).toBe('Did not load');
     expect(figuresLine({ status: 'none' })).toBe('None stored yet');
-    expect(figuresLine({ status: 'no_database' })).toBe('Reported figures, from the nightly read');
+    expect(figuresLine({ status: 'old', day: '2026-08-01' })).toBe('Too old to show, from 1 Aug 2026');
+    // A copy with no database has no nightly read to name.
+    expect(figuresLine({ status: 'no_database' })).toBe('Yearly accounts from SEC, for US-listed companies');
     expect(figuresLine(null)).toBe('Reported figures, from the nightly read');
   });
 
@@ -105,24 +105,24 @@ describe('what the closed company rows say, as the render draws them', () => {
 
   it('ends the 90 days on the Sydney day the trades were read, so an old read never says "the last 90 days"', () => {
     const read = { ...trades(['sell'], 2), predictedAt: '2026-11-10T20:00:00Z' } as InsiderFilingsRead;
-    expect(insiderLine(read, { dated: true })).toBe('1 sale in the 90 days to 11 Nov 2026, more not read');
-    expect(insiderLine(trades([]), { dated: true })).toBe('No open-market trades in the 90 days to 12 Dec 2026');
-    expect(insiderLine(null, { dated: true })).toBe('Open-market trades in the last 90 days');
+    expect(insiderLine(read, { dated: true })).toBe('1 sale found in the 90 days to 11 Nov 2026. Lyra did not check 2 Form 4 filings');
+    expect(insiderLine(trades([]), { dated: true })).toBe('No purchases or sales found in the 90 days to 12 Dec 2026');
+    expect(insiderLine(null, { dated: true })).toBe('Insider purchases and sales in the last 90 days');
     expect(insiderLine({ status: 'unavailable' }, { dated: true })).toBe('Did not load');
   });
 
-  it('counts the open-market purchases and sales on Insider trades', () => {
+  it('counts the reported purchases and sales on Insider trades', () => {
     expect(insiderLine(trades(['sell', 'sell']))).toBe('2 sales in the last 90 days');
     expect(insiderLine(trades(['buy']))).toBe('1 purchase in the last 90 days');
     expect(insiderLine(trades(['buy', 'sell', 'buy']))).toBe('2 purchases and 1 sale in the last 90 days');
-    expect(insiderLine(trades([]))).toBe('No open-market trades in the last 90 days');
+    expect(insiderLine(trades([]))).toBe('No purchases or sales found in the last 90 days');
     // Filings SEC did not answer are said, so a count is never read as all of them.
-    expect(insiderLine(trades(['sell'], 2))).toBe('1 sale in the last 90 days, more not read');
+    expect(insiderLine(trades(['sell'], 2))).toBe('1 sale found in the last 90 days. Lyra did not check 2 Form 4 filings');
   });
 
   it('keeps the plain line when the trades are not known yet, and says a failed or non-US read', () => {
-    expect(insiderLine(null)).toBe('Open-market trades in the last 90 days');
+    expect(insiderLine(null)).toBe('Insider purchases and sales in the last 90 days');
     expect(insiderLine({ status: 'unavailable' })).toBe('Did not load');
-    expect(insiderLine({ status: 'not-us' })).toBe('None: Form 4 is a US filing');
+    expect(insiderLine({ status: 'not-us' })).toBe('Form 4 only covers US filings');
   });
 });

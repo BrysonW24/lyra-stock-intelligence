@@ -15,13 +15,15 @@ import day from './updates-day.cjs';
  *   signed-in-pictures/updates-one-read/<state>-<width>-<theme>.png   the whole length of the page
  * Safari's engine keeps the same folder under signed-in-pictures/safari.
  *
- * One after another, never side by side: the last test takes the store away, and the read it shows is the one this
- * copy of the app loaded in the tests before it.
+ * One after another, never side by side: the last four tests take the store away, and the read they show is the one
+ * this copy of the app loaded in the tests before them.
  */
 test.describe.configure({ mode: 'serial' });
 
 const WIDTHS = [320, 375, 1280];
 const THEMES = ['light', 'dark'] as const;
+/** A phone and a laptop, for the two states where the page has nothing new to say: waiting, and not read. */
+const PHONE_AND_LAPTOP = [375, 1280].flatMap((width) => THEMES.map((theme) => ({ width, theme })));
 const HOLDER = reader('alerts-reader@example.test');
 /** A reader with no holding and no watched name. */
 const NO_NAMES = reader('new-reader@example.test');
@@ -119,6 +121,16 @@ for (const width of [375, 1280]) {
   });
 }
 
+for (const { width, theme } of PHONE_AND_LAPTOP) {
+  test(`updates as one read: the outlines while its story cards wait, at ${width} in ${theme}`, async ({ page }) => {
+    // Never answered: the picture is of the wait.
+    await page.route('**/api/market-story', () => undefined);
+    await openUpdates(page, HOLDER, width, theme, { wait: false });
+    await expect(card(page, 'Where sources agree').locator('[data-outline]').first()).toBeVisible();
+    await shoot(page, `loading-${width}-${theme}`);
+  });
+}
+
 test('updates as one read: a reader with no names is offered one row to add one, at 375', async ({ page }) => {
   await openUpdates(page, NO_NAMES, 375, 'light');
   await expect(card(page, 'Your names')).toContainText('Add a holding or a watched name');
@@ -127,17 +139,22 @@ test('updates as one read: a reader with no names is offered one row to add one,
   await shoot(page, 'no-names-375-light');
 });
 
-test('updates as one read: with the store away it keeps the last figures and offers Try again, at 375', async ({ page }) => {
-  expect((await fetch(`${STAND_IN}/store-away?on=1`)).ok).toBe(true);
-  try {
-    await openUpdates(page, HOLDER, 375, 'light');
-    // Filtered by its words: the page has other things that announce themselves.
-    await expect(page.getByRole('alert').filter({ hasText: "Today's read is unavailable right now." })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-    // The figures this copy of the app loaded before are still drawn.
-    await expect(card(page, 'Pulse')).toContainText('More fell than rose.');
-    await shoot(page, 'store-away-375-light');
-  } finally {
-    await fetch(`${STAND_IN}/store-away?on=0`);
-  }
-});
+for (const { width, theme } of PHONE_AND_LAPTOP) {
+  test(`updates as one read: with the store away it keeps the last figures and offers Try again, at ${width} in ${theme}`, async ({ page }) => {
+    expect((await fetch(`${STAND_IN}/store-away?on=1`)).ok).toBe(true);
+    try {
+      await openUpdates(page, HOLDER, width, theme);
+      // The saved session is current. The failed store check leaves only later revisions unknown.
+      const saved = page.getByRole('status').filter({ hasText: 'Saved read for Wed 23 Dec, the latest completed US session.' });
+      await expect(saved).toBeVisible();
+      await expect(saved).toContainText('Lyra could not check for revisions.');
+      await expect(page.getByText("Today's read is unavailable right now.", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+      // The figures this copy of the app loaded before are still drawn.
+      await expect(card(page, 'Pulse')).toContainText('More fell than rose.');
+      await shoot(page, `store-away-${width}-${theme}`);
+    } finally {
+      await fetch(`${STAND_IN}/store-away?on=0`);
+    }
+  });
+}

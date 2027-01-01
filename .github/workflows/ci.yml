@@ -3,8 +3,10 @@ name: CI
 # Quality gates on every push + PR: the frontend (type-check, lint, unit tests, build) and the
 # Python worker (pytest). Keeps main deployable - a red gate here blocks a broken merge.
 
-# A change that is only notes skips the run. The list is deliberately narrow: root docs, docs/,
+# On main, a change that is only notes skips the run. The list is deliberately narrow: root docs, docs/,
 # lyra-evals/, lyra-modelling/ and lyra-ux/ are read by the build, the tests or the gates.
+# A pull request never skips it. Its checks must always report: a merge that waits for a check waits for
+# ever when the check never starts. So put no `paths` or `paths-ignore` under pull_request here.
 on:
   push:
     branches: [main]
@@ -20,26 +22,19 @@ on:
       - 'lyra-strategy/**/*.md'
   pull_request:
     branches: [main]
-    paths-ignore:
-      - 'backlog/**/*.md'
-      - 'lyra-audits/**/*.md'
-      - 'lyra-bugs/**/*.md'
-      - 'lyra-competitors/**/*.md'
-      - 'lyra-content/**/*.md'
-      - 'lyra-marketing/**/*.md'
-      - 'lyra-operations/**/*.md'
-      - 'lyra-research/**/*.md'
-      - 'lyra-strategy/**/*.md'
 
 # Least privilege: every job here only reads the repository.
 permissions:
   contents: read
 
+# On main the whole run is one group and nothing is cut off: a merge never stops the run before it, so a
+# red main is always seen. The running one finishes, and the newest merge waits its turn.
+# On a pull request each test job drops its own older copy instead (`concurrency` on the job). When the whole run was
+# the group, a new push had to wait for the older run's last job: `frontend` always runs, so it queued for a
+# machine first. It has no group of its own here, and still goes red when a part failed or was cancelled.
 concurrency:
-  group: ci-${{ github.ref }}
-  # Only a pull request drops its older run. On main a merge never cuts off the run before it, so a
-  # red main is always seen: the running one finishes, and the newest merge waits its turn.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   # Server-side version enforcement. The pre-push hook is client-side only: a clone that
@@ -48,6 +43,9 @@ jobs:
   # unversioned shippable changes cannot land no matter how they were pushed.
   version-guard:
     runs-on: ubuntu-24.04
+    concurrency:
+      group: ci-version-guard-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +69,9 @@ jobs:
   frontend-tests:
     name: frontend tests (${{ matrix.part }})
     runs-on: ubuntu-24.04
+    concurrency:
+      group: ci-frontend-tests-${{ matrix.part }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     timeout-minutes: 15
     strategy:
       # One red part does not stop the others, so every failing test shows in one run.
@@ -93,6 +94,9 @@ jobs:
   frontend-checks:
     name: frontend checks and build
     runs-on: ubuntu-24.04
+    concurrency:
+      group: ci-frontend-checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -141,6 +145,8 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=6144'
       - name: Static routes stayed static (public pages are served from the edge, not a function)
         run: npm run check:static-routes
+      - name: Older iPhones can read every script file (no look-behind reaches a browser)
+        run: npm run check:older-iphones
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -165,6 +171,9 @@ jobs:
 
   worker:
     runs-on: ubuntu-24.04
+    concurrency:
+      group: ci-worker-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,6 +189,9 @@ jobs:
   # to mark required.
   evals:
     runs-on: ubuntu-24.04
+    concurrency:
+      group: ci-evals-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -205,6 +217,9 @@ jobs:
   # reached prod) is the class this kills: schema buildability is now a gate, not a hope.
   migrations-from-zero:
     runs-on: ubuntu-24.04
+    concurrency:
+      group: ci-migrations-from-zero-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+      cancel-in-progress: true
     timeout-minutes: 10
     services:
       postgres:

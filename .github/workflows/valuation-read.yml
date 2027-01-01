@@ -1,0 +1,33 @@
+name: Valuation Read
+
+# Reads one company's accounts and its peers' from SEC, a closing price each, and the US Treasury's 10 year
+# yield, and prints them. It stores nothing, touches no database, sends nothing and is given no secret.
+# It runs only when its own reader changes on this one branch: it is held work and is not meant for main.
+
+on:
+  push:
+    branches: [claude/valuation-workbook]
+    paths:
+      - '.github/workflows/valuation-read.yml'
+      - 'workers/valuation/read_accounts.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: valuation-read
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VALUATION_DATE: '2026-12-24'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-worker
+
+      - name: Read and print (nothing stored)
+        run: python -m workers.valuation.read_accounts

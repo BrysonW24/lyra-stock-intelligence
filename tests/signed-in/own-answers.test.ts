@@ -36,7 +36,7 @@ const copies = Object.entries(configs).flatMap(([job, { default: config }]) =>
 );
 
 it('finds the copies each job starts', () => {
-  expect(copies.map(({ job, url }) => `${job} ${new URL(url!).port}`)).toEqual(['pictures 3044', 'pictures 3046', 'pictures 3048', 'loop 3045', 'loop 3047', 'walk 3044', 'walk 3046', 'walk 3048']);
+  expect(copies.map(({ job, url }) => `${job} ${new URL(url!).port}`)).toEqual(['pictures 3044', 'pictures 3046', 'pictures 3048', 'pictures 3050', 'loop 3045', 'loop 3047', 'walk 3044', 'walk 3046', 'walk 3048', 'walk 3050']);
 });
 
 describe.each(copies)('the $job copy at $url', ({ env }) => {

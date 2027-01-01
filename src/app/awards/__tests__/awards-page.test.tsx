@@ -15,6 +15,7 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 
 import AwardsPage, { metadata } from '@/app/awards/page';
 import { GovAwardsRead } from '@/components/gov/GovAwardsRead';
+import { getSmallCapCompanies } from '@/lib/world-radar';
 import { getDashboardData } from '@/lib/data';
 
 afterEach(cleanup);
@@ -28,7 +29,7 @@ describe('/awards', () => {
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
     expect(screen.getByRole('status').textContent).toBe('Reading USAspending');
     expect(document.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(8);
-    expect(screen.queryByText('No live awards yet')).toBeNull();
+    expect(screen.queryByText(/No live awards yet|No matching contracts for the small companies Lyra tracks/)).toBeNull();
   });
 
   it('is titled by its menu name, over what the page lists', async () => {
@@ -38,7 +39,7 @@ describe('/awards', () => {
     expect(screen.getByText('US contracts to companies Lyra follows')).toBeTruthy();
     // The view draws the header and the page under it; this read found nothing.
     expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/');
-    expect(screen.getByText('No live awards yet')).toBeTruthy();
+    expect(screen.getByText('No matching contracts for the small companies Lyra tracks.')).toBeTruthy();
   });
 
   it("shows no card for the week on a copy with no database, and says it did not load only where there is one", async () => {
@@ -50,6 +51,24 @@ describe('/awards', () => {
     hoisted.database = async () => { throw new Error('no database today'); };
     render(await GovAwardsRead({ title: menuName, data }));
     expect(screen.getByRole('region', { name: 'New this week' }).textContent).toContain("This week's contracts did not load");
+  });
+
+  it('names every company searched for and says the larger ones are not, and why a copy with no database has no week', async () => {
+    hoisted.database = async () => null;
+    const data = await getDashboardData();
+    render(await GovAwardsRead({ title: menuName, data }));
+    const small = getSmallCapCompanies();
+    const list = screen.getByText(`The ${small.length} companies this page looks for`).closest('details')!;
+    expect([...list.querySelectorAll('li')].map((row) => row.textContent)).toEqual(
+      [...small].sort((a, b) => a.symbol.localeCompare(b.symbol)).map(({ symbol, name }) => `${symbol} · ${name}`));
+    expect(list.textContent).toContain('It does not look for the larger companies Lyra scores.');
+    expect(list.textContent).not.toContain('New this week');
+    expect(screen.getByText("This copy of Lyra does not keep a list of each week's new contracts.")).toBeTruthy();
+    cleanup();
+    hoisted.database = async () => { throw new Error('no database today'); };
+    render(await GovAwardsRead({ title: menuName, data }));
+    expect(screen.queryByText("This copy of Lyra does not keep a list of each week's new contracts.")).toBeNull();
+    expect(screen.getByText(/New this week can name one of those/)).toBeTruthy();
   });
 
   it('names the browser tab the same', () => {

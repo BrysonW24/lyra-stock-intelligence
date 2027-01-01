@@ -7,20 +7,24 @@
  * 2. A line was reached: a price level they saved, the loss line. It has already happened. A holding past the size limit
  *    they set has a card of its own on Home (`pastLimit`), and is a row only on Portfolio (`holdingRows`).
  * 3. A pretend trade's day 5, 20 or 60 result is in. One row, however many are.
- * 4. A date is coming: results for a name they hold or watch, the 12-month tax date. The sooner first.
- * 5. A figure cannot be relied on: an old price, no price, a share count unclear after a split.
- * 6. Something is not set up. It waits, so it comes last.
+ * 4. A holding moved a lot in its last session: how confident they are in it today. One question a day at most.
+ * 5. A date is coming: results for a name they hold or watch, the 12-month tax date. The sooner first.
+ * 6. A figure cannot be relied on: an old price, no price, a share count unclear after a split.
+ * 7. Something is not set up. It waits, so it comes last.
  *
  * It never says buy or sell. Lyra's score is no reason for a row, so "the setup has broken" and "rising risk",
  * which are both read from the score, are left out. A fact that could not be read gives no row, and then nothing
  * here says that all is quiet: see `quiet`.
  */
 import { anniversaryOf, CGT_APPROACH_WINDOW_DAYS, cgtStatusFor } from '@/lib/cgt';
+import { ASK_MOVE_PCT, checkInDay, type LastCheckIn } from '@/lib/check-ins';
+import { dayMove } from '@/lib/day-move';
 import { formatListingPrice } from '@/lib/format';
+import { dayOfMove, moveSession } from '@/lib/home-words';
 import { dayInWords, DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 import { convert, currencyOf, isPriced, onePerName, shareRateDay, sharesOfAll, uniqueNames } from '@/lib/portfolio-totals';
 import { priceAsOf } from '@/lib/price-as-of';
-import { oneNameLimit } from '@/lib/size-limit';
+import { oneNameLimit, shareBeside } from '@/lib/size-limit';
 import { buildNeedsYou, everyReached, priceDay, type ReachedFact, type TodayInput } from '@/lib/today';
 import { clockIn } from '@/lib/timezone';
 import type { TestResult } from '@/lib/trading/test-results';
@@ -36,8 +40,8 @@ export const RESULTS_DAYS = 7;
 export interface NextRow {
   /** Names the fact. It changes when the fact does (another level, another date), and not with each day's price. */
   key: string;
-  /** The kit's dot: something failed, something to look at, something to set up. */
-  kind: 'failed' | 'look' | 'setup';
+  /** The kit's dot: something failed, something to look at, a question, something to set up. */
+  kind: 'failed' | 'look' | 'ask' | 'setup';
   text: string;
   detail: string;
   /** The day the fact is from, or the day it falls on (YYYY-MM-DD). Null for something not set up, which has none. */
@@ -63,6 +67,11 @@ export interface NextInput extends TodayInput {
     /** Results of their pretend trades that came in this week, newest first. Left out where they were not asked for. */
     testResults?: TestResult[] | null;
   };
+  /**
+   * The reader's check-ins on what they hold, newest first. Left out where there is nowhere to keep one, and null when
+   * they could not be read: either way nothing is asked.
+   */
+  checkIns?: LastCheckIn[] | null;
   /** An account's own limits (most in one name, comfort with risk) could not be read. Not the same as none saved: then Lyra's are used, and said to be. */
   limitsUnread?: boolean;
   /** The keys the reader put away with "Not now". */
@@ -106,12 +115,6 @@ export const rateDay = ({ holdings, fx }: Pick<NextInput, 'holdings' | 'fx'>) =>
   const day = shareRateDay(holdings, fx);
   return day ? ` · rate ${day}` : '';
 };
-
-/** A share beside the limit it is past, with as many decimals as show that it is: 38 beside 20, and 25.3 beside 25. */
-function shareBeside(value: number, limit: number): string {
-  const digits = [0, 1].find((n) => Number(value.toFixed(n)) > limit) ?? 2;
-  return value.toFixed(digits);
-}
 
 /** One holding past the limit the reader set for one name: what Home's "Past your limit" card draws (goal-limit-home-card-v3.html). */
 export interface PastLimit {
@@ -423,6 +426,37 @@ export function holdingRows(input: Omit<NextInput, 'watchlist' | 'watchedSymbols
   return [...reachedRows(held, true), ...[...resultsRows(held, today), ...taxRows(held, today)].sort((a, b) => a.days - b.days).map(({ row }) => row)];
 }
 
+/**
+ * How confident they are in a holding that moved a lot in its last session (holding-confidence-v3.html, frame 4). One
+ * question a day: once any holding has today's answer, or this was put away today, nothing more is asked. The move is
+ * said with its day, and never as a reason to do anything.
+ */
+function checkInRows(input: NextInput, today: string): NextRow[] {
+  const { checkIns } = input;
+  if (!checkIns || checkIns.some(({ day }) => day === today)) return [];
+  const [most] = onePerName(input.holdings)
+    .filter((holding) => isPriced(holding) && !holding.retired && !holding.splitCheck && !holding.splitUnclear)
+    .flatMap((holding) => {
+      const { symbol } = holding;
+      const move = dayMove(symbol, { signal: input.signals.find((signal) => signal.symbol === symbol), holding });
+      const session = move && moveSession(move.day);
+      const when = move && dayOfMove(move.day, input.now);
+      // Overnight in New York is the day before in Sydney. Anything older is not news today.
+      return move && session && when && Math.abs(move.pct) >= ASK_MOVE_PCT && daysBetween(session.day, today) <= 1 ? [{ symbol, pct: move.pct, when, day: session.day }] : [];
+    })
+    .sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+  if (!most) return [];
+  const last = checkIns.find(({ symbol }) => symbol === most.symbol);
+  return [{
+    key: `check-in:${today}`,
+    kind: 'ask',
+    text: `How confident are you in ${most.symbol} today?`,
+    detail: `${most.pct > 0 ? 'Up' : 'Down'} ${Math.abs(most.pct).toFixed(0)}% ${most.when}${last ? ` · your last check-in was ${checkInDay(last.day, today)}` : ''}`,
+    date: most.day,
+    action: { label: 'Answer', href: '/portfolio', handsOver: { to: 'check-in', symbol: most.symbol } },
+  }];
+}
+
 export function nextRows(input: NextInput): NextRows {
   const { place, account } = input;
   const today = localDayIso(input.now);
@@ -434,6 +468,7 @@ export function nextRows(input: NextInput): NextRows {
     ...(failed ? [failedRow(failed)] : []),
     ...(own ? reachedRows(input, false) : []),
     ...(place === 'account' ? testRows(account?.testResults ?? [], input.putAway) : []),
+    ...(own ? checkInRows(input, today) : []),
     ...dated,
     ...(own ? doubtRows(input) : []),
     ...setupRows(input),

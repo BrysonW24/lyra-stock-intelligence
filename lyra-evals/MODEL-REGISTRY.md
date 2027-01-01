@@ -54,7 +54,8 @@ etc. all still get recorded every cycle; they are diagnostics. This is the one w
 
 **Surfacing is still not earned.** Generation 3 lifted the worst holdout quarter above random (1.33x, from
 0.83x), but the arrived bar wants at least 90% of quarters beating random, ECE at or below 0.03 at
-deployment prevalence and live evidence, and the engine has not yet logged a live prediction. The
+deployment prevalence and live evidence. The engine has logged live predictions since December 2026, and
+each needs a full year before it counts, so there is no live reading before December 2027. The
 1.94x to 1.69x move between generations 2 and 3 is noise (paired delta -0.18, CI90 [-0.57, +0.20]).
 
 ### What counts as an "improvement" (the standing rule)
@@ -68,6 +69,40 @@ A new version is an **improvement**, not merely a **change**, only if **all four
 
 Anything short of all four is recorded as "a change." The registry keeps both honest.
 
+### When a model or ranking loses its place (written 31 December 2026, before any live reading)
+
+Written first so that a bad reading cannot be argued away. It covers the Emerging Winner engine and the
+company ranking (`src/lib/research/rank.ts`).
+
+1. **What counts as a reading.** Only the fixed ones: the monitor from 20 separate finished picks, and the
+   forward test at 6, 12, 24 and 48 separate periods. Nothing between them changes a decision, good or bad.
+   A saved day is tested on the newest row known before the next New York session opened. A correction made in
+   time is read, and a later one never is, as by then a price was known (1 January 2027, before any period had
+   finished; until then no correction was read). A correction made under other rules is not read either.
+2. **A failed reading.** The monitor finds probabilities no better than the base rate, or the forward test
+   says "behind". The monitor measures this by the Brier score against always saying the base rate, and the
+   nightly job goes red. From that day it orders and recommends nothing until the owner decides. The result stays
+   on record. The job cannot stop the app by itself: whoever gets the red sets the model's `stopped` day in
+   `contracts/model-standing.json`, and from that deploy its list, or its ranking in Ask, says it is stopped.
+3. **Going back.** Return to the last version that passed a reading. If none has, there is nothing to go
+   back to, and it comes off.
+4. **A challenger** gets its name and its rules in a commit first. Its count starts at the next saved day.
+   Scoring it on days already saved is allowed for study and is never a reading. The ranking's challenger is
+   `even-1`: the same factors counted evenly, from 4 January 2027 (`src/lib/research/challenger.ts`, written
+   1 January 2027). It becomes a candidate only when it beats the ranking by more than luck on the same days, is
+   itself "ahead", and its worst period is no worse. The Emerging Winner engine has no live challenger yet.
+5. **What a pass takes.** `workers/emerging_winner/monitor.py` uses the lines above: the top 5%, a lift of at
+   least 2.0x with the low end of its 90% range at 1.5x or more, and a calibration error of 0.05 or less. It
+   also needs at least ten top picks, which is 200 finished ones, from at least ten companies. Those two tens were
+   chosen on 31 December 2026, before any live result. It must also be clearly ahead of ranking the same
+   picks by volatility alone. That only makes it a candidate. The arrived bar still applies. Volatility is
+   saved with each pick from this change on, so earlier picks cannot be compared, and the count is shown.
+6. **A failed reading can come from being too sure.** The model learned from a history where about 13 picks in 100
+   won. If live picks win nearer 3 in 100, its probabilities are too high and the reading fails, however well it
+   orders them. The failed line gives the lift, the calibration error and the number of picks, so the owner can
+   see which it was.
+7. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
+
 ---
 
 ## The version timeline
@@ -76,7 +111,7 @@ Newest first. Full numbers + provenance per row in [`model-registry.json`](model
 
 | Version | Date | Layer | North star (holdout lift) | Status | One-line verdict |
 |---|---|---|---|---|---|
-| **`real-v1`** | 2026-07-31 | M2 classifier — **deployed champion** | **1.72x** [1.38, 2.05] | 🟡 CHAMPION (surfacing-gated) | First model to learn REAL out-of-time signal. Genuine but modest edge; worst regime still below random. |
+| **`real-v1`** | 2026-07-31 | M2 classifier — **deployed champion** | **1.72x** [1.38, 2.05] | 🟡 CHAMPION (surfacing-gated) | First model to learn REAL out-of-time signal. Genuine but modest edge; worst regime still below random. These are the figures of its first exam, on 31 July 2026. The later exam on more data gives 1.69x and a worst quarter of 1.33x, and those are the current ones above. |
 | `bootstrap-synthetic-v1` | 2026-07-31 | M2 classifier | 0.70x [0.47, 0.92] | ⚫ RETIRED (refuted) | Learned the hand-designed hypothesis faithfully — the hypothesis was wrong. Proved the lifecycle end to end. |
 | `reference-v1` | 2026-07-29 | M1 composite / fallback | 0.68x [0.49, 0.89] | 🔴 REFUTED as ranker (kept as feature layer) | Top picks contain *fewer* winners than random. Its legibility is what let the backtest refute it cleanly. |
 

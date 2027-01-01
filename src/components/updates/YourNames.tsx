@@ -82,6 +82,7 @@ export function YourNames({ book, held, watched, quotes, lines = {}, pending = f
         const line = lineOf(row.symbol);
         return (
           <TickerRow
+            companyBelow
             key={row.symbol}
             symbol={row.symbol}
             company={row.held ? row.company : 'Watching'}

@@ -350,16 +350,23 @@ def _split_budget(budget: int, sizes: dict[str, int]) -> dict[str, int]:
 # is the rotation's step, because a step that changed from night to night would jump over names.
 FIRST_PLACES = 10
 
+# Places kept for the companies Lyra ranks (fresh_events.ranked_names), so each has a contract total young enough to
+# count. A total counts for 35 days and a full turn takes longer, so on 31 Dec 2026 52 of the 98 had never been read.
+# Twenty a night read all 98 in five runs, and about nine a night keep them so. Places not needed go to the names next
+# in line. Fixed, for the same reason.
+RANKED_PLACES = 20
+
 
 def load_candidate_symbols(*, limit: int | None = None, include_sec: bool = True,
                            markets: str | None = None, today: date | None = None,
                            pools: dict[str, list[str]] | None = None,
-                           first: list[str] | None = None) -> list[str]:
+                           first: list[str] | None = None,
+                           ranked: list[str] | None = None) -> list[str]:
     """The scan universe for one run: curated emergence names first (every run), then each enabled
     market's rotating window (one turn a weekday, turn_day) over its FULL listed pool, budget split proportionally to pool size,
     de-duplicated and bounded by `limit`. Over a full rotation cycle every name in every enabled market -
     small caps through mega caps - gets scanned. `first` is the names with something new, in order: up to FIRST_PLACES of
-    them come straight after the curated names, and places they do not fill go to the names next in line. `include_sec=False` (or offline/failed fetches) falls
+    them come straight after the curated names, then up to RANKED_PLACES of `ranked`. Places neither fills go to the names next in line. `include_sec=False` (or offline/failed fetches) falls
     back to just the curated names, so the worker still scans REAL market data without the round-trips."""
     ordered: list[str] = []
     seen: set[str] = set()
@@ -383,10 +390,15 @@ def load_candidate_symbols(*, limit: int | None = None, include_sec: bool = True
                 for s in pool:
                     add(s)
         elif budget > 0:
-            places = 0 if first is None else min(FIRST_PLACES, budget // 2)
             listed = {s.upper() for pool in pools.values() for s in pool}
-            for s in [s for s in first or [] if s.upper() in listed and s.upper() not in seen][:places]:
-                add(s)
+            places = 0
+            for names, most in ((first, FIRST_PLACES), (ranked, RANKED_PLACES)):
+                if names is None:
+                    continue
+                kept = min(most, (budget - places) // 2)
+                places += kept
+                for s in [s for s in names if s.upper() in listed and s.upper() not in seen][:kept]:
+                    add(s)
             shares = _split_budget(budget - places, {k: len(p) for k, p in pools.items()})
             turn = turn_day(day)
             for key, pool in pools.items():
@@ -425,7 +437,8 @@ def cik_by_symbol(*, timeout: int = 30) -> dict[str, int]:
     that lets the EDGAR fundamentals fetch attach filings to the RIGHT company. US names only by nature -
     suffixed non-US symbols simply have no CIK, so EDGAR stays honestly unavailable for them. Best-effort:
     returns {} on an offline/failed fetch so the caller degrades to no-EDGAR (domains stay unavailable)
-    rather than guessing an identity."""
+    rather than guessing an identity. A ticker the SEC lists for two companies is left out: neither is a guess
+    worth making."""
     try:
         req = urllib.request.Request(
             SEC_TICKERS_URL,
@@ -436,12 +449,14 @@ def cik_by_symbol(*, timeout: int = 30) -> dict[str, int]:
     except Exception:  # noqa: BLE001 - offline/rate-limited: no CIK map, EDGAR stays unavailable
         return {}
     out: dict[str, int] = {}
+    shared: set[str] = set()
     for row in data.values():
         tkr = str(row.get("ticker", "")).upper().strip()
         cik = row.get("cik_str")
         if tkr and isinstance(cik, int):
-            out[tkr] = cik
-    return out
+            if out.setdefault(tkr, cik) != cik:
+                shared.add(tkr)
+    return {tkr: cik for tkr, cik in out.items() if tkr not in shared}
 
 
 def company_names_by_symbol(cache_dir: str, *, timeout: int = 30) -> dict[str, dict]:

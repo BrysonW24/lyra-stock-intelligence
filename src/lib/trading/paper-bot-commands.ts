@@ -12,17 +12,19 @@
  */
 import { z } from 'zod';
 import { tradingCurrency } from '@/lib/fx';
-import { markSourceWords, rateSourceWords } from '@/lib/mark-price';
+import { markSourceWords, rateSourceWords, soldAtOldPriceWords } from '@/lib/mark-price';
 import { moneyNamed, signedMoneyNamed, wholeMoneyNamed } from '@/lib/money-named';
 import type { AiCreds } from '@/lib/ai/run-agent';
 import { aiFailureMessage, normaliseAiFailureReason } from '@/lib/ai/failures';
 import { beforeCurrencyCostWords } from './currency-cost-words';
 import { realisedWords, whyNoTotal } from './no-total-words';
 import { proposeBotRun, executeBotRun, runClose, type PaperFill } from './paper-bot';
+import { settlePracticeOrders } from './practice-orders';
 import { getPaperAccountSummaryAuthAware as getPaperAccountSummary } from './paper-account-repo';
 import { listFlags } from './notifications-store';
 import { activeChannels } from './notify-delivery';
 import { claimFor, signClaim, verifyClaim, type IntentStage } from './intent-signing';
+import { opensAt } from './open-words';
 import { siteHasAccounts } from './site-accounts';
 import type { OrderIntent, PreTradeCheck } from './types';
 
@@ -32,6 +34,8 @@ export interface CommandResult {
   lines: string[];
   /** The draft for the page to hold and send with its next command. Null: let go of it. Absent: no change. */
   draft?: SignedDraft | null;
+  /** A close made at an old price: what was sold, and the trading day that price is from. */
+  sold?: { symbol: string; quantity: number; oldPriceDay: string };
 }
 
 /** Why a proposal could not be assessed, in words - never a bare code or a check's own text. */
@@ -92,11 +96,11 @@ const HELP: string[] = [
 ];
 
 const money = (n: number) => `$${n.toLocaleString()}`;
-/** A share's price in its own currency. The session store does not name one, so its prices stay plain. */
+/** A share's price in its own currency. An account that names none has plain prices. */
 const ownPrice = (n: number, currency: string | null | undefined) => (currency === undefined ? `${n}` : moneyNamed(n, currency));
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 
-/** An account's own total, with its currency named. The session store does not name one. */
+/** An account's own total, with its currency named when it has one. */
 const total = (n: number, currency: string | undefined) => (currency === undefined ? money(n) : moneyNamed(n, currency));
 const checkLines = (checks: PreTradeCheck[] = []) => checks.map((check) => `  - ${check.label}: ${check.detail}`);
 const NO_CURRENCY: CommandResult = { ok: false, kind: 'no_currency', lines: ["Your currency isn't set, so set it in Your money before you start."] };
@@ -105,7 +109,7 @@ type Summary = NonNullable<Awaited<ReturnType<typeof getPaperAccountSummary>>>;
 const noTotal = (s: Summary) => `No total right now: Lyra ${whyNoTotal(s)}.`;
 /** The gain on what is held, or why there is none: a share whose splits could not be read has no gain to add. */
 const gainWords = (s: Summary) => {
-  const unread = s.positions.filter((p) => p.splitsUnread).map((p) => p.symbol);
+  const unread = [...s.positions, ...(s.shorts ?? [])].filter((p) => p.splitsUnread).map((p) => p.symbol);
   return unread.length ? `unrealised P/L not known, as Lyra could not read the share splits for ${unread.join(', ')}` : `unrealised P/L ${signed(s.unrealisedPnl)} (${signed(s.unrealisedPnlPct)}%)`;
 };
 
@@ -113,7 +117,7 @@ const UNREAD: CommandResult = { ok: false, kind: 'error', lines: ['Lyra could no
 
 /** Where the figures' prices and exchange rates are from, and their day, in the words the practice page uses. Nothing for a price that was not read. */
 function sourceLines(s: Summary): string[] {
-  const prices = s.positions.some((p) => !p.priceMissing) ? markSourceWords(s.priceSessions ?? []) : null;
+  const prices = [...s.positions, ...(s.shorts ?? [])].some((p) => !p.priceMissing) ? markSourceWords(s.priceSessions ?? []) : null;
   return [...(prices ? [prices] : []), ...rateSourceWords(s.rates)];
 }
 
@@ -160,8 +164,9 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
       const s = await getPaperAccountSummary();
       if (!s) return UNREAD;
       if (s.needsCurrency) return NO_CURRENCY;
-      if (!s.positions.length) return { ok: true, kind: 'positions', lines: ['No open paper positions. Try `propose NVDA 10`.'] };
-      return { ok: true, kind: 'positions', lines: [...s.positions.map((p) => p.splitsUnread ? `${p.symbol}  ${p.quantity} @ ${ownPrice(p.avgEntryPrice, p.currency)}  result not known, as its share splits could not be read` : `${p.symbol}  ${p.quantity} @ ${ownPrice(p.avgEntryPrice, p.currency)} -> ${ownPrice(p.currentPrice, p.currency)}  ${p.notCounted ? signedMoneyNamed(p.unrealisedPnl, p.currency) : signed(p.unrealisedPnl)} (${signed(p.unrealisedPnlPct)}%)`), ...sourceLines(s)] };
+      const shorts = (s.shorts ?? []).map((p) => `${p.symbol} short  ${p.quantity} @ ${ownPrice(p.soldAt, p.currency)}  ${p.splitsUnread ? 'result not known, as its share splits could not be read' : p.priceMissing ? 'no price right now' : `-> ${ownPrice(p.currentPrice, p.currency)}  ${p.notCounted ? signedMoneyNamed(p.made, p.currency) : signed(p.made)}`}`);
+      if (!s.positions.length && !shorts.length) return { ok: true, kind: 'positions', lines: ['No open paper positions. Try `propose NVDA 10`.'] };
+      return { ok: true, kind: 'positions', lines: [...s.positions.map((p) => p.splitsUnread ? `${p.symbol}  ${p.quantity} @ ${ownPrice(p.avgEntryPrice, p.currency)}  result not known, as its share splits could not be read` : `${p.symbol}  ${p.quantity} @ ${ownPrice(p.avgEntryPrice, p.currency)} -> ${ownPrice(p.currentPrice, p.currency)}  ${p.notCounted ? signedMoneyNamed(p.unrealisedPnl, p.currency) : signed(p.unrealisedPnl)} (${signed(p.unrealisedPnlPct)}%)`), ...shorts, ...sourceLines(s)] };
     }
 
     case 'pnl': {
@@ -216,6 +221,10 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
         // Only an order known to be unsaved is kept to try again. Any other could buy it twice.
         return { ok: false, kind: run.saved, lines: [run.error ?? 'This pretend trade was not saved.'], ...(run.saved === 'unsure' || run.saved === 'already_filled' ? { draft: null } : {}) };
       }
+      if (run.waits && run.fill) {
+        const { time, zone } = opensAt(run.waits.opens);
+        return { ok: true, kind: 'waits_for_open', lines: [`Paper buy of ${run.fill.quantity} ${run.fill.symbol} waits for the open: ${time}, ${zone}.`, `About ${moneyNamed(run.fill.notional, run.fill.currency)} before costs.`, 'The open can cost more or less.'], draft: null };
+      }
       if (run.status !== 'paper_executed' || !run.fill) {
         return { ok: false, kind: run.status, lines: [`Execution ${run.status.replace(/_/g, ' ')}${run.error ? `: ${run.error}` : ''}.`] };
       }
@@ -226,11 +235,14 @@ export async function runPaperBotCommand(rawLine: string, creds: AiCreds, identi
     case 'close': {
       const symbol = (args[0] ?? '').toUpperCase();
       if (!symbol) return { ok: false, kind: 'usage', lines: ['Usage: close <SYMBOL>   e.g. close NVDA'] };
-      const run = await runClose(symbol, flagOwner);
+      const run = await runClose(symbol, flagOwner, settlePracticeOrders);
       if (run.status === 'no_position') return { ok: false, kind: 'no_position', lines: [`No open ${symbol} position to close.`] };
       if (run.status === 'blocked_by_risk') return { ok: false, kind: 'blocked', lines: [`Close blocked by the risk gate for ${symbol}.`] };
       if (run.status !== 'closed' || !run.fill) return { ok: false, kind: 'error', lines: (run.error ?? `Could not close ${symbol}.`).split('\n') };
-      return { ok: true, kind: 'closed', lines: [`Closed ${run.fill.quantity} ${symbol} @ ${moneyNamed(run.fill.fillPrice, run.fill.currency)} · realised P/L ${realisedWords(run.realisedPnl, run.fill.currency)}${run.fill.currencyCost ? ` · currency cost ${moneyNamed(run.fill.currencyCost, run.fill.currency)}` : ''}`, ...(run.beforeCurrencyCost ? [beforeCurrencyCostWords(run.beforeCurrencyCost)] : [])] };
+      // A sale at an old price says the day, in the answer typed here and on the page.
+      const sold = run.oldPriceDay ? { symbol, quantity: run.fill.quantity, oldPriceDay: run.oldPriceDay } : null;
+      return { ok: true, kind: 'closed', lines: [`Closed ${run.fill.quantity} ${symbol} @ ${moneyNamed(run.fill.fillPrice, run.fill.currency)} · realised P/L ${realisedWords(run.realisedPnl, run.fill.currency)}${run.fill.currencyCost ? ` · currency cost ${moneyNamed(run.fill.currencyCost, run.fill.currency)}` : ''}`, ...(run.beforeCurrencyCost ? [beforeCurrencyCostWords(run.beforeCurrencyCost)] : []), ...(sold ? [soldAtOldPriceWords(sold)] : [])],
+        ...(sold ? { sold } : {}) };
     }
 
     case 'flags':

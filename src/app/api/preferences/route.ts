@@ -4,6 +4,8 @@ import { recordAnswer } from '@/lib/preferences/floor';
 import { z } from 'zod';
 import { readSave, SETTINGS_SAVE_BYTES } from '@/lib/api/body';
 import { EMPTY_PROFILE, normaliseProfile } from '@/lib/preferences/profile';
+import { MAX_OTHER, MAX_READ_THEMES } from '@/lib/preferences/read-tune';
+import { HORIZONS } from '@/lib/research/horizons';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -29,8 +31,17 @@ const Change = z
       .optional(),
     checkIn: z.object({ ticks: z.array(z.string().max(16)).max(8) }).optional(),
     marketReads: z.object({ on: z.boolean() }).optional(),
+    readTune: z
+      .object({
+        themes: z.array(z.string().max(32)).max(MAX_READ_THEMES),
+        other: z.string().max(MAX_OTHER),
+        detail: z.enum(['headlines', 'paragraph']),
+        when: z.enum(['morning', 'evening', 'both']),
+      })
+      .optional(),
+    placeView: z.enum(HORIZONS).optional(),
   })
-  .refine((change) => change.capTiers !== undefined || change.schedule !== undefined || change.checkIn !== undefined || change.marketReads !== undefined);
+  .refine((change) => change.capTiers !== undefined || change.schedule !== undefined || change.checkIn !== undefined || change.marketReads !== undefined || change.readTune !== undefined || change.placeView !== undefined);
 
 const unavailable = () => NextResponse.json({ ok: false, unavailable: true });
 /** Postgres and PostgREST's two ways of saying the table is not there. */
@@ -49,8 +60,10 @@ export async function GET() {
   if (!userId) return NextResponse.json({ ok: false }, { status: 401 });
   const { data, error } = await supabase.from('preference_profiles').select('profile').eq('user_id', userId).maybeSingle();
   if (error) return missingTable(error.code) ? unavailable() : NextResponse.json({ ok: false }, { status: 500 });
-  // `stored` tells a screen whether this is the person's own row or only the starting values.
-  return NextResponse.json({ ok: true, stored: Boolean(data), profile: data ? normaliseProfile(data.profile) : EMPTY_PROFILE });
+  // `stored` tells the schedule screen whether the times are the person's own or only the starting values. A row can
+  // hold other choices and no schedule, and the messages Lyra sends read that the same way (circle/account-reads.ts).
+  const own = data?.profile as { schedule?: unknown } | null | undefined;
+  return NextResponse.json({ ok: true, stored: Boolean(own?.schedule), profile: data ? normaliseProfile(data.profile) : EMPTY_PROFILE });
 }
 
 export async function PUT(request: NextRequest) {
@@ -80,9 +93,15 @@ export async function PUT(request: NextRequest) {
       : {}),
   });
 
+  // What a read is built around, and which places a list shows, are written alone. The cleaned profile carries a schedule even for a person who
+  // never chose one, and the messages Lyra sends go by a kept schedule: saving this must move none of them.
+  const [only, ...others] = Object.keys(change.data);
+  const alone = others.length === 0 && (only === 'readTune' || only === 'placeView') ? only : null;
+  const written = alone ? { ...(current.data?.profile as object | undefined), [alone]: profile[alone] } : profile;
+
   const { error } = await supabase
     .from('preference_profiles')
-    .upsert({ user_id: userId, profile, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    .upsert({ user_id: userId, profile: written, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
   if (error) return missingTable(error.code) ? unavailable() : NextResponse.json({ ok: false }, { status: 500 });
   return NextResponse.json({ ok: true, profile });
 }

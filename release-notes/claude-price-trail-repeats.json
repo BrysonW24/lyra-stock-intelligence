@@ -1,0 +1,7 @@
+{
+  "title": "The price record keeps each price once",
+  "highlights": [
+    "When a price source switches back and forth between two prices for the same hour, Lyra now keeps each price once instead of writing it down at every scan."
+  ],
+  "bump": "patch"
+}

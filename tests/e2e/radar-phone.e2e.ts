@@ -35,7 +35,17 @@ test('/radar phone chips and the filter sheet fit without making the page slide 
   await expect(chips.filter({ hasText: 'Forming' })).toHaveAttribute('aria-pressed', 'true');
   await chips.filter({ hasText: 'All' }).click();
 
-  await page.getByRole('button', { name: 'Filter and sort' }).click();
+  // Filter and sort follows the last chip, over the list, and fits as they do.
+  const filter = page.getByRole('button', { name: 'Filter and sort' });
+  fitsAndTaps(await measure(filter));
+  const firstRow = page.locator('main li:has(> button)').first();
+  expect((await filter.boundingBox())!.y).toBeLessThan((await firstRow.boundingBox())!.y);
+  // At the common phone width there is room for it on the chips' second line, so the list does not move down.
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect((await filter.boundingBox())!.y).toBeCloseTo((await chips.last().boundingBox())!.y, 0);
+  await page.setViewportSize({ width: 320, height: 800 });
+
+  await filter.click();
   const sheet = page.getByRole('dialog', { name: 'Filter and sort' });
   const only = sheet.getByRole('group', { name: 'Show only' }).getByRole('button');
   await expect(only).toHaveText([
@@ -92,7 +102,9 @@ for (const [width, theme] of [[320, 'light'], [375, 'light'], [375, 'dark'], [12
       return els.slice(0, 10).map((el) => {
         const row = el.getBoundingClientRect();
         const ticker = el.querySelector(':scope > button span.truncate') as HTMLElement;
-        const figure = el.querySelector(':scope > button > span:last-child') as HTMLElement;
+        // A row with reasons under it is two parts: the head, whose last piece holds the figure, then the reasons.
+        const head = el.querySelector(':scope > button:has(> [data-reasons]) > span:first-child');
+        const figure = (head ? head.lastElementChild?.firstElementChild : el.querySelector(':scope > button > span:last-child')) as HTMLElement;
         const price = figure.firstElementChild as HTMLElement;
         const figureBox = figure.getBoundingClientRect();
         const [ink, paper] = [light(getComputedStyle(price).color), light(ground(price))];
@@ -153,7 +165,8 @@ test("/radar with a name open, the menu's Today's scan leads back to the list", 
   // The opened name is in the address, so a link to this page is a move and not a tap that does nothing.
   await expect.poll(() => new URL(page.url()).searchParams.get('name')).toBe(symbol);
 
-  await page.locator('button[aria-haspopup="dialog"][aria-expanded]:visible').first().click();
+  // By its own name: the account picture in the top bar opens a dialog as well, and comes first.
+  await page.locator('[data-count="explore-open"]:visible').first().click();
   const menu = page.getByRole('dialog', { name: /Explore|Research/ });
   await menu.getByPlaceholder('Search pages').fill("Today's scan");
   await menu.getByRole('link', { name: /Today's scan/ }).first().click();

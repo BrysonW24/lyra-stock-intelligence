@@ -8,7 +8,8 @@
  * What is open here is never in the page's address: a day or a fall is about the names someone holds.
  */
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useRetryFocus } from './useRetryFocus';
+import { useEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { FallRow } from '@/components/FallPictures';
 import { LogoTile } from '@/components/LogoTile';
 import { SectorCredit } from '@/components/market/SectorCredit';
@@ -21,7 +22,6 @@ import { ProgressTrack } from '@/components/ScreenKitTracks';
 import { Sentences } from '@/components/Sentences';
 import { DayHours, FallPair, FellDots, FellGrid, SquareKeys } from '@/components/TogetherPictures';
 import { exchangeOf } from '@/lib/market-calendar';
-import { formatWholeCurrency } from '@/lib/format';
 import { dayInWords, writtenDay } from '@/lib/local-day';
 import { nameList } from '@/lib/portfolio-first-card';
 import type { ClosesBySymbol } from '@/lib/portfolio-lines';
@@ -29,8 +29,8 @@ import { holdingsKey } from '@/lib/request-holding-actions';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { forgetPortfolioFrame, requestPortfolioFrame, type FrameMarket } from '@/lib/request-portfolio-frame';
 import {
-  changeWords, daySessions, daySource, fallDates, fallsScale, fellWords, FLOORS, isReady, mostOfFall, moveWords, shortDay, togetherCard,
-  type Counts, type FallsCard, type FirstCard, type ReadyFall, type SharedCard, type TogetherCard,
+  changeWords, daySessions, daySource, fallDates, fallsScale, fellWords, FLOORS, isReady, moneyIn, mostOfFall, moveWords, shortDay, togetherCard,
+  type Counts, type FallsCard, type FirstCard, type ReadyFall, type SaidIn, type SharedCard, type TogetherCard,
 } from '@/lib/together-card';
 import type { PortfolioHolding } from '@/types/scanner';
 
@@ -50,7 +50,7 @@ export interface TogetherRead {
 type Open = { kind: 'days' } | { kind: 'day'; day: string } | { kind: 'fall'; name: string } | { kind: 'how' };
 
 /** Reads what the cards need. A read that failed says so and draws nothing in its place. */
-export function TogetherCards({ holdings, account }: { holdings: PortfolioHolding[]; account: boolean }) {
+export function TogetherCards({ holdings, account, currency }: { holdings: PortfolioHolding[]; account: boolean; currency: string }) {
   const key = holdingsKey(holdings);
   const { limit } = useFallLimit(account);
   const [turn, setTurn] = useState(0);
@@ -72,6 +72,7 @@ export function TogetherCards({ holdings, account }: { holdings: PortfolioHoldin
   return (
     <TogetherView
       holdings={holdings}
+      currency={currency}
       read={read?.key === key && read.turn === turn ? read.answer : undefined}
       limitPct={limit?.state === 'set' ? limit.pct : null}
       onAgain={() => {
@@ -83,21 +84,22 @@ export function TogetherCards({ holdings, account }: { holdings: PortfolioHoldin
 }
 
 /** The cards for what was read. `read` is undefined while it is on its way and null when it failed. */
-export function TogetherView({ holdings, read, limitPct, onAgain }: { holdings: PortfolioHolding[]; read: TogetherRead | null | undefined; limitPct: number | null; onAgain: () => void }) {
+export function TogetherView({ holdings, currency = 'AUD', read, limitPct, onAgain }: { holdings: PortfolioHolding[]; /** The one the page's total is in. */ currency?: string; read: TogetherRead | null | undefined; limitPct: number | null; onAgain: () => void }) {
   const [open, setOpen] = useState<Open | null>(null);
+  const retry = useRetryFocus(read === undefined, holdingsKey(holdings));
   const card = useMemo(
-    () => (read?.market.indices.USD ? togetherCard(holdings, read.closes, read.market.audPerUsd, { USD: read.market.indices.USD, AUD: read.market.indices.AUD }) : null),
-    [holdings, read],
+    () => (read?.market.indices.USD ? togetherCard(holdings, read.closes, read.market.audPerUsd, { USD: read.market.indices.USD, AUD: read.market.indices.AUD }, currency) : null),
+    [currency, holdings, read],
   );
   const single = new Set(holdings.map(({ symbol }) => symbol)).size === 1;
   const title = single ? 'How your holding moves' : 'How your holdings move together';
-  if (read === undefined) return <Section title={title} busy><Reading /></Section>;
+  if (read === undefined) return <Section panel={retry.section} title={title} busy><Reading /></Section>;
   if (!read) {
     return (
-      <Section title={title}>
-        <div className={`${CARD} grid gap-[12px]`}>
+      <Section panel={retry.section} title={title}>
+        <div data-price-retry className={`${CARD} grid gap-[12px]`}>
           <Notice kind="caution" headline="Prices could not be read just now" lines={['So no picture is drawn, and nothing here is a sample.']} />
-          <Action quiet wide onClick={onAgain}>Try again</Action>
+          <Action quiet wide onClick={() => { retry.begin(); onAgain(); }}>Try again</Action>
         </div>
       </Section>
     );
@@ -108,15 +110,15 @@ export function TogetherView({ holdings, read, limitPct, onAgain }: { holdings: 
   const shared = card.first.kind === 'one' ? null : card.shared;
   const foot = <SourceLine source={card.source} linkLabel="How it is counted" onOpen={() => setOpen({ kind: 'how' })} />;
   return (
-    <Section title={card.title}>
+    <Section panel={retry.section} title={card.title}>
       <div className="grid items-start gap-[12px] xl:grid-cols-3 xl:gap-[16px]">
         <div className="grid min-w-0 gap-[12px]">
-          <First first={card.first} ofWhat={card.ofWhat} names={card.names} onOpen={setOpen} />
+          <First first={card.first} said={card.said} ofWhat={card.ofWhat} names={card.names} onOpen={setOpen} />
           {/* On a phone the other two cards are a screen further down, so these figures have their day here too. Alone, the card has the line at the foot. */}
           {shared || card.falls ? <div className="xl:hidden">{foot}</div> : null}
         </div>
         {shared ? <Shared shared={shared} slots={slots} /> : null}
-        {card.falls ? <Falls card={card.falls} ofWhat={card.ofWhat} limitPct={limitPct} single={single ? card.names[0]! : null} onOpen={(name) => setOpen({ kind: 'fall', name })} /> : null}
+        {card.falls ? <Falls card={card.falls} said={card.said} ofWhat={card.ofWhat} limitPct={limitPct} single={single ? card.names[0]! : null} onOpen={(name) => setOpen({ kind: 'fall', name })} /> : null}
       </div>
       {shared?.credit ? <SectorCredit values={false} /> : null}
       {foot}
@@ -126,9 +128,9 @@ export function TogetherView({ holdings, read, limitPct, onAgain }: { holdings: 
   );
 }
 
-function Section({ title, busy = false, children }: { title: string; busy?: boolean; children: ReactNode }) {
+function Section({ panel, title, busy = false, children }: { panel: Ref<HTMLElement>; title: string; busy?: boolean; children: ReactNode }) {
   return (
-    <section aria-label={title} aria-busy={busy || undefined} className="grid min-w-0 gap-[12px]" data-together>
+    <section ref={panel} tabIndex={-1} aria-label={title} aria-busy={busy || undefined} className="grid min-w-0 gap-[12px]" data-together>
       <h2 className="text-title font-bold leading-[1.2] tracking-[-0.01em] text-ink">{title}</h2>
       {children}
     </section>
@@ -163,7 +165,7 @@ function Counted({ counts }: { counts: Counts | null }) {
   );
 }
 
-function First({ first, ofWhat, names, onOpen }: { first: FirstCard; ofWhat: string; names: string[]; onOpen: (open: Open) => void }) {
+function First({ first, said, ofWhat, names, onOpen }: { first: FirstCard; said: SaidIn; ofWhat: string; names: string[]; onOpen: (open: Open) => void }) {
   const [all, setAll] = useState(false);
   if (first.kind === 'one') {
     return (
@@ -211,7 +213,7 @@ function First({ first, ofWhat, names, onOpen }: { first: FirstCard; ofWhat: str
                 <span className="block break-words text-body font-semibold leading-[1.3] text-ink">{nameList(symbols)}</span>
                 <span className="block text-small leading-[1.4] text-ink-3">{why.charAt(0).toUpperCase() + why.slice(1)}</span>
               </span>
-              {aud === null ? null : <span className="shrink-0 text-body font-semibold tabular-nums text-ink">{formatWholeCurrency(aud, 'AUD')}</span>}
+              {aud === null ? null : <span className="shrink-0 text-body font-semibold tabular-nums text-ink">{moneyIn(aud, said)}</span>}
             </li>
           ))}
         </ul>
@@ -283,7 +285,7 @@ function Shared({ shared, slots }: { shared: SharedCard; slots: Map<string, Seri
   );
 }
 
-function Falls({ card, ofWhat, limitPct, single, onOpen }: { card: FallsCard; ofWhat: string; limitPct: number | null; single: string | null; onOpen: (name: string) => void }) {
+function Falls({ card, said: dollars, ofWhat, limitPct, single, onOpen }: { card: FallsCard; said: SaidIn; ofWhat: string; limitPct: number | null; single: string | null; onOpen: (name: string) => void }) {
   if (card.kind === 'none') {
     return (
       <div className={CARD}>
@@ -312,7 +314,7 @@ function Falls({ card, ofWhat, limitPct, single, onOpen }: { card: FallsCard; of
       <ul className={ROWS}>
         {falls.map((fall) =>
           isReady(fall) ? (
-            <FallRow key={fall.name} name={fall.name} second={`${fall.days} trading days`} onClick={() => onOpen(fall.name)} end={<span className="flex shrink-0 items-center gap-[12px] text-body font-semibold tabular-nums text-ink">{changeWords(fall.on.money)}{GO}</span>} />
+            <FallRow key={fall.name} name={fall.name} second={`${fall.days} trading days`} onClick={() => onOpen(fall.name)} end={<span className="flex shrink-0 items-center gap-[12px] text-body font-semibold tabular-nums text-ink">{changeWords(fall.on.money, dollars)}{GO}</span>} />
           ) : (
             <FallRow key={fall.name} name={fall.name} second={`Under half of ${ofWhat} had prices then`} value="Not enough" />
           ),
@@ -384,10 +386,10 @@ function OneFall({ fall, card, slots, onClose }: { fall: ReadyFall; card: Togeth
     <Sheet open title={`The ${fall.name} fall`} onClose={onClose}>
       <div className="grid gap-[12px]">
         <div>
-          <HeadlineFigure label={`${fallDates(fall)}, ${fall.days} trading days`} value={changeWords(money)} />
-          {had === null ? null : <p className="mt-[2px] text-body text-ink-2">{formatWholeCurrency(had, 'AUD')} would have been {formatWholeCurrency(had + money, 'AUD')}</p>}
+          <HeadlineFigure label={`${fallDates(fall)}, ${fall.days} trading days`} value={changeWords(money, card.said)} />
+          {had === null ? null : <p className="mt-[2px] text-body text-ink-2">{moneyIn(had, card.said)} would have been {moneyIn(had + money, card.said)}</p>}
         </div>
-        {lost.length > 1 ? <SplitBar size="tall" label={`Of the money lost: ${lost.map((name) => `${name.symbol} ${formatWholeCurrency(-name.money, 'AUD')}`).join(', ')}`} parts={lost.map((name) => ({ name: name.symbol, share: -name.money, tone: slots.get(name.symbol) ?? ('other' as const) }))} /> : null}
+        {lost.length > 1 ? <SplitBar size="tall" label={`Of the money lost: ${lost.map((name) => `${name.symbol} ${moneyIn(-name.money, card.said)}`).join(', ')}`} parts={lost.map((name) => ({ name: name.symbol, share: -name.money, tone: slots.get(name.symbol) ?? ('other' as const) }))} /> : null}
         {most ? <p className={SUB}>{most}</p> : null}
         <ul className="border-t border-line">
           {names.map((name) => {
@@ -400,7 +402,7 @@ function OneFall({ fall, card, slots, onClose }: { fall: ReadyFall; card: Togeth
                   {share === null ? null : <span className="block text-small leading-[1.4] text-ink-3">{share < 1 ? 'Under 1' : Math.round(share)}% of {card.allValued ? 'your money' : card.ofWhat}</span>}
                 </span>
                 <span className="shrink-0 text-right text-body font-semibold tabular-nums text-ink">
-                  {changeWords(name.money)}
+                  {changeWords(name.money, card.said)}
                   <span className="block text-small font-normal text-ink-3">{moveWords(name.pct)}</span>
                 </span>
               </li>

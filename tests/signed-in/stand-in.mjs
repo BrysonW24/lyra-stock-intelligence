@@ -23,13 +23,15 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { goalRows } from './goal-rows.mjs';
+import { HELD_FOR_MS, heldRead, heldUsers } from './held-reads.mjs';
 import { practiceRows } from './practice-rows.mjs';
 import { themeRows } from './theme-rows.mjs';
 import { worldRows } from './world-rows.mjs';
 import { companyRows } from './company-rows.mjs';
 import { newsRows } from './news-rows.mjs';
+import { talkRows } from './talk-rows.mjs';
 import { makeStore } from './store-stand-in.mjs';
-import { updatesStore } from './updates-rows.mjs';
+import { updatesStore, WEEKEND_SESSION } from './updates-rows.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Under 32768: Linux and macOS give the ports above it to any program that asks for a free one.
@@ -257,7 +259,7 @@ function keepHoldings(rows, reader, method, sent, params) {
     }
     const made = asked.map((row, index) => ({
       id: `70000000-0000-4000-8000-${String(rows.length + index + 1).padStart(12, '0')}`,
-      brokerage_fee: 0, purchase_date: null, notes: null, is_active: true, created_at: at, updated_at: at, ...row,
+      brokerage_fee: 0, purchase_date: null, notes: null, currency: 'USD', is_active: true, created_at: at, updated_at: at, ...row,
     }));
     rows.push(...made);
     return { status: 201, rows: made };
@@ -265,6 +267,67 @@ function keepHoldings(rows, reader, method, sent, params) {
   const own = read(rows, params).filter((row) => row.user_id === reader);
   for (const row of own) Object.assign(row, sent, { updated_at: at });
   return { status: 200, rows: own };
+}
+
+const refused = (code, message) => ({ status: 400, body: { code, details: null, hint: null, message } });
+const currencyOf = (symbol) => (symbol.endsWith('.AX') ? 'AUD' : /^[A-Z][A-Z0-9-]*$/.test(symbol) ? 'USD' : null);
+const LEVELS = ['target_allocation_pct', 'stop_loss_price', 'take_profit_price', 'notes'];
+
+/** `add_holdings_if_absent` (migration 164): a name already held is left alone, and a new one is saved with every lot sent for it. */
+function addIfAbsent(rows, reader, { p_holdings: sent }) {
+  if (!Array.isArray(sent)) return refused('22023', 'holdings must be an array');
+  const lots = sent.map((lot) => ({ ...lot, symbol: String(lot.symbol ?? '').trim().toUpperCase() }));
+  const priced = (price) => price == null || price === '' || Number(price) > 0;
+  if (lots.some((lot) => !lot.symbol || !(Number(lot.quantity) > 0) || !priced(lot.average_buy_price))) {
+    return refused('22023', 'every holding needs a symbol, a quantity above zero, and a price above zero or no price');
+  }
+  const names = [...new Set(lots.map((lot) => lot.symbol))].sort();
+  const held = names.filter((name) => rows.some((row) => row.user_id === reader && row.symbol === name && row.is_active));
+  const fresh = names.filter((name) => !held.includes(name));
+  if (fresh.some((name) => { const own = lots.filter((lot) => lot.symbol === name); return own.length > 1 && own.some((lot) => !lot.purchase_date); })) {
+    return refused('P0001', 'Check the purchase dates before saving more than one lot of the same holding.');
+  }
+  const put = lots.filter((lot) => fresh.includes(lot.symbol));
+  keepHoldings(rows, reader, 'POST', put.map((lot) => ({
+    user_id: reader, symbol: lot.symbol, quantity: Number(lot.quantity), average_buy_price: lot.average_buy_price ? Number(lot.average_buy_price) : null,
+    brokerage_fee: Math.max(Number(lot.brokerage_fee ?? 0), 0), purchase_date: lot.purchase_date || null, notes: lot.notes || null, currency: currencyOf(lot.symbol),
+  })));
+  return { status: 200, body: { added: fresh, already_held: held, inserted: put.length } };
+}
+
+/**
+ * `replace_imported_holding` (migration 164): one name's lots become the ones sent, all or none. It is refused when a lot is not
+ * as the page was shown it, and a lot that leaves is switched off, never deleted.
+ */
+function replaceHolding(rows, reader, { p_symbol: symbol, p_seen: seen, p_rows: sent }) {
+  const unit = currencyOf(symbol ?? '');
+  if (!unit || !Array.isArray(seen) || !Array.isArray(sent) || !sent.length) return refused('22023', 'Unverified input');
+  const stored = rows.filter((row) => row.user_id === reader && row.symbol === symbol);
+  const shown = ['quantity', 'average_buy_price', 'brokerage_fee', 'purchase_date', 'is_active', 'currency', ...LEVELS];
+  const asShown = (row) => seen.some((lot) => lot.id === row.id && shown.every((key) => (lot[key] ?? null) === (row[key] ?? null)));
+  if (seen.length !== stored.length || !stored.every(asShown)) return refused('40001', 'Portfolio changed');
+  const marks = unit === 'AUD' ? ['AUD', 'USD', ''] : [unit];
+  if (stored.some((row) => row.is_active && !marks.includes(row.currency ?? ''))) return refused('22023', 'Check original currency');
+  if (sent.length > 1 && sent.some((lot) => !lot.purchase_date)) return refused('22023', 'Check purchase dates');
+  if (sent.some((lot) => !(lot.quantity > 0) || lot.average_buy_price < 0 || (lot.brokerage_fee ?? 0) < 0)) return refused('22023', 'Check quantity, cost and fees');
+  const ids = sent.map((lot) => lot.id).filter(Boolean);
+  if (new Set(ids).size !== ids.length) return refused('P0001', 'Repeated lot');
+  // A lot is known by its price and its day, so one sent with another of either is not that lot.
+  const same = (row, lot) => row.id === lot.id && row.average_buy_price === lot.average_buy_price && (row.purchase_date ?? null) === (lot.purchase_date ?? null);
+  if (sent.some((lot) => lot.id && !stored.some((row) => same(row, lot)))) return refused('40001', 'Lot identity changed');
+
+  const at = new Date().toISOString();
+  for (const row of stored) if (row.is_active && !ids.includes(row.id)) Object.assign(row, { is_active: false, updated_at: at });
+  for (const lot of sent) {
+    const levels = Object.fromEntries(LEVELS.filter((key) => lot[key] != null).map((key) => [key, lot[key]]));
+    const row = stored.find((one) => one.id === lot.id);
+    if (row) Object.assign(row, levels, { quantity: lot.quantity, brokerage_fee: lot.brokerage_fee, is_active: true, updated_at: at });
+    else {
+      keepHoldings(rows, reader, 'POST', { user_id: reader, symbol, quantity: lot.quantity, average_buy_price: lot.average_buy_price,
+        brokerage_fee: lot.brokerage_fee, purchase_date: lot.purchase_date ?? null, currency: unit, ...levels });
+    }
+  }
+  return { status: 200, body: sent.length };
 }
 
 /** What `save_account_goal` and `clear_account_goal` do (migration 132): the plan and the older Money goal figure change together. */
@@ -363,9 +426,10 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     });
     for (const [table, more] of Object.entries(twinRows(started, rows.users))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     if (rows.scan) openScan(rows.tables, rows.scan, started);
+    rows.users = [...rows.users, ...heldUsers()];
     Object.assign(rows.tables, worldRows(started), themeRows(started));
     for (const [table, more] of [goalRows(started), practiceRows(started)].flatMap((made) => Object.entries(made))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
-    for (const [table, more] of Object.entries(newsRows(started))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
+    for (const [table, more] of [newsRows(started), talkRows(started)].flatMap((made) => Object.entries(made))) rows.tables[table] = [...(rows.tables[table] ?? []), ...more];
     // The loop's rows also hold the readers of the monthly goal check-in (goal-monthly.loop.ts), on the loop's fixed day.
     if (rowsFile.endsWith('loop-rows.json')) {
       const monthly = JSON.parse(readFileSync(join(HERE, 'goal-monthly-rows.json'), 'utf8'));
@@ -382,6 +446,8 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
   const note = (line) => logFile && appendFileSync(logFile, `${line}\n`);
   // The made-up shared store, for the one copy of the app that is given its address (store-stand-in.mjs).
   const store = makeStore(updatesStore());
+  // The same for the copy that runs on a weekend: its newest read is the Friday's.
+  const weekendStore = makeStore(updatesStore(WEEKEND_SESSION));
   const joining = makeJoining();
 
   const server = createServer(async (request, response) => {
@@ -396,6 +462,7 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
     if (request.method === 'OPTIONS') return send(204);
     if (url.pathname === '/') return send(200, { standIn: true });
     if (url.pathname === '/store' && request.method === 'POST') return send(...store.answer(body));
+    if (url.pathname === '/store-weekend' && request.method === 'POST') return send(...weekendStore.answer(body));
     if (url.pathname === '/store-away') {
       store.away(url.searchParams.get('on') === '1');
       return send(200, { away: url.searchParams.get('on') === '1' });
@@ -419,6 +486,14 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
         note(`auth user ${user ? user.id : 'nobody'}`);
         return user ? send(200, user) : send(401, { code: 401, error_code: 'bad_jwt', msg: 'no sample reader has this session' });
       }
+      // Setup marks its own account as done here, and Home asks for that mark (join-with-a-file.loop.ts). The loop's rows only.
+      const change = url.pathname === '/auth/v1/user' && request.method === 'PUT' && data.tables.user_trade_logs ? JSON.parse(body || '{}').data : null;
+      if (change) {
+        note(`auth user ${user ? 'marks kept' : 'nobody'}`);
+        if (!user) return send(401, { code: 401, error_code: 'bad_jwt', msg: 'no sample reader has this session' });
+        user.user_metadata = { ...user.user_metadata, ...change };
+        return send(200, user);
+      }
       note(`auth ${request.method} ${url.pathname} (answered empty)`);
       return send(200, {});
     }
@@ -434,8 +509,20 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
         note(`rpc ${name} kept`);
         return send(200, savePretendBuy(data.tables, reader, JSON.parse(body)));
       }
+      if (name === 'save_practice_close') {
+        // As a database without migration 174: the app then saves the sale in the older steps, which this one keeps.
+        note(`rpc ${name} not there`);
+        return send(404, { code: 'PGRST202', message: `no function ${name} here`, details: null, hint: null });
+      }
       if ((name === 'log_buy_trade' || name === 'log_buy_trade_day_unknown') && reader && data.tables.user_trade_logs) {
         const saved = saveBuy(data.tables, reader, JSON.parse(body), { dayUnknown: name === 'log_buy_trade_day_unknown' });
+        note(`rpc ${name} ${saved.status === 200 ? 'kept' : 'refused'}`);
+        return send(saved.status, saved.body);
+      }
+      // The two saves the holdings page and setup make (holdings-kept.loop.ts, join-with-a-file.loop.ts), with the loop's rows only.
+      if ((name === 'add_holdings_if_absent' || name === 'replace_imported_holding') && data.tables.user_trade_logs) {
+        const save = name === 'add_holdings_if_absent' ? addIfAbsent : replaceHolding;
+        const saved = reader ? save(data.tables.portfolio_positions, reader, JSON.parse(body)) : refused('28000', 'Not signed in');
         note(`rpc ${name} ${saved.status === 200 ? 'kept' : 'refused'}`);
         return send(saved.status, saved.body);
       }
@@ -449,6 +536,21 @@ export function startStandIn({ port = STAND_IN_PORT, rowsFile = join(HERE, 'rows
       const known = table in data.tables;
       // One reader's engine runs cannot be read, so the Model Lab's failed read has a picture too.
       if (table === 'emerging_winner_runs' && reader === data.users.find((user) => user.email === 'missed-reader@example.test')?.id) {
+        note(`read ${table} -> failed on purpose`);
+        return send(500, { code: 'XX000', details: null, hint: null, message: 'made-up failure' });
+      }
+      // As a database without migration 178: a practice buy is then filled at once, which these journeys follow to its result.
+      if (table === 'paper_orders' && (url.searchParams.get('select') ?? '').split(',').includes('placed')) {
+        note(`read ${table}.placed not there`);
+        return send(400, { code: '42703', details: null, hint: null, message: 'column paper_orders.placed does not exist' });
+      }
+      // Readers whose scan or past charts never come, or cannot be read (held-reads.mjs).
+      const held = heldRead(reader, table);
+      if (held === 'waits') {
+        note(`read ${table} -> held back on purpose`);
+        return setTimeout(() => send(200, []), HELD_FOR_MS).unref();
+      }
+      if (held === 'fails') {
         note(`read ${table} -> failed on purpose`);
         return send(500, { code: 'XX000', details: null, hint: null, message: 'made-up failure' });
       }

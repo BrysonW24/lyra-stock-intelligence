@@ -37,6 +37,15 @@ describe('buildWhatsAppMessageForEvent', () => {
     expect(message.previewText).toContain('NVDA');
   });
 
+  it('gives the scan score when a watch rule is met, not the relevance it is sent with', () => {
+    const met = (payload?: Record<string, unknown>) => {
+      const message = buildWhatsAppMessageForEvent(baseEvent({ dedupeKey: 'watchlist_upgrade:NVDA:w1:1782400000', relevanceScore: 70, payload }));
+      return message.kind === 'template' ? message.previewText : message.body;
+    };
+    expect(met({ scan_score: 78.4 })).toContain('Lyra signal: NVDA score 78 (');
+    for (const payload of [undefined, {}, { scan_score: null }]) expect(met(payload)).not.toContain('70');
+  });
+
   it('maps a portfolio_risk event onto the approved portfolio-risk template', () => {
     const message = buildWhatsAppMessageForEvent(
       baseEvent({ type: 'portfolio_risk', relatedEntityId: 'TSLA', severity: 'critical' }),
@@ -62,6 +71,17 @@ describe('buildWhatsAppMessageForEvent', () => {
     if (message.kind !== 'template') return;
     expect(message.previewText).toContain(body);
     expect(message.previewText).not.toMatch(/score|last scan/i);
+  });
+
+  it.each([
+    ['XORB reports earnings tomorrow', 'XORB earnings lands on 28 Dec (US reporting time).', 'earnings_t1 on 2026-12-28 (events worker data)'],
+    ['IPO in 2 days: Example Orbital (XORB)', 'Example Orbital lists on NYSE on 29 Dec.', 'ipo_listing on 2026-12-29 (events worker data)'],
+  ])('says what is happening and when, never how relevant it is as a score: %s', (title, body, triggerReason) => {
+    const message = buildWhatsAppMessageForEvent(baseEvent({ type: 'capital_event', relatedEntityId: 'XORB', title, body, triggerReason, url: '/calendar', relevanceScore: 100 }));
+    expect(message.kind === 'template' && message.name).toBe('lyra_calendar_notice');
+    if (message.kind !== 'template') return;
+    expect(message.previewText).toBe(`Lyra calendar notice. ${title}. ${body} Detail: /calendar . Research, not advice.`);
+    expect(message.previewText).not.toMatch(/score|100|last scan|events worker/i);
   });
 
   it('falls back to freeform text for order-approval events (no fabricated order numbers)', () => {

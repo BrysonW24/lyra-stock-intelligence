@@ -22,18 +22,19 @@ export default async function SetGoalPage() {
   /** What the boxes open on in one currency. */
   const startIn = (code: string): GoalStart => {
     const now = goalNow(data.portfolio, { ...constraints, baseCurrency: code }, data.fx ?? null);
-    // What they have now, when it is all in this currency and all of it was read.
-    const haveNow = data.unavailable || now.currency !== code ? null : now;
+    // What they have now, when it is all in this currency and all of it was read. Holdings with none counted and no cash add up to nothing, which is not what they have.
+    const haveNow = data.unavailable || now.currency !== code || (now.uncounted && now.amount === 0) ? null : now;
     const filled = haveNow && !haveNow.empty ? haveNow : null;
     return {
       initial: draftFrom({ goal, currency: code, haveNow, monthly: constraints?.monthlyContribution ?? null, figure: constraints?.goalTargetAmount ?? null }),
-      haveNowNote: filled?.note ?? null,
+      // As on Home: a cash balance never saved is not a saved 0, so the figure is shares alone and says so.
+      haveNowNote: [filled?.cashUnknown && 'Shares only: no cash balance is saved.', filled?.note].filter(Boolean).join(' ') || null,
       haveNowFrom: filled?.prices ?? null,
     };
   };
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title="Set a goal" sub="Optional, and you can change it any time" backHref="/" />
         {saved.state === 'signed_out' || data.mode !== 'supabase' ? (
           <NoAccountGoal solo={data.mode === 'solo'} />

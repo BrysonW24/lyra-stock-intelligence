@@ -2,9 +2,19 @@ import { Notice } from '@/components/ScreenKit';
 import { TryAgain } from '@/components/TryAgain';
 import { runTime } from '@/lib/emerging-winner/run-time';
 import type { EmergingWinnerQueue } from '@/lib/emerging-winner/types';
+import { writtenDay } from '@/lib/local-day';
 
-/** No list to show: say which - no run yet, no run with a complete result, or not switched on for this site. */
+/** No list to show: say which - stopped, no run yet, no run with a complete result, or not switched on for this site. */
 export function NoRun({ queue }: { queue: EmergingWinnerQueue }) {
+  if (queue.empty?.reason === 'stopped') {
+    return (
+      <Notice
+        kind="info"
+        headline="Stopped"
+        lines={[`The Emerging Winner model failed its test on live picks on ${writtenDay(queue.empty.on)}.`, 'It lists no companies until that is looked into.']}
+      />
+    );
+  }
   if (queue.empty?.reason === 'no_run') {
     return <Notice kind="info" headline="No run yet" lines={['The Emerging Winner model has not logged a run yet.', 'It is set to run on weekday nights.']} />;
   }

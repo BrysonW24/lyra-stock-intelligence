@@ -207,8 +207,8 @@ export function ScoutFeed() {
                   <p className={kitLabelClass}>Sources, by proposals accepted and declined</p>
                   <ul className="mt-1 divide-y divide-line">
                     {sourceScores.map((s) => (
-                      <li key={s.sourceName} className="flex items-center justify-between gap-2 py-1 text-sub">
-                        <span className="min-w-0 truncate text-ink-2">{s.sourceName}</span>
+                      <li key={s.sourceName} data-name-row="first" className="flex items-center justify-between gap-2 py-1 text-sub">
+                        <span data-whole-line className="min-w-0 truncate text-ink-2">{s.sourceName}</span>
                         <span className="shrink-0 text-xs font-semibold">
                           <span className="text-positive">+{s.accepted}</span>
                           <span className="text-ink-3"> · </span>

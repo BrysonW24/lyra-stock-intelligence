@@ -8,6 +8,7 @@ import { STRONG_SCORE } from '@/lib/score-bands';
 import { tradeCurrency } from '@/lib/symbols';
 import type { SignalRow, SignalStatus, TrendState } from '@/types/scanner';
 import { isKnown } from '@/lib/score-words';
+import { nyParts, tradingDaysBetween, US_MARKET_CALENDAR_END } from '@/lib/market-calendar';
 
 /**
  * The words and figures of the ticker page as its render draws them (mockups/ticker.html, approved
@@ -77,8 +78,10 @@ export interface PriceTime {
   scored?: string;
 }
 
-export function priceTime(signal: Pick<SignalRow, 'symbol' | 'sample' | 'score' | 'scoredOn' | 'scoredDay' | 'lastUpdated'>, mode: TickerPageMode, now: Date = new Date()): PriceTime {
+export function priceTime(signal: Pick<SignalRow, 'symbol' | 'sample' | 'late' | 'score' | 'scoredOn' | 'scoredDay' | 'lastUpdated'>, mode: TickerPageMode, now: Date = new Date()): PriceTime {
   if (signal.sample === true) return { readAt: null };
+  // A late name shows no score, so the line names no close it counts to.
+  if (signal.late && signal.scoredOn === 'daily') return { readAt: signal.lastUpdated };
   // Solo reads daily closes only.
   if (mode === 'solo' || signal.scoredOn === 'daily') return { readAt: signal.lastUpdated, ...(isKnown(signal.score) && signal.scoredDay ? { scored: dayInWords(signal.scoredDay) } : {}) };
   return { readAt: null, at: sourceTimeWords({ stamp: signal.lastUpdated, symbol: signal.symbol }, now) ?? undefined };
@@ -119,6 +122,26 @@ export function unreadPrice(
     headline: 'The price could not be read just now',
     lines: ["So today's move is not shown.", 'The rest of the page is as Lyra last read it.'],
   };
+}
+
+const TIMES = ['', 'once', 'twice', 'three times', 'four times', 'five times', 'six times', 'seven times', 'eight times', 'nine times', 'ten times'];
+
+/**
+ * A name with no new price (partial-on-pages-v3.html, frame 3): the day of its last one, and how many times its market
+ * has opened since. That count is left out where the holiday list ends. Nothing is guessed about why. Only US names are
+ * ever marked late. Null for any other name.
+ */
+export function lateNotice(signal: Pick<SignalRow, 'symbol' | 'late' | 'scoredOn' | 'priceDay' | 'scoredDay' | 'lastUpdated'>, now: Date = new Date()): { headline: string; lines: string[] } | null {
+  if (!signal.late) return null;
+  const why = 'Lyra does not know why yet.';
+  const at = new Date(signal.lastUpdated);
+  const day = signal.scoredOn === 'daily' ? signal.priceDay ?? signal.scoredDay : Number.isFinite(at.getTime()) ? nyParts(at).date : null;
+  if (!day) return { headline: 'No new price.', lines: [why] };
+  const clock = nyParts(now);
+  // Before 9:30am in New York today's session has not opened, so the count ends at the day before.
+  const opened = tradingDaysBetween(day, clock.minutes < 570 ? nyParts(new Date(now.getTime() - 86_400_000)).date : clock.date, 'US');
+  const times = clock.date > US_MARKET_CALENDAR_END || opened < 1 ? null : TIMES[opened] ?? `${opened} times`;
+  return { headline: `No new price since ${dayInWords(day)}.`, lines: [...(times ? [`The market has opened ${times} since.`] : []), why] };
 }
 
 /** The score as the card shows it: the engine's whole number, or "-". */
@@ -216,7 +239,7 @@ type ScoreInputs = Pick<SignalRow, 'status' | 'macdState' | 'distanceFromLow' | 
 };
 
 /** "60-day" on daily bars; a stored hourly scan counts bars, so it says so (as the figures behind the score do). */
-function lowSpan(signal: ScoreInputs, solo: boolean): string {
+export function lowSpan(signal: Pick<SignalRow, 'scoredOn' | 'sample'>, solo: boolean): string {
   return isStoredRead(signal, solo) ? '60-bar' : '60-day';
 }
 

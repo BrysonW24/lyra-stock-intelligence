@@ -34,7 +34,7 @@ describe('a listed name Lyra does not score', () => {
     expect(screen.getByTestId('ticker-price').textContent).toContain('A$158.20');
     expect(screen.getByTestId('ticker-price').textContent).toContain('ASX close, Fri 11 Dec');
     expect(within(score()).getByText('-')).toBeTruthy();
-    expect(score().textContent).toContain('Lyra has no score, RSI or chart for this listing.');
+    expect(score().textContent).toContain('Lyra has no score or RSI for this listing.');
     expect(score().textContent).not.toMatch(/\d/);
     // The price it shows is never also called unread.
     expect(container.textContent).not.toContain('could not be read');
@@ -114,15 +114,22 @@ describe('a name Lyra does not know', () => {
 
 describe('the insider count that follows the page', () => {
   const sale = { date: '2026-12-01', side: 'sell', shares: 100, price_usd: 120, value_usd: 12000 };
-  const read = (transactions: unknown[]) => ({ status: 'available', predictedAt: '2026-12-12T02:00:00Z', filings: [{ filed: '2026-12-05', url: 'https://www.sec.gov/a', read_at: null, transactions }] });
+  const read = (transactions: unknown[]) => ({ status: 'available', predictedAt: '2026-12-12T02:00:00Z', notRead: 0, filings: [{ filed: '2026-12-05', url: 'https://www.sec.gov/a', read_at: null, transactions }] });
   // A failed read is held per symbol for the length of this file, so each case that fails has a symbol of its own.
   const said = async (symbol = 'NVDA') => render(await InsiderCount({ symbol })).container;
+
+  it('keeps missing coverage distinct from an empty 90-day history', async () => {
+    insider.mockResolvedValueOnce({ ...read([]), notRead: undefined });
+    expect((await said()).textContent).toBe('No trades in the filings checked · Coverage unknown');
+    insider.mockResolvedValueOnce({ ...read([sale]), notRead: 2 });
+    expect((await said()).textContent).toContain('Lyra did not check 2 Form 4 filings');
+  });
 
   it('says the real count, none, or that the read failed', async () => {
     insider.mockResolvedValueOnce(read([sale, sale]));
     expect((await said()).textContent).toBe('2 sales in the 90 days to 12 Dec 2026');
     insider.mockResolvedValueOnce(read([]));
-    expect((await said()).textContent).toBe('No open-market trades in the 90 days to 12 Dec 2026');
+    expect((await said()).textContent).toBe('No purchases or sales found in the 90 days to 12 Dec 2026');
     insider.mockResolvedValueOnce({ status: 'unavailable' });
     expect((await said('MU')).textContent).toBe('Did not load');
     insider.mockRejectedValueOnce(new Error('SEC EDGAR refused the read'));

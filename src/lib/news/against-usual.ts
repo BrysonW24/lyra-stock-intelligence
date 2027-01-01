@@ -10,11 +10,11 @@
  */
 import feeds from './counted-feeds.json';
 import themeCompanies from '@/lib/generated/theme-companies.json';
+import { dayWords, MARK_STORIES, MARK_TIMES, storiesWords } from './words';
+
+export { dayWords, MARK_STORIES, MARK_TIMES, NEWS_IS_A_COUNT, shortDayWords, storiesWords, usualWords } from './words';
 
 export const WEEKS_FOR_USUAL = 12;
-/** The row mark shows only from this many times the usual, and at least this many stories. */
-export const MARK_TIMES = 3;
-export const MARK_STORIES = 5;
 /** A count last made more than this many days ago is not shown as this week's. */
 export const STALE_AFTER_DAYS = 3;
 /** How far back the reader asks for rows: this week, the 12 before it, and room for the stale days. */
@@ -59,7 +59,7 @@ export type NewsRead =
 const DAY = 86_400_000;
 const back = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) - days * DAY).toISOString().slice(0, 10);
 
-function median(values: number[]): number {
+export function median(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = sorted.length / 2;
   return sorted.length % 2 ? sorted[Math.floor(mid)]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
@@ -113,18 +113,6 @@ export function noUsualWords(read: { weeksCounted: number; began: string | null;
   return [weeks, `Counting began ${dayWords(read.began)}.`, `A usual needs ${WEEKS_FOR_USUAL} whole weeks before this one: ${longDayWords(read.usualFrom)} at the earliest.`];
 }
 
-/** "9 stories", "1 story", "No stories". */
-export const storiesWords = (count: number) => (count === 0 ? 'No stories' : count === 1 ? '1 story' : `${count} stories`);
-
-/** What follows the count: "usually 3", "as usual", "usually none", "usually 2 or 3", "no usual yet". */
-export function usualWords(count: number, usual: number | null): string {
-  if (usual === null) return 'no usual yet';
-  const [low, high] = [Math.floor(usual), Math.ceil(usual)];
-  if (count >= low && count <= high) return 'as usual';
-  if (usual === 0) return 'usually none';
-  return low === high ? `usually ${usual}` : `usually ${low} or ${high}`;
-}
-
 /** The figures the row mark is drawn from, or null where a row carries none: under 3 times the usual, under 5 stories, or no usual. */
 export function newsMark(read: NewsRead): { count: number; usual: number; feeds: string[]; to: string } | null {
   if (read.state !== 'counted' || read.count === null || read.usual === null || read.usual <= 0) return null;
@@ -132,20 +120,17 @@ export function newsMark(read: NewsRead): { count: number; usual: number; feeds:
   return { count: read.count, usual: read.usual, feeds: read.feeds, to: read.to };
 }
 
-/** "Thu 24 Dec", from a UTC day. */
-export const dayWords = (day: string) =>
-  new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${day}T00:00:00Z`)).replace(',', '');
-
-/** "24 Dec", for the foot of the chart. */
-export const shortDayWords = (day: string) => new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${day}T00:00:00Z`));
-
 /** The page's source line for the count: "News: CISA, week to Thu 24 Dec". With no story this week it names how many feeds were read. */
 export function newsSource(read: NewsRead): string | null {
   if (read.state !== 'counted' || read.count === null) return null;
   return `News: ${read.feeds.length > 0 ? read.feeds.join(', ') : `${COUNTED_FEEDS.length} feeds`}, week to ${dayWords(read.to)}`;
 }
 
-export const NEWS_IS_A_COUNT = 'A count, not good or bad news';
+/** What the count is of: "CISA, EIA, NASA and Robohub". Never every outlet, so a card with none must say where it looked. */
+export const COUNTED_IN = new Intl.ListFormat('en-AU', { type: 'conjunction' }).format(COUNTED_FEEDS.map((feed) => feed.name));
+/** "9 stories", or for none "No stories in the 4 feeds counted": "No stories" alone reads as no news at all. */
+export const countedWords = (count: number) => (count === 0 ? `No stories in the ${COUNTED_FEEDS.length} feeds counted` : storiesWords(count));
+
 export const feedName = (id: string) => COUNTED_FEEDS.find((feed) => feed.id === id)?.name ?? null;
 
 /** One row's mark, as the kit's news tag takes it: the two figures and "CISA, Thu 24 Dec". */

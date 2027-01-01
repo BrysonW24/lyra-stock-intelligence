@@ -110,6 +110,20 @@ describe('The card', () => {
     expect(words()).toContain('Latest 400 of 412 ideas');
   });
 
+  it('labels the plotted subset separately when the older results change the totals', () => {
+    const older = Array.from({ length: 169 }, (_, i) => flagged(`OLD${i}`, '2026-08-24', -3, 1));
+    const latest = Array.from({ length: 400 }, (_, i) => flagged(`NEW${i}`, '2026-09-08', 4, 1));
+    card(sums([...older, ...latest]));
+    const chart = screen.getByRole('img', { name: 'Latest 400 of 569 ideas in date order.' });
+    expect(chart.querySelectorAll('[data-idea]')).toHaveLength(400);
+    expect(chart.querySelectorAll('[data-idea="ahead"]')).toHaveLength(400);
+    const label = 'Totals for 569 finished ideas';
+    expect(screen.getByText(label)).toBeTruthy();
+    const totals = screen.getByRole('list', { name: label });
+    expect(totals.textContent).toContain('Ahead of the fund 400');
+    expect(totals.textContent).toContain('Behind it 169');
+  });
+
   it('gives bars and counts and no money on too few ideas', () => {
     const { container } = card(sums(HAND.slice(0, 9)));
     expect(container.querySelectorAll('[data-idea]')).toHaveLength(9);
@@ -267,7 +281,7 @@ describe('On the page', () => {
     await page(reply({}));
     expect(proofCard()).toBeNull();
     expect(words()).not.toContain('Could not load the ideas');
-    expect(words()).not.toContain("from today's list");
+    expect(words()).not.toContain('from the scanned list');
   });
 
   it('says on the page that they are behind the average scanned stock, by the gap its own row prints', async () => {

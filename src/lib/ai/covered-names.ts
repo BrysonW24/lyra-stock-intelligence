@@ -6,24 +6,11 @@
  * the reader holds or watches. The list used to be cut at 200 with the words "a name missing from it is not covered",
  * which was false for every name after the cut: a shortened list never says that.
  */
-import { askedNames } from '@/lib/ai/asked-names';
+import { everyAskedName } from '@/lib/ai/asked-names';
 import type { DashboardData } from '@/types/scanner';
 
 /** The longest list Ask is sent whole. */
 const LISTED_AT_MOST = 200;
-
-interface Named { symbol: string; companyName: string }
-
-/** Every one of these names the question has in it. askedNames gives a few at a time, so it is asked until it finds no more. */
-function namesIn(names: Named[], typed: string): string[] {
-  const found: string[] = [];
-  for (let rest = names; ; ) {
-    const next = new Set(askedNames(rest, typed, null));
-    if (next.size === 0) return found;
-    found.push(...next);
-    rest = rest.filter((row) => !next.has(row.symbol));
-  }
-}
 
 export function coveredNameLines(
   data: Pick<DashboardData, 'mode' | 'signals' | 'tickers' | 'portfolio' | 'watchlist'>,
@@ -37,7 +24,7 @@ export function coveredNameLines(
     ...(data.tickers ?? []).filter((row) => row.isActive !== false && row.scanEnabled !== false).map((row) => [row.symbol, row.companyName] as const),
     ...data.signals.map((row) => [row.symbol, row.companyName] as const),
   ]);
-  const said = typed ? namesIn([...called].map(([symbol, companyName]) => ({ symbol, companyName })), typed) : [];
+  const said = typed ? everyAskedName([...called].map(([symbol, companyName]) => ({ symbol, companyName })), typed, null) : [];
   const lines: string[] = [];
 
   if (scanned.size > LISTED_AT_MOST) {

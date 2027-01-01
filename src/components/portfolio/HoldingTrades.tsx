@@ -10,14 +10,6 @@ import { KeyValueLine } from '@/components/ScreenKit';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { tradeCountWords, tradeDay, tradeWords, type TradeLogRead } from '@/components/trades/useTradeLogs';
 
-export function HoldingTrades({ symbol, read }: { symbol: string; read: TradeLogRead }) {
-  return (
-    <ul data-holding-trades={symbol}>
-      <HoldingTradesRow symbol={symbol} read={read} />
-    </ul>
-  );
-}
-
 /** The same row for a list that already has others in it. `note` is one more line about the holding, under its trades. */
 export function HoldingTradesRow({ symbol, read, icon = History, note }: { symbol: string; read: TradeLogRead; icon?: LucideIcon; note?: string | null }) {
   const trades = read.state === 'ready' ? read.logs.filter((trade) => trade.symbol === symbol) : [];

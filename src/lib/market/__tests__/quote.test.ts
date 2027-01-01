@@ -288,10 +288,43 @@ describe('lookupMarketQuote cache integration', () => {
     });
 
     it('never tells a five-day chart\'s opening reference as yesterday\'s close', async () => {
-      // The one-day read failed. The five-day read's own reference is the close before all five days.
-      source((symbol, range) => (range === '1d' ? new Response('not now', { status: 429 })
-        : answer({ symbol, regularMarketPrice: 104, regularMarketTime: LIVE_AT, chartPreviousClose: 90 }, [[LIVE_AT - 109_801, 103], [LIVE_AT - 23_401, 104]])));
-      expect(await lookupMarketQuote('NEWCO')).toMatchObject({ valid: true, price: 104, previousClose: null, changePercent: null });
+      // The chart's own reference is the close before all five days.
+      source((symbol) => answer({ symbol, regularMarketPrice: 104, regularMarketTime: LIVE_AT, chartPreviousClose: 90 }, [[LIVE_AT - 109_801, 103], [LIVE_AT - 23_401, 104]]));
+      expect(await lookupMarketQuote('NEWCO')).toMatchObject({ valid: true, price: 104, previousClose: 103 });
+    });
+
+    describe('the day\'s move is from the daily close before, as on every other screen', () => {
+      const at = (when: string) => Date.parse(when) / 1000;
+      const PRICED = at('2026-12-31T21:00:00Z');
+      const DAYS: Array<[number, number | null]> = [[at('2026-12-29T14:30:00Z'), 2.06], [at('2026-12-30T14:30:00Z'), 1.55], [at('2026-12-31T14:30:00Z'), null]];
+      const made = (closes: Array<[number, number | null]>, meta: Record<string, unknown> = {}) =>
+        source((symbol) => answer({ symbol, regularMarketPrice: 0.85, regularMarketTime: PRICED, chartPreviousClose: 1.54, ...meta }, closes));
+
+      it('with one request, when the source gives the close before as another figure', async () => {
+        const asked = made(DAYS);
+        const quote = await lookupMarketQuoteUncached('NEWCO');
+        expect(quote.previousClose).toBe(1.55);
+        expect(quote.changePercent!.toFixed(1)).toBe('-45.2');
+        expect(asked).toEqual(['NEWCO 5d']);
+      });
+
+      it('the same while the day trades, with the open day sent twice', async () => {
+        made([...DAYS.slice(0, 2), [at('2026-12-31T14:30:00Z'), 0.9], [PRICED, 0.85]]);
+        expect((await lookupMarketQuoteUncached('NEWCO')).previousClose).toBe(1.55);
+      });
+
+      it('gives no move when the session before was not sent, or came with no close', async () => {
+        for (const closes of [[DAYS[0]!, DAYS[2]!], [DAYS[0]!, [DAYS[1]![0], null], DAYS[2]!], [DAYS[2]!], []] as Array<typeof DAYS>) {
+          made(closes);
+          expect(await lookupMarketQuoteUncached('NEWCO')).toMatchObject({ valid: true, price: 0.85, previousClose: null, changePercent: null });
+        }
+      });
+
+      it('reads an ASX bar on Sydney\'s day, over the Christmas break', async () => {
+        // 23:00 UTC on 23 and 28 December open the sessions of Thursday 24 and Tuesday 29 December in Sydney.
+        made([[at('2026-12-23T23:00:00Z'), 58.66], [at('2026-12-28T23:00:00Z'), 58.42]], { currency: 'AUD', regularMarketPrice: 58.42, regularMarketTime: at('2026-12-29T05:10:00Z') });
+        expect((await lookupMarketQuoteUncached('NEWCO.AX')).previousClose).toBe(58.66);
+      });
     });
   });
 });

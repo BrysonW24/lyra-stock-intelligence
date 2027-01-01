@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { HORIZON } from '@/components/tickers/evidence-words';
 import { circleStoreConfigured, upstashRedis } from '@/lib/circle/store';
 import { KEPT_GROUPS, SHOWN_IN_SECTIONS, type KeptGroup } from '@/lib/knows/coverage';
 import { captureOn, markCaptureChoice } from '@/lib/twin/consent';
@@ -7,6 +8,7 @@ import { bookSection, messageSection, noticedSection, recordsSection, setupSecti
 import { chatProofAvailable } from '@/lib/notifications/chat-proof';
 import { circleRecords, otherSubscriberIds, pairedChats, PERSON_TABLES, type Person } from '@/lib/person-data';
 import { normaliseProfile } from '@/lib/preferences/profile';
+import { readTuneWords } from '@/lib/preferences/read-tune';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -165,6 +167,7 @@ export async function GET() {
             defaultTradeAmount: num(o.default_trade_amount),
             primaryOutcome: text(o.primary_outcome),
             goalTarget: num(o.goal_target_amount),
+            placeView: preference?.placeView ? HORIZON[preference.placeView].name : null,
           },
       'account',
     ),
@@ -196,6 +199,7 @@ export async function GET() {
             dailyDigest: a.digest_enabled !== false,
             weeklyDigest: a.weekly_digest_enabled !== false,
             schedule: hasSchedule ? preference!.schedule : null,
+            readTune: preference?.readTune ? readTuneWords(preference.readTune) : undefined,
           },
       'account',
     ),
@@ -266,9 +270,10 @@ export async function DELETE(request: NextRequest) {
   }
   const stored = (preferences.data as { profile?: unknown } | null)?.profile;
   if (stored) {
+    // The row as it is kept, not the cleaned profile: that one carries a schedule even where nobody chose one.
     const { error } = await supabase
       .from('preference_profiles')
-      .update({ profile: { ...normaliseProfile(stored), noticed: [] }, updated_at: new Date().toISOString() })
+      .update({ profile: { ...(stored as object), noticed: [] }, updated_at: new Date().toISOString() })
       .eq('user_id', userId);
     if (error) return NextResponse.json({ ok: false }, { status: 500 });
   }

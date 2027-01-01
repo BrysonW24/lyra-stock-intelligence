@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { countPretendTrades, pretendTrade, readPretendTrades, sideOfIndex, tradingDayAfter, type IdeaRow } from '../pretend-trades';
+import { countPretendTrades, pretendTrade, readPretendTrade, readPretendTrades, sideOfIndex, tradingDayAfter, type IdeaRow } from '../pretend-trades';
 
 // Thursday 24 December 2026, 9am in Sydney: still Wednesday 23 December in New York.
 const NOW = new Date('2026-12-23T22:00:00Z');
@@ -31,6 +31,15 @@ const row = (over: Partial<IdeaRow> = {}): IdeaRow => ({
   ...over,
 });
 const trade = (over: Partial<IdeaRow> = {}) => pretendTrade(row(over), NOW);
+
+describe("the day a reader's reason was written", () => {
+  const written = (reason_written_on?: string | null) => trade({ paper_trades: { entry_price: 182, reason_written_on, exit_time: null, exit_price: null } });
+
+  it('is there only for a trade an order made later, and never a day that is not one', () => {
+    expect(written('2026-11-02').reasonWrittenOn).toBe('2026-11-02');
+    for (const none of [undefined, null, '', 'yesterday']) expect(written(none)).not.toHaveProperty('reasonWrittenOn');
+  });
+});
 
 describe('the day a result is due', () => {
   it("counts the stock's own exchange's trading days, past weekends and holidays", () => {
@@ -315,5 +324,39 @@ describe('reading them', () => {
     expect(all.state === 'ready' && all.counts.kept).toBe(1200);
     const cut = { error: { code: '57014', message: 'timeout' }, failFrom: 1000 };
     expect(await readPretendTrades(database(many, cut), 'reader-a', NOW)).toEqual({ state: 'failed' });
+  });
+});
+
+describe('the parts of one buy sold before the rest', () => {
+  const part = (quantity: number, exit_time: string, exit_price: number, index_exit_price: number | null) => ({ index_exit_price, paper_trades: { quantity, exit_time, exit_price } });
+  const PARTS = [part(1, '2026-12-14T18:00:00Z', 163.8, null), part(4, '2026-12-03T18:00:00Z', 200.2, 606)];
+  /** One idea and its part sales, as the two tables answer. */
+  const client = (parts: unknown[] | { code: string }) => ({
+    from: (table: string) => {
+      const answer = table === 'paper_trade_ideas' ? { data: [row({ paper_trades: { entry_price: 182, quantity: 5, exit_time: null, exit_price: null } })], error: null } : Array.isArray(parts) ? { data: parts, error: null } : { data: null, error: parts };
+      const query = { select: () => query, eq: () => query, limit: async () => answer };
+      return query;
+    },
+  }) as unknown as SupabaseClient;
+  const read = (parts: unknown[] | { code: string }) => readPretendTrade(client(parts), 'reader-a', 'any', NOW, async () => () => []);
+
+  it('sets each against the index fund over its own days, oldest first, and leaves the rest as held', async () => {
+    const one = await read(PARTS);
+    if (one.state !== 'ready') throw new Error('it was not read');
+    expect(one.trade.sold).toBeNull();
+    expect(one.shares).toBe(5);
+    expect(one.parts!.map(({ shares, sold }) => [shares, sold.on])).toEqual([[4, '2026-12-03'], [1, '2026-12-14']]);
+    // 200.20 over 182 is up 10%, and the fund went from 600 to 606. The later sale has no fund price, which is never nought.
+    expect(one.parts![0]!.sold.move!.pct).toBeCloseTo(10, 6);
+    expect(one.parts![0]!.sold.move!.indexPct).toBeCloseTo(1, 6);
+    expect(one.parts![1]!.sold.move!.pct).toBeCloseTo(-10, 6);
+    expect(one.parts![1]!.sold.move!.indexPct).toBeNull();
+  });
+
+  it('says a failed read failed, and nothing at all before the table is there', async () => {
+    expect(await read({ code: '57014' })).toMatchObject({ state: 'ready', partsUnread: true });
+    const before = await read({ code: 'PGRST205' });
+    expect(before).not.toHaveProperty('partsUnread');
+    expect(before).not.toHaveProperty('parts');
   });
 });

@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Action, HeadlineFigure, ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
 import { PageHeader } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
+import { writtenDay } from '@/lib/local-day';
 import type { AiOpsReport } from '@/lib/ai/metrics';
 import type { PoolDay } from '@/lib/ai/pool-tally';
 import type { RunScope } from '@/lib/ai/run-history';
@@ -247,7 +248,7 @@ function ViewBody({ view, data, record }: { view: View; data: AiOpsData; record:
         <div className="space-y-2">
           <ListCard label={TITLES.model}>
             <PlainRow name="Method" value={data.model.algorithm} />
-            <PlainRow name="Tells which fallen shares recover" value={String(data.model.oosAuc)} second="Tested on made-up examples · 0.5 is a coin toss, 1 is perfect (AUC)" />
+            <PlainRow name="Tells which fallen shares recover" value={String(data.model.oosAuc)} second={`Tested on made-up examples, ${writtenDay(data.model.trainedAt)} · 0.5 is a coin toss, 1 is perfect (AUC)`} />
             <PlainRow name="Error score" value={String(data.model.oosBrier)} second={`Lower is better · a guess scores ${data.model.baselineBrier} (Brier)`} />
             <PlainRow name="Trained" value={data.model.trainedAt} />
           </ListCard>
@@ -313,7 +314,7 @@ export function AiOpsDashboard({ data, record }: { data: AiOpsData; record: Reac
     : `${data.truncated ? 'Newest ' : ''}${runs(report.runs)} ${data.scope === 'database' ? `in the last ${data.historyDays} days` : 'on this server'}`;
 
   return (
-    <main className="mx-auto max-w-xl space-y-3 p-4 lg:max-w-6xl">
+    <main data-follows-text className="mx-auto max-w-xl space-y-3 p-4 lg:max-w-6xl">
       <div className={view ? 'hidden lg:block' : undefined}>
         <PageHeader title="AI Ops" sub={sub} />
       </div>

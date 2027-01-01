@@ -56,6 +56,14 @@ describe('an engine with a stored run', () => {
     expect(container.textContent).toContain('second step on this site');
     expect(container.textContent).not.toContain('is at the first step');
   });
+
+  it('never says on the roadmap that no real company was scored, and still says so where none was', () => {
+    const { container, rerender } = render(<ModelsView engineRan />);
+    expect(container.textContent).not.toMatch(/has not scored a real company|nothing has been logged/);
+    expect(container.textContent).toContain('each one counts only after a full year');
+    rerender(<ModelsView />);
+    expect(container.textContent).toContain('has not scored a real company');
+  });
 });
 
 describe('the lab badges follow the same stored run', () => {

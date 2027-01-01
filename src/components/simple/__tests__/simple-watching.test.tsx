@@ -87,6 +87,24 @@ describe('Names you watch, in Solo', () => {
 describe('Names you watch, on an account', () => {
   const watched = (symbol: string): WatchlistRow => ({ ...demoDashboardData.watchlist[0]!, symbol, companyName: symbol });
 
+  it('dates real moves in a guest watchlist without inventing one from a sample, a missing change or a missing day', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-28T00:00:00Z'));
+    const names = ['NVDA', 'BBB', 'CCC'];
+    const signals = [
+      { ...NVDA, priceFinal: false, priceDay: '2026-12-24' },
+      signal({ symbol: 'BBB', priceChange1d: NaN, priceDay: '2026-12-24' }),
+      signal({ symbol: 'CCC', priceChange1d: 8, priceDay: null, lastUpdated: '' }),
+    ];
+    const data: DashboardData = { ...solo, lookAround: true, mode: 'supabase', watchlist: names.map(watched), signals };
+    const { rerender } = render(<SimpleWatching data={data} sample />);
+    expect(rowFor('NVDA').textContent).toMatch(/-1\.2% Thu/);
+    expect(rowFor('BBB').textContent).toContain('Move not read');
+    expect(rowFor('CCC').textContent).toContain('Day not known');
+    rerender(<SimpleWatching data={{ ...data, signals: signals.map((s) => ({ ...s, sample: true })) }} sample />);
+    expect(rowFor('NVDA').textContent).not.toContain('%');
+  });
+
   it('shows the account names, three at most, with no sample label', () => {
     const symbols = ['NVDA', 'AAA', 'BBB', 'CCC', 'DDD', 'EEE'];
     const { container } = render(<SimpleWatching data={{ ...solo, mode: 'supabase', generatedFrom: 'supabase', watchlist: symbols.map(watched) }} />);
@@ -155,7 +173,7 @@ describe('the release list (A10)', () => {
     expect(container.textContent).not.toContain(`${READER[5]!.version} ·`);
 
     const button = showOlder();
-    expect(button.textContent).toBe(`Show older ${READER.length - 5} more`);
+    expect(button.textContent).toBe(`Show older ${(READER.length - 5).toLocaleString('en-AU')} more`);
     expect(button.className).toContain('min-h-[52px]');
     fireEvent.click(button);
     expect(versions(container)).toBe(29);

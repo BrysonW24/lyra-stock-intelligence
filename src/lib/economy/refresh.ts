@@ -1,7 +1,7 @@
 /**
  * The daily read of every ABS series (.github/workflows/economy-figures.yml, through POST /api/ingestion/economy), so a
- * page opens with stored figures and does not wait on the ABS. A read that fails, or that brings only a part of the
- * series, changes nothing: the last copy stays, for up to 120 days from the day it was read. Counts only.
+ * page opens with stored figures and does not wait on the ABS. A failed read leaves the last copy in place for up to
+ * 120 days. A revised tail must match the stored periods exactly to update them. Counts only.
  */
 import { fetchAbsSeries } from './abs';
 import { absSwitchedOff } from './release-dates';

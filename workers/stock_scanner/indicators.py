@@ -6,6 +6,7 @@ from ta.trend import EMAIndicator, MACD, SMAIndicator
 
 from workers.stock_scanner.derived_features import macd_state, rsi_state, trend_state, volume_state
 from workers.stock_scanner.models import Candle, IndicatorSnapshot
+from workers.stock_scanner.settled_price import settled_change, settled_price
 
 
 def _clean_float(value: object) -> float | None:
@@ -43,21 +44,22 @@ def calculate_indicators(candles: list[Candle]) -> list[IndicatorSnapshot]:
     if len(frame) < 35:
         return []
 
-    close = frame["close"].astype(float)
-    high = frame["high"].astype(float)
-    low = frame["low"].astype(float)
+    # Scored from settled prices. The candles themselves are stored as the source sent them.
+    close = frame["close"] = settled_price(frame["close"].astype(float))
+    high = settled_price(frame["high"].astype(float))
+    low = settled_price(frame["low"].astype(float))
     volume = frame["volume"].fillna(0).astype(float)
 
     macd_indicator = MACD(close=close, window_slow=26, window_fast=12, window_sign=9)
 
     frame["rsi_14"] = RSIIndicator(close=close, window=14).rsi()
-    frame["rsi_delta_1"] = frame["rsi_14"].diff()
-    frame["rsi_delta_2"] = frame["rsi_14"] - frame["rsi_14"].shift(2)
+    frame["rsi_delta_1"] = settled_change(frame["rsi_14"].diff())
+    frame["rsi_delta_2"] = settled_change(frame["rsi_14"] - frame["rsi_14"].shift(2))
     frame["macd"] = macd_indicator.macd()
     frame["macd_signal"] = macd_indicator.macd_signal()
     frame["macd_histogram"] = macd_indicator.macd_diff()
-    frame["macd_histogram_delta_1"] = frame["macd_histogram"].diff()
-    frame["macd_histogram_delta_2"] = frame["macd_histogram"] - frame["macd_histogram"].shift(2)
+    frame["macd_histogram_delta_1"] = settled_change(frame["macd_histogram"].diff())
+    frame["macd_histogram_delta_2"] = settled_change(frame["macd_histogram"] - frame["macd_histogram"].shift(2))
     frame["sma_20"] = SMAIndicator(close=close, window=20).sma_indicator()
     frame["sma_50"] = SMAIndicator(close=close, window=50).sma_indicator()
     frame["sma_200"] = SMAIndicator(close=close, window=200).sma_indicator()

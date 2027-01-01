@@ -9,6 +9,8 @@
 import type { SignalChange, SignalChangeRead } from '@/types/scanner';
 import type { IntelligenceItem } from '@/lib/intelligence';
 import { type CalendarEvent, eventTypeLabel } from '@/lib/calendar';
+import { groupReports, type HeadlineLink } from '@/lib/market-story/distinct-reports';
+import { outletWords } from '@/lib/news/outlet-name';
 import { localDayIso } from '@/lib/local-day';
 
 export type FeedKind = 'signal' | 'news' | 'event';
@@ -19,9 +21,12 @@ export interface FeedItem {
   kind: FeedKind;
   time: string; // ISO
   ticker?: string;
+  /** A news row about several companies: every one of them, `ticker` among them. */
+  tickers?: string[];
   text: string;
   tone: FeedTone;
   source: string;
+  headlineLinks?: HeadlineLink[];
   sample?: boolean;
   /** The stored address of the original (article, filing, event page), when the source gave one. Never invented. */
   url?: string | null;
@@ -31,8 +36,10 @@ export interface FeedItem {
   change?: number;
   status?: SignalChange['status'];
   read?: SignalChangeRead;
-  /** The company and its group, for the line under a row: "Rocket Lab · Space launch". Set by the page. */
+  /** The company and its group, for the opened view: "Rocket Lab · Space launch". Set by the page. */
   who?: string;
+  /** The company alone, for the line under its ticker. Set by the page, and left out where Lyra has no name for it. */
+  company?: string;
   /** An event only: the calendar's own row, which the wire opens, and its time where one is published ("11:30am Sydney"). */
   event?: CalendarEvent;
   clock?: string | null;
@@ -102,15 +109,20 @@ export function buildLiveWire(
     });
   });
 
-  intelligence.forEach((n, i) => {
+  const news = intelligenceIsSample ? intelligence.map((primary) => ({ primary, headlineLinks: [] })) : groupReports(intelligence, (item) => ({
+    title: item.headline, publisher: item.sourceName, opensAt: item.opensAt, url: item.sourceUrl, publishedAt: item.publishedAt, symbols: item.tickers, summary: item.summary,
+  }));
+  news.forEach(({ primary: n, headlineLinks }, i) => {
     items.push({
       id: `news-${i}`,
       kind: 'news',
       time: n.publishedAt,
       ticker: n.tickers[0],
+      ...(n.tickers.length > 1 && !intelligenceIsSample ? { tickers: n.tickers } : {}),
       text: n.headline,
       tone: newsTone(n.sentiment),
-      source: n.sourceName,
+      source: outletWords(n),
+      ...(headlineLinks.length ? { headlineLinks } : {}),
       sample: intelligenceIsSample,
       url: n.sourceUrl ?? null,
       readAt: n.sourceReadAt ?? null,

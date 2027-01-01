@@ -121,7 +121,7 @@ export function TickerLookupInput({
     <div className="space-y-1.5">
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-dim" />
+          <Search aria-hidden size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-dim" />
           <input
             aria-label="Ticker or company name"
             value={input}
@@ -162,16 +162,19 @@ export function TickerLookupInput({
                 <button
                   key={s.symbol}
                   type="button"
+                  // The arrow keys and Return choose. Tab goes on to the next box: this list closes as the ticker is left.
+                  tabIndex={-1}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     submit(s.symbol);
                   }}
                   onMouseEnter={() => setActiveIdx(i)}
+                  data-name-row
                   className={`flex min-h-11 w-full items-center gap-2.5 px-2.5 py-1.5 text-left transition ${i === activeIdx ? 'bg-blue-tint' : ''}`}
                 >
                   <TickerLogo symbol={s.symbol} companyName={s.name} size={20} />
                   <span className="font-mono text-[13px] font-semibold text-ink">{s.symbol}</span>
-                  <span className="truncate text-xs text-ink-3">{s.name}</span>
+                  <span data-whole-line className="truncate text-xs text-ink-3">{s.name}</span>
                   {(s.exchange || s.currency) && <span className="shrink-0 font-mono text-xs text-ink-3" data-testid="listing">{[s.exchange, s.currency].filter(Boolean).join(' · ')}</span>}
                   <SuggestionNote stock={s} />
                   {scanned?.has(s.symbol) && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-positive" title="Enabled in the scan schedule at last check" />}
@@ -186,13 +189,13 @@ export function TickerLookupInput({
           disabled={loading || !input.trim()}
           className="inline-flex min-h-11 min-w-[60px] items-center justify-center gap-1.5 rounded-cell bg-blue px-3 text-xs font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {loading ? <Loader2 size={13} className="animate-spin" /> : ctaLabel}
+          {loading ? <Loader2 aria-hidden size={13} className="animate-spin" /> : ctaLabel}
         </button>
       </div>
 
       {error ? (
         <p role="status" className="flex items-center gap-1 text-xs text-negative">
-          <X size={12} className="shrink-0" /> {error}
+          <X aria-hidden size={12} className="shrink-0" /> {error}
         </p>
       ) : showFetchHint ? (
         <p data-lookup-hint className="text-xs text-ink-2">Press Add to look up {query}.</p>

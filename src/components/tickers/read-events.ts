@@ -1,13 +1,14 @@
 import { cache } from 'react';
 import { filedItems } from '@/components/tickers/filed-items';
-import { newestResults, olderResults } from '@/components/tickers/results-item';
+import { everyResult } from '@/components/tickers/results-item';
 import { whatIsNew, type NewItem, type NewReason } from '@/components/tickers/what-is-new';
+import { stillOnRecord } from '@/lib/ingestion/awards-on-record';
 import { awardReason, insiderReason, usSymbols, withoutCopies, type SourcedReason } from '@/lib/ingestion/sourced-reasons';
 import { localDayIso } from '@/lib/local-day';
 import { keptRead } from '@/lib/reads/kept-read';
 import { SCANNED_NAMES } from '@/lib/sec/names';
-import { keptFilingIndex, keptFilingsOf, type CompanyFilingIndex } from '@/lib/sec/filings-live';
-import { keptQuarters, quartersAreDue, readQuarters, type CompanyQuarters } from '@/lib/sec/read';
+import { keptFilingIndex, keptFilingsOf } from '@/lib/sec/filings-live';
+import { keptQuarters, quartersAreDue, readQuarters } from '@/lib/sec/read';
 import { shownContracts } from '@/lib/small-contracts';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -29,16 +30,11 @@ export interface EventsRead {
   filings?: 'read' | 'unread';
   /** The results were asked for again and did not come back, so the rows here are the last ones kept. */
   resultsOld?: boolean;
+  /** This copy of Lyra has no store of insider purchases and contracts, so there was nothing to load and nothing to retry. */
+  noStore?: true;
 }
 
 const newestFirst = (items: NewItem[]) => items.sort((a, b) => b.day.localeCompare(a.day));
-
-/** Every quarter's results kept for the company. */
-function resultRows(quarters: CompanyQuarters | null, index: CompanyFilingIndex | null): NewItem[] {
-  const filings = index?.filings ?? [];
-  const newest = newestResults(quarters, filings);
-  return [...(newest ? [newest] : []), ...olderResults(quarters, filings)];
-}
 
 type Row = Record<string, unknown>;
 interface Query extends PromiseLike<{ data: unknown; error: unknown }> {
@@ -87,14 +83,18 @@ async function rowsOf(query: () => Query): Promise<Row[]> {
  * US government contracts, and each quarter's results beside the year before. The same kinds, words and rules as What is
  * new (what-is-new.ts), with no cut-off by age but one: deals and funding come from the filing list Lyra keeps, which
  * holds 30 days. Reads two small tables and the accounts and filing list already kept: nothing is written, and nobody outside is asked. `withNewestResults` asks for the rest. `last` holds the rows to fall back on.
+ * `db` is null when the store could not be reached, and 'none' on a copy that has no store.
  */
-export async function eventsFor(db: Db | null, symbol: string, now = new Date(), last = eventRows()): Promise<EventsRead> {
+export async function eventsFor(db: Db | null | 'none', symbol: string, now = new Date(), last = eventRows()): Promise<EventsRead> {
   const [name] = usSymbols([symbol]);
   if (!name) return { items: [], failed: [], cut: false };
-  const table = (from: string) => db!.from(from) as Query;
+  const noStore = db === 'none';
+  const store = noStore ? null : db;
+  const table = (from: string) => store!.from(from) as Query;
   const today = localDayIso(now);
   const ask = async (kind: string, query: () => Query) => {
-    const read = db ? await last.ask(async () => ({ rows: await rowsOf(query), day: today }), { now: now.getTime(), key: `${kind}:${name}` }) : null;
+    if (noStore) return { kind, rows: [] as Row[], oldDay: null };
+    const read = store ? await last.ask(async () => ({ rows: await rowsOf(query), day: today }), { now: now.getTime(), key: `${kind}:${name}` }) : null;
     return { kind, rows: read && read.status !== 'failed' ? read.value.rows : null, oldDay: read?.status === 'old' ? read.value.day : null };
   };
   const [insider, contracts, quarters, index, filed] = await Promise.all([
@@ -115,13 +115,14 @@ export async function eventsFor(db: Db | null, symbol: string, now = new Date(),
   const wanted = new Set([name]);
   const [buys, awards] = [insider.rows, contracts.rows];
   const old = [insider, contracts].flatMap(({ kind, oldDay }) => (oldDay ? [{ kind, day: oldDay }] : []));
-  const reasons = [...(buys ?? []).map((row) => insiderReason(row, wanted)), ...shownContracts(awards ?? []).map((row) => awardReason(row, wanted))]
+  const reasons = [...(buys ?? []).map((row) => insiderReason(row, wanted)), ...shownContracts(stillOnRecord(awards ?? [], now)).map((row) => awardReason(row, wanted))]
     .filter((reason): reason is SourcedReason => reason !== null && reason.date <= today);
   return {
     // A steady sort: two items of one day keep the order the reads gave them.
-    items: newestFirst([...whatIsNew(withoutCopies(reasons) as NewReason[], null, filedItems(filed)), ...resultRows(quarters, index)]),
+    items: newestFirst([...whatIsNew(withoutCopies(reasons) as NewReason[], null, filedItems(filed)), ...everyResult(quarters, index?.filings ?? [])]),
     failed: [...(buys ? [] : ['insider purchases']), ...(awards ? [] : ['contracts']), ...(noResults ? ['results'] : [])],
     ...(old.length ? { old } : {}),
+    ...(noStore ? { noStore } : {}),
     cut: [buys, awards].some((rows) => (rows?.length ?? 0) >= MOST_OF_A_KIND),
     ...(quarters ? { resultsReadAt: quarters.readAt } : {}),
     ...(scanned ? { filings: filed ? 'read' as const : 'unread' as const } : {}),
@@ -140,13 +141,14 @@ export async function withNewestResults(events: EventsRead, symbol: string): Pro
   const { quarters, answered } = await readQuarters(symbol).catch(() => ({ quarters: null, answered: false }));
   const index = quarters && (await keptFilingIndex(symbol).catch(() => null));
   const before = events.items.filter((item) => item.kind === 'results');
-  const rows = quarters ? resultRows(quarters, index) : answered ? [] : before;
+  const rows = quarters ? everyResult(quarters, index?.filings ?? []) : answered ? [] : before;
   const readAt = quarters?.readAt ?? (answered ? undefined : events.resultsReadAt);
   return {
     items: newestFirst([...events.items.filter((item) => item.kind !== 'results'), ...rows]),
     // Not answered, and no row to show from before: the results are missing. A row from before is old and not missing.
     failed: [...events.failed.filter((kind) => kind !== 'results'), ...(!answered && rows.length === 0 ? ['results'] : [])],
     ...(events.old ? { old: events.old } : {}),
+    ...(events.noStore ? { noStore: events.noStore } : {}),
     cut: events.cut,
     ...(events.filings ? { filings: events.filings } : {}),
     ...(readAt ? { resultsReadAt: readAt } : {}),
@@ -157,8 +159,9 @@ export async function withNewestResults(events: EventsRead, symbol: string): Pro
 /** What this server last read, for every reader. */
 const lastRows = eventRows();
 
-/** Read as things stand at the call. */
-export const eventsNow = async (symbol: string): Promise<EventsRead> => eventsFor(await createSupabaseServerClient().catch(() => null), symbol, new Date(), lastRows);
+/** Read as things stand at the call. The client is null only where no store is set up: one that fails is a failed read. */
+export const eventsNow = async (symbol: string): Promise<EventsRead> =>
+  eventsFor(await createSupabaseServerClient().then((client) => client ?? ('none' as const), () => null), symbol, new Date(), lastRows);
 
 /** Read once a page view. */
 export const readEvents = cache(eventsNow);

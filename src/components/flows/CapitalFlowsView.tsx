@@ -1,150 +1,213 @@
 'use client';
 
-import { ChevronDown } from 'lucide-react';
+import { Sentences } from '@/components/Sentences';
 import { useState } from 'react';
-import { Action, GroupLabel, HeadlineFigure, Notice, SourceLine } from '@/components/ScreenKit';
-import { Chips } from '@/components/ScreenKitForms';
-import { TickerLogo } from '@/components/TickerLogo';
-import { SourceLink } from '@/components/SourceLink';
-import { howItWorks } from '@/lib/how-it-works-links';
-import { formatCompactCurrency, formatCurrency, formatShares } from '@/lib/format';
+import { File } from 'lucide-react';
+import { RetryPrices } from '@/components/radar/RetryPrices';
+import { Action, EmptyState, Notice, SourceLine, TickerRow } from '@/components/ScreenKit';
+import { ChartKeys, DatesLine, oneScale, percentFromStart, PinKeys, SplitBar } from '@/components/ScreenKitCharts';
+import { Chips, PageHeader } from '@/components/ScreenKitForms';
+import { useOpenedRow } from '@/components/data/useOpenedRow';
+import { readWords } from '@/components/filings/filings-words';
+import { OPENED_COLUMN, useBeside } from '@/components/radar/Beside';
+import { LinedList, LineRoom } from '@/components/radar/LinedList';
+import { useRowCloses } from '@/components/radar/useRowCloses';
+import { BOUGHT, SOLD } from '@/components/tickers/who-runs-it';
 import type { InsiderFeed } from '@/lib/emerging-winner/flow';
-import { insiderRoleLine, insiderWord } from '@/lib/emerging-winner/insider-words';
+import { howItWorks } from '@/lib/how-it-works-links';
+import { DEFAULT_DAY_ZONE } from '@/lib/local-day';
+import { didWords, MARK, rowsOf, thirtyDays, tradesOf, usd, whoWords, type InsiderTrade } from './insider-figures';
+import { InsiderRowView } from './InsiderRowView';
 
-/**
- * Insiders and expansion as explore-flows.html draws it: the count in a card, the chips, then one feed
- * grouped by week. A row leads with who traded where the filing says ("Director bought"), else "Insider".
- * Every row is a trade from a stored SEC Form 4, so nothing here carries the render's
- * "Example data" label: its first frame is invented, and this page shows only what was filed.
- */
-
-const date = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const day = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-const price = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-const filters = [
+const TITLE = 'Insiders and expansion';
+const SUB = 'Who is buying, and who is building';
+const FILTERS = [
   { value: 'all', label: 'All' },
   { value: 'buy', label: 'Buys' },
   { value: 'sell', label: 'Sells' },
   { value: 'expansion', label: 'Expansion' },
 ];
-const pageSize = 12;
+const PAGE = 12;
 
-type Trade = Extract<InsiderFeed, { status: 'ready' }>['trades'][number];
-
-/** "This week" is the seven days of filings up to the scan day; the rest of the 30 days is "Earlier". */
-function weekOf(scanned: string) {
-  const start = new Date(scanned);
-  start.setUTCDate(start.getUTCDate() - 6);
-  return start.toISOString().slice(0, 10);
+/**
+ * The last 30 days in two pictures: bought against sold by value, and a mark for each day either was filed. With filings
+ * still unread (`partial`) it draws the ones that were, and its title says so.
+ */
+function ThirtyDaysCard({ trades, scanned, read, partial }: { trades: InsiderTrade[]; scanned: string; /** Whose filings were read. */ read: string; partial: boolean }) {
+  if (partial && !trades.length) {
+    return (
+      <section aria-label="Insider filings in the last 30 days" className="terminal-panel min-w-0 rounded-panel p-[16px] pt-[12px]">
+        <h2 className="text-body font-[650] text-ink">Insider filings in the last 30 days</h2>
+        <p className="mt-[8px] text-sub text-ink-2"><Sentences plain headline="Some trades may be missing." lines={['Only the filings checked are shown.']} /></p>
+        <p className="mt-[8px] text-xs text-ink-3">{read}</p>
+      </section>
+    );
+  }
+  const { bought, sold, dots, ticks, said } = thirtyDays(scanned, trades);
+  const title = `${trades.length.toLocaleString('en-AU')} insider ${trades.length === 1 ? 'trade' : 'trades'} in ${partial ? 'the filings read' : '30 days'}`;
+  // A side with no trade is left out while filings are unread: US$0 would say there was none.
+  const sides = ([{ name: 'Bought', did: 'bought', slot: BOUGHT, ...bought }, { name: 'Sold', did: 'sold', slot: SOLD, ...sold }] as const).filter(({ count }) => count > 0 || !partial);
+  return (
+    <section aria-label={title} className="terminal-panel min-w-0 rounded-panel p-[16px] pt-[12px]">
+      <h2 className="text-body font-[650] text-ink">{title}</h2>
+      {trades.length ? (
+        <>
+          <p className="mb-[8px] text-xs text-ink-3">By value, then by the day filed</p>
+          {/* Two series colours, never green and red: an insider's sale is not bad news. */}
+          <SplitBar
+            label={sides.map(({ value, did }) => `${usd(value)} ${did}`).join(', ')}
+            parts={sides.map(({ name, value, slot }) => ({ name, share: value, tone: slot }))}
+          />
+          <div className="mt-[8px]">
+            <ChartKeys label="By value" keys={sides.map(({ name, value, slot }) => ({ name, value: usd(value), slot }))} />
+          </div>
+          <DatesLine dots={dots} ticks={ticks} label={said} />
+          <div className="flex flex-wrap items-center gap-x-[12px]">
+            <PinKeys
+              label="By the day filed"
+              kinds={[...(bought.count ? [MARK.buy] : []), ...(sold.count ? [MARK.sell] : [])]}
+              words={{ [MARK.buy]: `${bought.count} bought`, [MARK.sell]: `${sold.count} sold` }}
+            />
+            <span className="text-small text-ink-3">One mark for each day</span>
+          </div>
+        </>
+      ) : null}
+      {partial ? <p className="mt-[8px] text-sub text-ink-2">Some trades may be missing.</p> : null}
+      <p className="mt-[8px] text-xs text-ink-3">{read}</p>
+    </section>
+  );
 }
 
-export function CapitalFlowsView({
-  feed = { status: 'empty' },
-  companies = {},
-  industries = {},
-  read = '',
-}: {
+/**
+ * Insiders and expansion as explore-flows-v3.html draws it: the last 30 days as a bar and a line of days, then the
+ * trades, newest first, each led by its company's price. A row opens to the price with its days marked and the form
+ * itself: a view of its own on a phone, and beside the list on a laptop. Every row is a trade from a stored SEC Form 4.
+ * Expansion has no source, and says so.
+ */
+export function CapitalFlowsView({ feed = { status: 'empty' }, companies = {}, industries = {}, zone = DEFAULT_DAY_ZONE }: {
   feed?: InsiderFeed;
-  /** Company name by ticker, from the scan, for the row's second line. */
+  /** Company name by ticker, from the scan. */
   companies?: Record<string, string>;
   /** Industry by ticker, from the scan list. */
   industries?: Record<string, string>;
-  /** When the filings were scanned, in the reader's zone: "5:35pm, 13 Dec". */
-  read?: string;
+  /** The reader's own zone, so the server and the phone write one read time. */
+  zone?: string;
 }) {
+  const beside = useBeside();
   const [filter, setFilter] = useState('all');
-  const [limit, setLimit] = useState(pageSize);
-  const rows = feed.status === 'ready' ? feed.trades.filter((tx) => filter === 'all' || tx.side === filter) : [];
-  const shown = rows.slice(0, limit);
-  const since = feed.status === 'ready' ? weekOf(feed.scanned) : '';
-  const groups = [
-    { label: 'This week', trades: shown.filter((tx) => tx.filed >= since) },
-    { label: 'Earlier', trades: shown.filter((tx) => tx.filed < since) },
-  ].filter((group) => group.trades.length);
-  // Lyra's own name for a scanned company, else the issuer's name as SEC lists it on the filing.
-  const nameOf = (tx: Trade) => companies[tx.symbol] ?? tx.company;
-  const who = (tx: Trade) => [tx.symbol, nameOf(tx), industries[tx.symbol]].filter(Boolean).join(' · ');
+  const [limit, setLimit] = useState(PAGE);
+  const ready = feed.status === 'ready' ? feed : null;
+  const trades = ready ? tradesOf(ready.trades) : [];
+  const all = rowsOf(trades);
+  const rows = all.filter(({ side }) => filter === 'all' || side === filter);
+  const { opened, open, close, list, view } = useOpenedRow(beside, rows.map(({ id }) => id));
+  const openRow = opened ? all.find(({ id }) => id === opened) : undefined;
+  // A row opened by its address can be further down than the first page, and is on the list beside it.
+  const openAt = rows.findIndex(({ id }) => id === openRow?.id);
+  const shown = rows.slice(0, Math.max(limit, Math.ceil((openAt + 1) / PAGE) * PAGE));
+  const prices = useRowCloses(shown.map(({ symbol }) => symbol));
 
+  const frame = 'mx-auto max-w-3xl space-y-3 pb-28 xl:max-w-none xl:pb-6';
+  const header = (sub: string) => <PageHeader title={TITLE} sub={sub} backHref="/" />;
+  if (feed.status === 'unavailable') {
+    return (
+      <div data-follows-text className={frame}>
+        {header('Could not load')}
+        <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
+        <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
+        <SourceLine words="Insider trades: SEC Form 4, no earlier read kept" href={howItWorks('insiders')} />
+      </div>
+    );
+  }
+  if (!ready) {
+    return (
+      <div data-follows-text className={frame}>
+        {header(SUB)}
+        <Notice headline="No data yet." lines={['Insider and expansion records are not connected.']} />
+        <SourceLine words="Nothing is shown here until it is real" href={howItWorks('insiders')} />
+      </div>
+    );
+  }
+
+  // Lyra's own name for a scanned company, else the issuer's name as SEC lists it on the filing.
+  const nameOf = (symbol: string) => companies[symbol] ?? trades.find((trade) => trade.symbol === symbol && trade.company)?.company;
+  const openedView = (className: string) => openRow ? (
+    <InsiderRowView key={openRow.id} row={openRow} trades={trades} notRead={ready.notReadBySymbol[openRow.symbol] ?? null} name={nameOf(openRow.symbol)} industry={industries[openRow.symbol]} zone={zone} onBack={close} view={view} className={className} />
+  ) : null;
+  if (openRow && !beside) return openedView('mx-auto max-w-3xl pb-28 xl:pb-6');
+
+  const chips = <Chips label="Filter activity" value={filter} options={FILTERS} onChange={(next) => { setFilter(next); setLimit(PAGE); }} />;
+  if (filter === 'expansion') {
+    return (
+      <div data-follows-text className={frame}>
+        {header(SUB)}
+        {chips}
+        <section aria-label="Expansion" className="terminal-panel rounded-panel"><EmptyState icon={File} group="research" line="Expansion has no source yet" /></section>
+        <SourceLine source="Insider trades are on the other tabs" href={howItWorks('insiders')} />
+      </div>
+    );
+  }
+
+  // Percent changes on one scale for the rows on screen, as on Today's scan.
+  const drawn = new Map(shown.flatMap(({ symbol }) => {
+    const line = prices.rows[symbol]?.line;
+    return line && line.length > 1 ? [[symbol, percentFromStart(line)] as const] : [];
+  }));
+  const range = oneScale([...drawn.values()]);
+  const read = readWords(ready.scanned, zone);
+  const checked = ready.partial
+    ? `The scan has complete records for ${ready.covered} of the ${ready.candidates} companies.`
+    : `Filings read for ${ready.covered} of the ${ready.candidates} companies in the Rising names scan`;
+  const priced = shown.some(({ symbol }) => prices.rows[symbol]);
   return (
-    <div className="space-y-[12px]">
-      {feed.status === 'ready' && (
-        <>
-          <div className="terminal-panel rounded-panel p-[16px]">
-            <HeadlineFigure
-              label="Insider trades reported in 30 days"
-              value={String(feed.trades.length)}
-              note={`Filings read for ${feed.covered} of the ${feed.candidates} companies in the Rising names scan`}
-            />
+    <div data-follows-text className={frame}>
+      {header(SUB)}
+      {chips}
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_1fr] xl:items-start xl:gap-[16px]">
+        {openedView(`${OPENED_COLUMN} xl:col-start-2 xl:row-span-2 xl:row-start-1`) ?? (
+          <div className="min-w-0 xl:col-start-2 xl:row-start-1">
+            <ThirtyDaysCard trades={trades} scanned={ready.scanned} partial={ready.partial} read={checked} />
           </div>
-          {feed.partial && <p className="text-xs text-ink-2">Records with incomplete details are excluded.</p>}
-          <Chips label="Filter activity" value={filter} options={filters} onChange={(next) => { setFilter(next); setLimit(pageSize); }} />
-          {filter === 'expansion' ? (
-            <Notice headline="No data yet." lines={['Company expansion records are not connected.']} />
-          ) : rows.length === 0 ? (
-            <p role="status" className="text-sub text-ink-2">No matching trades in the filings Lyra read.</p>
+        )}
+        <div ref={list} className="min-w-0 space-y-3 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          {rows.length === 0 ? (
+            <p role="status" className="text-sub text-ink-2">
+              {ready.partial ? 'No matching trades could be confirmed from the available filings.' : 'No matching trades in the filings Lyra read.'}
+            </p>
           ) : (
             <>
-              {groups.map((group) => (
-                <section key={group.label} aria-label={group.label} className="space-y-[8px]">
-                  <GroupLabel>{group.label}</GroupLabel>
-                  <ul className="terminal-panel rounded-panel px-4">
-                    {group.trades.map((tx, i) => (
-                      <li key={`${filter}-${tx.url}-${i}`} className="border-b border-line last:border-b-0">
-                        <details className="group">
-                          <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-[12px] py-[8px] [&::-webkit-details-marker]:hidden">
-                            <TickerLogo symbol={tx.symbol} companyName={nameOf(tx)} size={36} drawn />
-                            {/* A word is never broken: where the longest one does not fit beside the amount, the amount goes under. */}
-                            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-[12px]">
-                              <span className="min-w-min flex-1">
-                                <span className="block text-body font-semibold text-ink">{insiderWord(tx.role)} {tx.side === 'buy' ? 'bought' : 'sold'}</span>
-                                <span className="block break-words text-xs text-ink-3">{who(tx)}</span>
-                              </span>
-                              <span className="ml-auto shrink-0 text-right font-mono tabular-nums">
-                                {/* Green for a purchase and red for a sale, with the word in the row's title as well. */}
-                                <span className={`block text-body font-semibold ${tx.side === 'buy' ? 'text-positive' : 'text-negative-soft'}`}>
-                                  US{formatCompactCurrency(tx.value_usd)}
-                                </span>
-                                <span className="block font-sans text-xs text-ink-3">Filed {day.format(new Date(tx.filed))}</span>
-                              </span>
-                            </div>
-                            <ChevronDown aria-hidden size={16} className="shrink-0 text-ink-3 group-open:rotate-180" />
-                          </summary>
-                          <div className="mb-[12px] grid gap-[6px] rounded-control bg-ground p-[12px] text-sub text-ink">
-                            {insiderRoleLine(tx.role) && <p>{insiderRoleLine(tx.role)}</p>}
-                            <p>Filed {date.format(new Date(tx.filed))}</p>
-                            <p>{tx.date ? `Traded ${date.format(new Date(tx.date))}` : 'Trade date not recorded'}</p>
-                            <p>{formatShares(tx.shares)} shares at US${price.format(tx.price_usd)}</p>
-                            <p>Trade value US{formatCurrency(tx.value_usd)}</p>
-                            <SourceLink name="SEC EDGAR Form 4" href={tx.url} readAt={tx.readAt} className="max-w-full flex-wrap !text-xs" />
-                            {!tx.readAt && <p className="text-xs text-ink-3">Source read time not recorded.</p>}
-                          </div>
-                        </details>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-              {limit < rows.length && (
-                <Action quiet wide onClick={() => setLimit(limit + pageSize)}>Show more trades</Action>
-              )}
+              <LinedList title="Newest first" lines drawn={drawn.size > 0} range={range}>
+                {shown.map((row) => {
+                  const price = prices.rows[row.symbol]?.price;
+                  const did = didWords(row);
+                  return (
+                    <TickerRow
+                      key={row.id}
+                      symbol={row.symbol}
+                      note={whoWords(row)}
+                      value={price?.value}
+                      sub={price?.sub}
+                      subTone={price?.tone ?? 'flat'}
+                      spark={<LineRoom values={drawn.get(row.symbol)} range={range} />}
+                      reasons={[{ short: did, long: did, pin: MARK[row.side] }]}
+                      picked={row.id === openRow?.id}
+                      onOpen={() => open(row.id)}
+                    />
+                  );
+                })}
+              </LinedList>
+              {prices.status === 'failed' ? <p role="status" className="text-xs text-ink-3">{shown.some(({ symbol }) => prices.rows[symbol]) ? 'Some prices could not be read just now.' : 'Prices could not be read just now.'}</p> : null}
+              <RetryPrices again={prices.again} />
+              {shown.length < rows.length ? <Action quiet wide onClick={() => setLimit(shown.length + PAGE)}>Show more trades</Action> : null}
             </>
           )}
-          <SourceLine words={`Insider trades: SEC Form 4${read ? `, scanned ${read}` : ''} · US dollars`} href={howItWorks('insiders')} />
-        </>
-      )}
-      {feed.status === 'unavailable' && (
-        <>
-          <Notice kind="trouble" headline="This page did not load." lines={['Nothing is shown rather than something out of date.']} />
-          <Action quiet wide onClick={() => window.location.reload()}>Try again</Action>
-          <SourceLine words="Insider trades: SEC Form 4, no earlier read kept" href={howItWorks('insiders')} />
-        </>
-      )}
-      {feed.status === 'empty' && (
-        <>
-          <Notice headline="No data yet." lines={['Insider and expansion records are not connected.']} />
-          <SourceLine words="Nothing is shown here until it is real" href={howItWorks('insiders')} />
-        </>
-      )}
+        </div>
+        {openRow ? null : (
+          <div className="min-w-0 xl:col-start-2 xl:row-start-2">
+            <SourceLine source={`Insider trades: SEC Form 4, by the day filed${read ? `, scanned ${read}` : ''}${priced ? ' · Prices: Yahoo Finance' : ''}`} href={howItWorks('insiders')} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

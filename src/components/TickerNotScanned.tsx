@@ -8,6 +8,7 @@ import { Sentences } from '@/components/Sentences';
 import { SourceLink } from '@/components/SourceLink';
 import { HeadlineFigure, ICON, ListCard, PlainRow, SourceLine, kitLabelClass } from '@/components/ScreenKit';
 import { endedListing } from '@/lib/ended-listings';
+import { MOVE_FROM, moveOf } from '@/lib/day-move';
 import { dayInWords } from '@/lib/local-day';
 import { HOURLY_SCREEN_LINES, ONCE_A_DAY_PRICES } from '@/lib/bar-basis';
 import type { DailyScore } from '@/lib/daily-scores';
@@ -15,12 +16,15 @@ import { formatSharePrice, statusLabel } from '@/lib/format';
 import type { MarketQuote } from '@/lib/market/quote';
 import { OwnedNotScored, type OwnedLine } from '@/components/OwnedNotScored';
 import { NotScannedPrice, type Lookup } from '@/components/NotScannedPrice';
+import { SuppliersAndCustomers } from '@/components/tickers/SuppliersAndCustomers';
 import { ScoreLabel } from '@/components/track-record/ScoreLabel';
 import { getSmallCapCompanies } from '@/lib/world-radar';
 
 /** The price card's figure when the server read one: the exchange's own quote, never a score. */
 interface KnownPrice {
   figure: string;
+  /** Its move from the close before, when the source gave one. */
+  move?: ReturnType<typeof moveOf>;
   when: ReactNode;
   source: string;
   /** The original quote page (row 525); absent for a source with no public page. */
@@ -47,6 +51,8 @@ export function TickerNotScanned({
   daily: read,
   coverage,
   listedName = null,
+  chart,
+  doing,
 }: {
   symbol: string;
   /**
@@ -68,6 +74,10 @@ export function TickerNotScanned({
   coverage?: ReactNode;
   /** The company's name when Lyra's weekly list holds it by name alone, so the page says what is not known. */
   listedName?: string | null;
+  /** The chart of its daily closes, under the price (NotScannedChart). */
+  chart?: ReactNode;
+  /** "How it is doing", under the price card: the card a scored stock has. */
+  doing?: ReactNode;
 }) {
   const clean = symbol.trim().toUpperCase();
   const daily = read === 'unread' ? undefined : read;
@@ -97,11 +107,13 @@ export function TickerNotScanned({
         </Link>
         {known ? (
           <section aria-label="Price" data-testid="ticker-price" className="terminal-panel rounded-panel p-[16px]">
-            <HeadlineFigure label="Price" value={known.figure} />
+            <HeadlineFigure label="Price" value={known.figure} lines={known.move ? [{ ...known.move, words: MOVE_FROM }] : []} />
             <p className="mt-1 text-xs text-ink-3">{known.when}</p>
             {known.href ? <SourceLink name={known.source} href={known.href} className="mt-[8px]" /> : null}
+            {chart}
           </section>
         ) : null}
+        {known ? doing : null}
         {!known && !retired && !notFound ? <NotScannedPrice symbol={clean} accountLots={accountLots} initial={priceRead} saysNoScore={!read} /> : null}
       </div>
 
@@ -133,7 +145,7 @@ export function TickerNotScanned({
               ) : read === 'unread' ? (
                 <>The score for {clean} could not be read just now.</>
               ) : priced ? (
-                <>Price only for {clean}. Lyra has no score, RSI or chart for this listing.</>
+                <>Price only for {clean}. Lyra has no score or RSI for this listing.</>
               ) : (
                 <>Lyra has no score, RSI or chart for {clean}.</>
               )}
@@ -154,6 +166,8 @@ export function TickerNotScanned({
           {ended ? <SourceLink name={ended.source.name} href={ended.source.url} className="-ml-2 flex" /> : null}
         </section>
         {!retired && <OwnedNotScored symbol={clean} accountLots={accountLots} saysNoScore={!read} />}
+        {/* Only under a company Lyra can name: a typing slip has no suppliers to speak of. */}
+        {company ? <SuppliersAndCustomers symbol={clean} companyName={company} /> : null}
       </div>
 
       {!priced ? (
@@ -198,6 +212,7 @@ function knownPrice(symbol: string, asxClose: MarketQuote | null | undefined, re
   const source = read.source ?? 'Yahoo Finance';
   return {
     figure: formatSharePrice(read.price, read.currency),
+    move: moveOf(symbol, read),
     when: read.sessionDate ? `Exchange close, ${dayInWords(read.sessionDate)}` : read.asOf ? <>Market price at <LocalTime iso={read.asOf} /></> : 'Price date unavailable',
     source,
     href: source === 'EODHD' ? null : `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}`,

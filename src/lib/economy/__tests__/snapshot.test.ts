@@ -88,6 +88,27 @@ describe('getEconomySnapshot', () => {
     expect(gdp.provenance).toBe('live');
   });
 
+  it('gives a chart the change over a year at every quarter it can, ending on the figure itself, and only when a page asks for charts', async () => {
+    const routes = {
+      'M2.GPM.20.AUS.Q': sdmxSeries([['2026-Q1', 0.3], ['2026-Q2', 0.4]]),
+      // 2025-Q4 missing on purpose: the year to it cannot be worked out, and is left out rather than filled in.
+      'M1.GPM.20.AUS.Q': sdmxSeries([['2024-Q4', 670000], ['2025-Q1', 679519], ['2025-Q2', 684822], ['2025-Q3', 688271], ['2026-Q1', 696539], ['2026-Q2', 699461]]),
+    };
+    const gdp = async (charts: boolean) => (await getEconomySnapshot({ useCache: false, sleep: noSleep, charts, fetchImpl: router(routes) })).indicators.find((i) => i.id === 'gdp')!;
+    const drawn = await gdp(true);
+    expect(drawn.lineHistory).toEqual([{ period: '2026-Q1', value: 2.5 }, { period: '2026-Q2', value: 2.14 }]);
+    expect(drawn.lineHistory!.at(-1)!.value).toBe(drawn.annual);
+    expect((await gdp(false)).lineHistory).toBeUndefined();
+  });
+
+  it('gives a chart of a daily figure the last reading of each month and the newest day, each as published', async () => {
+    const csv = `Title,Australian dollar\nSeries ID,FXRUSD\n29-Oct-2026,0.6510\n30-Oct-2026,0.6520\n27-Nov-2026,0.6480\n30-Nov-2026,0.6470\n16-Dec-2026,0.6425\n17-Dec-2026,0.6403\n`;
+    const snap = await getEconomySnapshot({ useCache: false, sleep: noSleep, charts: true, fetchImpl: router({ 'f11.1': csv }) });
+    const dollar = snap.indicators.find((i) => i.id === 'dollar')!;
+    expect(dollar).toMatchObject({ value: 0.6403, period: '2026-12-17' });
+    expect(dollar.lineHistory).toEqual([{ period: '2026-10-30', value: 0.652 }, { period: '2026-11-30', value: 0.647 }, { period: '2026-12-17', value: 0.6403 }]);
+  });
+
   it('marks every series it could not fetch unavailable, with NaN - and still returns', async () => {
     const snap = await getEconomySnapshot({ useCache: false, sleep: noSleep, fetchImpl: router({}) });
     // Every registry row plus the derived real-wage figure.

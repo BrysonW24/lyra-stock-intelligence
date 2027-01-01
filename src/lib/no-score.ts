@@ -40,3 +40,8 @@ export function noScoreSentence(symbol: string, { why, day }: NoScore): string {
     ? `Lyra scanned ${symbol} ${when}, but there was not enough data for a score.`
     : `Lyra could not score ${symbol} ${when}.`;
 }
+
+/** A scanned company whose last price is too old for a row: never one Lyra does not scan. "Lyra has had no new price for WOLF since Tue 8 Dec." */
+export function noNewPriceSentence({ symbol, priceDay }: { symbol: string; priceDay: string | null }): string {
+  return priceDay ? `Lyra has had no new price for ${symbol} since ${dayLabel(priceDay)}.` : `Lyra has no new price for ${symbol}.`;
+}

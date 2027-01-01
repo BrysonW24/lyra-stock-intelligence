@@ -2,7 +2,7 @@
 
 import { priceDaysWords, priceSources, priceStampOf, sharedCloseDay, type PriceStamp } from '@/lib/price-as-of';
 import { useEffect, useId, useState, useMemo, type ReactNode } from 'react';
-import { Clock, PieChart, Trophy } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { changesMoney, tradeCurrency } from '@/lib/symbols';
 import type { PortfolioHolding, SignalRow } from '@/types/scanner';
 import {
@@ -15,11 +15,18 @@ import {
 import { currencySign, formatNumber, formatPercent, formatSharePrice, formatWholeMoney, toneClass } from '@/lib/format';
 import { dayInWords, localDayIso } from '@/lib/local-day';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
-import { EmptyState, ListCard, Notice, PlainRow, SourceLine, Tag, TextAction } from '@/components/ScreenKit';
+import { addMonths } from '@/lib/goal';
+import { monthWords } from '@/lib/goal-chart';
+import { EmptyState, HeadlineFigure, ICON, Notice, SourceLine, Tag, TextAction } from '@/components/ScreenKit';
 import { CurrencyNotSet } from '@/components/CurrencyNotSet';
-import { OpeningRow } from '@/components/ScreenKitForms';
+import { MoveBars } from '@/components/ScreenKitCharts';
+import { OpeningRow, PageHeader, SpanSwitch } from '@/components/ScreenKitForms';
+import { PlanLine, RangeBar } from '@/components/ScreenKitPlan';
+import { PriceChart } from '@/components/ScreenKitPrice';
+import { priceMarks } from '@/components/tickers/candles';
 import { useSoloQuotes } from '@/lib/use-solo-quotes';
 import { readMeasuredWinRate, type MeasuredWinRate } from '@/lib/measured-win-rate';
+import type { WhatIfStart } from '@/lib/trading/paper-bot-link';
 import {
   loadLocalHoldings,
   PORTFOLIO_CHANGED_EVENT,
@@ -35,6 +42,8 @@ interface SimulationLabProps {
   soloMode?: boolean;
   /** The currency the signed-in reader saved; null when none is saved, left out when nobody is signed in. Never assumed to be US dollars. */
   baseCurrency?: string | null;
+  /** The company the page's address named. It opens on that one, with its price where that is in the reader's currency. */
+  start?: WhatIfStart;
 }
 
 /** An amount in its currency, or a plain number when the reader has saved none. */
@@ -87,16 +96,20 @@ export function scenarioWords(move: number, stopPct: number, targetPct: number):
   return '';
 }
 /**
- * A scenario row says how it ends only where it reaches the trade's stop or target, as drawn ("-$160 at the
- * stop"). Past one, the figure stands only for a trade still held: a filled stop would have ended it sooner.
+ * How an outcome ends, in the card's second line, as practice-simulation-b-v3.html draws it ("The bear case ends at
+ * your stop"). A stop sells, so an outcome at or past it loses what the stop loses. One past the target is drawn at
+ * its own figure, so it says it is a trade still held. Null for an outcome that reaches neither.
  */
-export function scenarioEnd(move: number, stopPct: number, targetPct: number): string {
+export function outcomeEnd(name: string, move: number, stopPct: number, targetPct: number): string | null {
   const words = scenarioWords(move, stopPct, targetPct);
-  if (words.startsWith('past ')) return `if held ${words}`;
-  return words.startsWith('at ') ? words : '';
+  if (words.endsWith('the stop') && words !== 'above the stop') return `The ${name} case ends at your stop`;
+  return words === 'past the target' ? `The ${name} case is held past your target` : null;
 }
 /** A move as drawn: "+25%", "0%", "-12%", with no trailing zeros. */
 const signedMove = (move: number) => `${move > 0 ? '+' : ''}${Number(move.toFixed(2))}%`;
+
+/** Fifty years. Every month is worked out and drawn, and far past this the page could not hold them. */
+const MOST_MONTHS = 600;
 
 function ScenarioNumber({ value, onAccept, labelId, min, max, whole = false, emptyAtZero = false }: {
   labelId: string;
@@ -163,7 +176,7 @@ function ScenarioNumber({ value, onAccept, labelId, min, max, whole = false, emp
   );
 }
 
-export function SimulationLab({ portfolio, signals, soloMode = false, baseCurrency }: SimulationLabProps) {
+export function SimulationLab({ portfolio, signals, soloMode = false, baseCurrency, start }: SimulationLabProps) {
   const [activePortfolio, setActivePortfolio] = useState(portfolio);
   // Empty means the reader has saved none: amounts are plain numbers and the page says so. Nobody signed in
   // (the example tour, built on US-listed names) shows its examples in US dollars.
@@ -171,11 +184,12 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const [activeCurrency, setActiveCurrency] = useState(opensIn);
   // A signed-in reader opens on a name they hold in their own currency. With none it is AMD, whose price is
   // filled in only for a US dollar reader: 512.84 read as A$ was a wrong figure (Lyra-comms, 21 Dec).
-  const opensOn = (baseCurrency === undefined ? undefined : portfolio.find((h) => !h.retired && priceIn(opensIn, h.symbol, signals, portfolio) > 0)?.symbol) ?? EXAMPLE_TICKER;
+  const named = start?.symbol;
+  const opensOn = named ?? (baseCurrency === undefined ? undefined : portfolio.find((h) => !h.retired && priceIn(opensIn, h.symbol, signals, portfolio) > 0)?.symbol) ?? EXAMPLE_TICKER;
   // Input state
   const [availableCash, setAvailableCash] = useState(5000);
   // Solo's book and currency are read in the browser, so it starts empty rather than on a name it may not keep.
-  const [ticker, setTicker] = useState(soloMode ? '' : opensOn);
+  const [ticker, setTicker] = useState(soloMode ? (named ?? '') : opensOn);
   const [tradeAmount, setTradeAmount] = useState(2000);
   const [entryPrice, setEntryPrice] = useState(() => (soloMode ? 0 : priceIn(opensIn, opensOn, signals, portfolio)));
   const [stopPercent, setStopPercent] = useState(6);
@@ -190,8 +204,8 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   // Scenario customization
   const [bullMovePercent, setBullMovePercent] = useState(20);
   const [bearMovePercent, setBearMovePercent] = useState(-15);
-  // More opens the eight boxes after the drawing's first four. "Example numbers" shows while the starting
-  // values are untouched, as the mockup says it.
+  // More boxes opens the eight after the drawing's first four. "Example" shows beside the page's name while the
+  // starting values are untouched, as drawn.
   const [more, setMore] = useState(false);
   const [touched, setTouched] = useState(false);
   const accept = (set: (value: number) => void) => (value: number) => {
@@ -251,7 +265,11 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
     const firstSignal = first
       ? signals.find((signal) => signal.symbol === first.symbol)
       : undefined;
-    if (first) {
+    if (named) {
+      setTicker(named);
+      // Solo's scan is a sample until it has read one: a sample price is never put in the box.
+      setEntryPrice(priceIn(accountCurrency, named, signals.filter((signal) => !signal.sample), []));
+    } else if (first) {
       setTicker(first.symbol);
       const quoteCurrency = tradeCurrency(first.symbol);
       setEntryPrice(
@@ -276,7 +294,7 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
         refreshCash,
       );
     };
-  }, [signals, soloMode]);
+  }, [signals, soloMode, named]);
   const unit = activeCurrency ? ` (${activeCurrency})` : '';
   const cur = (value: number) =>
     Number.isFinite(value) ? money(value, activeCurrency) : '-';
@@ -381,29 +399,46 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
   const signedWhole = (value: number) => `${Math.round(value) > 0 ? '+' : ''}${whole(value)}`;
   const months = compoundingData.length - 1;
   const finalBalance = compoundingData[months]?.endBalance ?? availableCash;
-  // The kit never wraps a row's value: past seven characters ("+$500,000") the words that end an outcome join
-  // its price line, or the row's name is squeezed to a column of letters at 320.
-  const endsBeside = scenarios.every((s) => signedWhole(s.pnlDollar).length <= 7);
-  // Over 100% it keeps a decimal, so "100% of cash" is not said beside "Larger than your cash".
-  const weight = analysis.riskReward.positionWeightPercent;
+  const weight = formatPercent(analysis.riskReward.positionWeightPercent, 0);
   const shares = analysis.sizing.shares.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const shareWords = `${shares} ${shares === '1' ? 'share' : 'shares'}`;
+  // As drawn: a trade the cash typed cannot pay for has no picture, only what is wrong.
+  const tooLarge = scenarioReady && tradeAmount > availableCash;
+  const { riskDollar, rewardDollar, riskRewardRatio } = analysis.riskReward;
+  const { stopPrice, targetPrice } = analysis.sizing;
+  // One decimal, as Plan a trade says the same figure. With none, the words under it say what is missing.
+  const noRatio = riskRewardRatio !== null ? undefined
+    : costsUseUpTarget ? 'Costs use up the target'
+    : !hasStop && !hasTarget ? 'Add a stop and a target'
+    : hasStop ? 'Add a target' : 'Add a stop';
+  const lossWords = signedWhole(-riskDollar);
+  const gainWords = signedWhole(rewardDollar);
+  const lineLabel = [
+    `${symbol} bought at ${cur(entryPrice)}.`,
+    hasStop ? `Stop ${Number(stopPercent.toFixed(2))}% under at ${cur(stopPrice)}: ${lossWords}.` : 'No stop set.',
+    hasTarget ? `Target ${Number(targetPercent.toFixed(2))}% over at ${cur(targetPrice)}: ${gainWords}.` : 'No target set.',
+  ].join(' ');
+  // A stop sells, so an outcome at or past it loses what the stop loses and ends at the stop's price.
+  const outcomes = scenarios.map((scenario, place) => {
+    const name = ['Bull', 'Base', 'Bear'][place]!;
+    const end = outcomeEnd(name.toLowerCase(), scenario.priceMove, stopPercent, targetPercent);
+    const stopped = end?.endsWith('your stop') ?? false;
+    return { name, end, move: scenario.priceMove, money: stopped ? -riskDollar : scenario.pnlDollar, price: stopped ? stopPrice : scenario.resultPrice };
+  });
+  const needed = winRateAnalysis?.requiredWinRatePercent ?? null;
 
   return (
-    <div className="space-y-3 pb-20 md:pb-0">
-      {!touched && (
-        <p className="flex flex-wrap items-center gap-2">
-          <Tag kind="caution">Example numbers</Tag>
-          <span className="text-sub text-ink-3">Change them to your own.</span>
-        </p>
-      )}
-      {/* Two columns from a wide screen: the form left, what it works out right. */}
-      <section className="grid gap-3 xl:grid-cols-[360px_1fr]">
-        <aside className="terminal-panel h-fit rounded-panel p-3">
+    <div data-follows-text className="space-y-3 pb-20 md:pb-0">
+      <PageHeader title="What-if tests" sub="Pretend money. Sums from what you type." tag={touched ? undefined : 'Example'} />
+      {start?.fromAsk && ticker === start.symbol ? <p className="px-1"><Tag kind="plain">From Ask</Tag></p> : null}
+      {/* One column on a phone: the boxes, the pictures, then the rest. On a wide screen the pictures are on the right. */}
+      <div className="grid items-start gap-3 xl:grid-cols-[360px_minmax(0,1fr)] xl:grid-rows-[auto_1fr]">
+        <section aria-label="Your numbers" className="min-w-0">
           {!activeCurrency && (soloMode || baseCurrency === null) && (
             <div className="mb-3"><CurrencyNotSet leftOut="Amounts here are plain numbers, not in any currency." /></div>
           )}
-          {/* The drawing's first four; the two results at the top of the page read the cash, stop and target. */}
-          <div className="grid grid-cols-2 items-end gap-2">
+          {/* The drawing's first four; the price line reads the cash, stop and target. */}
+          <div data-stack className="grid grid-cols-2 items-start gap-2">
             {field('simulation-ticker', 'Ticker', (
               <input
                 type="text"
@@ -413,20 +448,25 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
                 className="min-h-11 min-w-0 w-full rounded-control border border-line-strong bg-panel px-3 text-body tabular-nums text-ink-title outline-none focus:border-blue-focus/50 focus:ring-1 focus:ring-blue-focus/30"
               />
             ))}
-            {field('simulation-available-cash', 'Cash', <ScenarioNumber labelId="simulation-available-cash" value={availableCash} onAccept={accept(setAvailableCash)} min={0} />)}
+            {field('simulation-available-cash', 'Cash', (
+              <>
+                <ScenarioNumber labelId="simulation-available-cash" value={availableCash} onAccept={accept(setAvailableCash)} min={0} />
+                {tooLarge && <span className="text-small text-ink-3">Less than one trade needs</span>}
+              </>
+            ))}
             {field('simulation-stop-loss', 'Stop loss %', <ScenarioNumber labelId="simulation-stop-loss" value={stopPercent} onAccept={accept(setStopPercent)} min={0} />)}
             {field('simulation-target-profit', 'Target %', <ScenarioNumber labelId="simulation-target-profit" value={targetPercent} onAccept={accept(setTargetPercent)} min={0} />)}
           </div>
-          <div id="simulation-more" className={more ? 'mt-2 grid grid-cols-2 items-end gap-2' : 'hidden'}>
+          <div id="simulation-more" data-stack className={more ? 'mt-2 grid grid-cols-2 items-start gap-2' : 'hidden'}>
             {/* Not drawn, and kept: the price and the amount are what the sizing reads. */}
             {field('simulation-entry-price', 'Entry price', <ScenarioNumber labelId="simulation-entry-price" value={entryPrice} onAccept={accept(setEntryPrice)} min={0} emptyAtZero />)}
             {field('simulation-trade-amount', 'Trade amount', <ScenarioNumber labelId="simulation-trade-amount" value={tradeAmount} onAccept={accept(setTradeAmount)} min={0} />)}
             {field('simulation-holding-period', 'Holding days', <ScenarioNumber labelId="simulation-holding-period" value={holdingPeriodDays} onAccept={accept(setHoldingPeriodDays)} whole min={1} />)}
+            {field('simulation-assumed-win-rate', 'Win rate %', <ScenarioNumber labelId="simulation-assumed-win-rate" value={winRateAssumption} onAccept={accept(setWinRateAssumption)} min={0} max={100} />)}
             {field('simulation-bull-move', 'Bull move %', <ScenarioNumber labelId="simulation-bull-move" value={bullMovePercent} onAccept={accept(setBullMovePercent)} />)}
             {field('simulation-bear-move', 'Bear move %', <ScenarioNumber labelId="simulation-bear-move" value={bearMovePercent} onAccept={accept(setBearMovePercent)} />)}
             {field('simulation-monthly-target', 'Monthly target %', <ScenarioNumber labelId="simulation-monthly-target" value={monthlyTargetPercent} onAccept={accept(setMonthlyTargetPercent)} min={0} />)}
-            {field('simulation-number-of-months', 'Months', <ScenarioNumber labelId="simulation-number-of-months" value={numberOfTrades} onAccept={accept(setNumberOfTrades)} whole min={1} />)}
-            {field('simulation-assumed-win-rate', 'Win rate %', <ScenarioNumber labelId="simulation-assumed-win-rate" value={winRateAssumption} onAccept={accept(setWinRateAssumption)} min={0} max={100} />)}
+            {field('simulation-number-of-months', 'Months', <ScenarioNumber labelId="simulation-number-of-months" value={numberOfTrades} onAccept={accept(setNumberOfTrades)} whole min={1} max={MOST_MONTHS} />)}
           </div>
           {rateNote && (
             <p role="note" className={more ? 'mt-2 text-xs leading-snug text-accent' : 'hidden'}>
@@ -443,13 +483,14 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
             onClick={() => setMore((open) => !open)}
             aria-expanded={more}
             aria-controls="simulation-more"
-            className="mt-1 min-h-11 min-w-11 text-left text-sm text-blue-info"
+            className="terminal-panel mt-3 flex min-h-[52px] w-full items-center justify-between gap-3 rounded-panel px-4 text-left text-body font-semibold text-ink"
           >
-            {more ? 'Less' : 'More'}
+            {more ? 'Fewer boxes' : 'More boxes'}
+            <ChevronDown aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className={`shrink-0 text-ink-3 transition-transform ${more ? 'rotate-180' : ''}`} />
           </button>
-        </aside>
+        </section>
 
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           {!scenarioReady ? (
             <div className="terminal-panel rounded-panel">
               <EmptyState
@@ -464,180 +505,181 @@ export function SimulationLab({ portfolio, signals, soloMode = false, baseCurren
                     : undefined}
               />
             </div>
+          ) : tooLarge ? (
+            <Notice kind="caution" headline="Larger than your cash" lines={['This trade needs money you have not entered.', 'No picture is drawn until it fits.']} />
           ) : (
             <>
-              {/* The two results a reader looks for first, the largest figures on the page. */}
-              <section aria-label="If the trade ends at its target or its stop" className="grid grid-cols-2 gap-2">
-                {[
-                  // With no target or no stop there is only the cost, which is not what hitting one would make or lose.
-                  hasTarget
-                    ? ['If it hits the target', signedWhole(analysis.riskReward.rewardDollar), toneClass(analysis.riskReward.rewardDollar), `${formatPercent((analysis.riskReward.rewardDollar / availableCash) * 100)} of cash`]
-                    : ['If it hits the target', 'n/a', 'text-ink-3', 'No target set'],
-                  hasStop
-                    ? ['If it hits the stop', signedWhole(-analysis.riskReward.riskDollar), toneClass(-1), `${formatPercent(analysis.riskReward.riskPercent)} of cash`]
-                    : ['If it hits the stop', 'n/a', 'text-ink-3', 'No stop set'],
-                ].map(([label, value, tone, share]) => (
-                  <div className="terminal-panel min-w-0 rounded-panel p-3" key={label}>
-                    <p className="text-small text-ink-3">{label}</p>
-                    {/* A figure never splits: past eight characters ("+US$1,250") it steps down a size to fit a 320 tile, and past eleven ("+US$1,000,000") one more. */}
-                    <p className={`numeric mt-[2px] whitespace-nowrap font-mono ${value.length > 11 ? 'text-small' : value.length > 8 ? 'text-body' : 'text-title'} font-bold tabular-nums ${tone}`}>{value}</p>
-                    <p className="text-small text-ink-3">{share}</p>
-                  </div>
-                ))}
+              <section aria-label="Reward to risk" className="terminal-panel rounded-panel px-4 pb-[12px] pt-[12px]">
+                <HeadlineFigure label="Reward to risk" value={riskRewardRatio === null ? 'None' : `${Number(riskRewardRatio.toFixed(1))} to 1`} sub={noRatio} note={`${shareWords} of ${symbol} · ${weight} of your cash`} />
+                <div className="mt-[12px]">
+                  <PlanLine
+                    buy={{ price: entryPrice, text: cur(entryPrice) }}
+                    stop={hasStop ? { price: stopPrice, text: signedMove(-stopPercent) } : null}
+                    target={hasTarget ? { price: targetPrice, text: signedMove(targetPercent) } : null}
+                    loss={lossWords}
+                    gain={gainWords}
+                    gainIsLoss={rewardDollar < 0}
+                    label={lineLabel}
+                  />
+                </div>
+              </section>
+
+              <section aria-label="Three outcomes" className="terminal-panel rounded-panel px-4 pb-[12px]">
+                <h2 className="pb-[4px] pt-[12px] text-body font-[650] text-ink">Three outcomes</h2>
+                {outcomes.map(({ name, end }) => (end ? <p key={name} className="text-small text-ink-3">{end}</p> : null))}
+                <div className="mt-[8px]">
+                  <MoveBars
+                    words
+                    whole
+                    label="What each outcome makes or loses"
+                    rows={outcomes.map(({ name, move, money: made }) => ({ name: `${name} ${signedMove(move)}`, value: made, text: signedWhole(made), plain: Math.round(made) === 0 }))}
+                  />
+                </div>
               </section>
 
               <p className="text-small text-ink-3">{`Every result counts about ${cur(analysis.sizing.tradeCost)} to buy and sell.`}</p>
               {paysToChange === null && (
                 <p className="text-small text-ink-2">{`No currency cost is counted: Lyra can't tell which currency ${symbol} is priced in.`}</p>
               )}
-
-              {/* Bull, base and bear in that order, each with the price it ends at. A row says how it ends only
-                  where it reaches the stop or target. */}
-              <ListCard title="Three outcomes">
-                {scenarios.map((s, i) => {
-                  const end = scenarioEnd(s.priceMove, stopPercent, targetPercent);
-                  return (
-                    <PlainRow
-                      key={s.label}
-                      name={`${['Bull', 'Base', 'Bear'][i]} · ${signedMove(s.priceMove)}`}
-                      value={endsBeside && end ? `${signedWhole(s.pnlDollar)} ${end}` : signedWhole(s.pnlDollar)}
-                      second={!endsBeside && end ? `${cur(s.resultPrice)} ${end}` : cur(s.resultPrice)}
-                      tone={Math.round(s.pnlDollar) > 0 ? 'up' : Math.round(s.pnlDollar) < 0 ? 'down' : 'flat'}
-                    />
-                  );
-                })}
-              </ListCard>
             </>
           )}
+        </div>
 
-          {/* The rest of what the numbers work out, each one row that opens in place. Its figure sits under the
-              name, never clamped, so no number is cut short on a phone. */}
-          <ul className="terminal-panel rounded-panel px-4">
+        {!tooLarge && (
+          <section aria-label="Win rate, size and compounding" className="terminal-panel min-w-0 rounded-panel px-4">
             {scenarioReady && (
-              <OpeningRow
-                name="Position size"
-                icon={PieChart}
-                preview={`${shares} shares · ${formatPercent(weight, weight > 100 ? 1 : 0)} of cash`}
-              >
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-1.5 min-[400px]:grid-cols-3">
-                    {[
-                      ['Shares', formatNumber(analysis.sizing.shares, 2), 'text-ink-title'],
-                      ['Stop price', cur(analysis.sizing.stopPrice), 'text-negative'],
-                      ['Target price', cur(analysis.sizing.targetPrice), 'text-positive'],
-                    ].map(([label, value, tone]) => (
-                      <div key={label}>
-                        <p className="text-xs font-medium text-ink-2">{label}</p>
-                        <p className={`numeric mt-1 break-words font-mono text-body font-semibold [overflow-wrap:anywhere] ${tone}`}>{value}</p>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                    {[
-                      [`Risk ${unit}`, hasStop ? cur(analysis.riskReward.riskDollar) : 'n/a', hasStop ? toneClass(-1) : 'text-ink-3'],
-                      [`Reward ${unit}`, hasTarget ? cur(analysis.riskReward.rewardDollar) : 'n/a', hasTarget ? toneClass(analysis.riskReward.rewardDollar) : 'text-ink-3'],
-                      ['R:R ratio', analysis.riskReward.riskRewardRatio === null ? 'n/a' : formatNumber(analysis.riskReward.riskRewardRatio, 2), 'text-ink-title'],
-                      ['Risk % capital', hasStop ? formatPercent(analysis.riskReward.riskPercent) : 'n/a', hasStop ? toneClass(-1) : 'text-ink-3'],
-                    ].map(([label, value, tone]) => (
-                      <div key={label}>
-                        <p className="text-xs font-medium text-ink-2">{label}</p>
-                        <p className={`numeric mt-1 break-words font-mono text-body font-semibold [overflow-wrap:anywhere] ${tone}`}>{value}</p>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      ['Position weight (share of your cash)', formatPercent(analysis.riskReward.positionWeightPercent, 1), 'text-ink-title'],
-                      ['Total portfolio exposure', formatPercent(analysis.exposure.totalExposureAfterTrade, 1), 'text-blue-focus'],
-                      ['Available capital', cur(availableCash), 'text-ink'],
-                      ['Holdings in your book', activePortfolio.length.toString(), 'text-ink'],
-                    ].map(([label, value, tone]) => (
-                      <div key={label}>
-                        <p className="text-xs font-medium text-ink-2">{label}</p>
-                        <p className={`numeric mt-1 break-words font-mono text-body font-semibold [overflow-wrap:anywhere] ${tone}`}>{value}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </OpeningRow>
-            )}
-            {scenarioReady && (
-              <OpeningRow
-                name="Win rate needed"
-                icon={Trophy}
-                group="discover"
-                preview={winRateAnalysis ? `${formatPercent(winRateAnalysis.requiredWinRatePercent, 0)} to break even` : costsUseUpTarget ? 'Costs use up the target' : 'Needs a stop and a target'}
-              >
-                {winRateAnalysis ? (
+              <div className="border-b border-line py-[12px]">
+                {needed !== null ? (
+                  <RangeBar
+                    head={{ name: 'Win rate needed to break even', figure: formatPercent(needed, 0) }}
+                    fills={[{ name: 'Needed', share: needed / 100, tone: 'own' }]}
+                    mark={{ at: winRateAssumption / 100, name: `Your assumed win rate: ${Number(winRateAssumption.toFixed(2))}%` }}
+                    label={`This trade breaks even when ${formatPercent(needed, 0)} of trades like it win, and you assumed ${Number(winRateAssumption.toFixed(2))}%.`}
+                  />
+                ) : (
                   <>
-                    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                      {[
-                        [`At the target ${unit}`, cur(winRateAnalysis.avgWinDollar), toneClass(1)],
-                        [`At the stop ${unit}`, cur(-winRateAnalysis.avgLossDollar), toneClass(-1)],
-                        ['Breakeven win %', formatPercent(winRateAnalysis.requiredWinRatePercent, 1), 'text-ink-title'],
-                        [`Result per trade ${unit}`, cur(assumptionEv), toneClass(assumptionEv)],
-                      ].map(([label, value, tone]) => (
-                        <div key={label}>
-                          <p className="text-xs font-medium text-ink-2">{label}</p>
-                          <p className={`numeric mt-1 break-words font-mono text-body font-semibold [overflow-wrap:anywhere] ${tone}`}>{value}</p>
-                        </div>
-                      ))}
-                    </div>
-                    <p className="mt-3 text-xs leading-5 text-ink-2">
-                      At your {formatPercent(winRateAssumption, 0)} win-rate assumption, the result per trade is{' '}
-                      <span className={toneClass(assumptionEv)}>{cur(assumptionEv)}</span>.
+                    <p className="text-sub text-ink-2">Win rate needed to break even</p>
+                    <p className="mt-[2px] text-small text-ink-3">
+                      {costsUseUpTarget
+                        ? 'The cost to buy and sell uses up all this target makes, so even a win makes no money.'
+                        : 'Enter a stop loss and a target above 0% to see it.'}
                     </p>
                   </>
-                ) : (
-                  <p className="text-xs leading-5 text-ink-2">
-                    {costsUseUpTarget
-                      ? 'The cost to buy and sell uses up all this target makes, so even a win makes no money.'
-                      : 'Enter a stop loss and a target profit above 0% to see the win rate this trade needs.'}
-                  </p>
                 )}
-              </OpeningRow>
+              </div>
             )}
-            <OpeningRow name="Compounding over months" icon={Clock} chevron="right">
-              <CompoundingProjectionChart data={compoundingData} />
-              <ul>
-                <PlainRow name="Start" value={whole(availableCash)} />
-                <PlainRow name={`After ${months} months at ${Number(monthlyTargetPercent.toFixed(2))}% a month`} value={whole(finalBalance)} />
-              </ul>
-            </OpeningRow>
-          </ul>
-          {scenarioReady && tradeAmount > availableCash && (
-            <Notice kind="caution" headline="Larger than your cash" lines={['This trade needs money you have not entered.']} />
-          )}
-          <SourceLine words={`Worked out from what you typed${filled}. Not a forecast.`} />
-        </div>
-      </section>
+            <ul>
+              {scenarioReady && (
+                <OpeningRow name="Position size" second={`${shareWords} · ${weight} of cash`} secondWraps chevron="right">
+                  <div className="space-y-3">
+                    <FigureGrid
+                      look="grid-cols-2 min-[400px]:grid-cols-3 xl:grid-cols-2"
+                      figures={[
+                        ['Shares', formatNumber(analysis.sizing.shares, 2), 'text-ink-title'],
+                        ['Stop price', hasStop ? cur(stopPrice) : 'n/a', hasStop ? 'text-negative' : 'text-ink-3'],
+                        ['Target price', hasTarget ? cur(targetPrice) : 'n/a', hasTarget ? 'text-positive' : 'text-ink-3'],
+                        ['Bull case price', cur(outcomes[0]!.price), 'text-ink'],
+                        ['Bear case price', cur(outcomes[2]!.price), 'text-ink'],
+                      ]}
+                    />
+                    <FigureGrid
+                      look="grid-cols-2"
+                      figures={[
+                        [`Risk${unit}`, hasStop ? cur(riskDollar) : 'n/a', hasStop ? toneClass(-1) : 'text-ink-3'],
+                        [`Reward${unit}`, hasTarget ? cur(rewardDollar) : 'n/a', hasTarget ? toneClass(rewardDollar) : 'text-ink-3'],
+                        ['Risk % of cash', hasStop ? formatPercent(analysis.riskReward.riskPercent) : 'n/a', hasStop ? toneClass(-1) : 'text-ink-3'],
+                        ['Reward % of cash', hasTarget ? formatPercent((rewardDollar / availableCash) * 100) : 'n/a', hasTarget ? toneClass(rewardDollar) : 'text-ink-3'],
+                        ['R:R ratio', riskRewardRatio === null ? 'n/a' : formatNumber(riskRewardRatio, 2), 'text-ink-title'],
+                        [`Result per trade${unit}`, winRateAnalysis ? cur(assumptionEv) : 'n/a', winRateAnalysis ? toneClass(assumptionEv) : 'text-ink-3'],
+                      ]}
+                    />
+                    {winRateAnalysis && <p className="text-small text-ink-3">{`The result per trade is at your ${formatPercent(winRateAssumption, 0)} win rate.`}</p>}
+                    <FigureGrid
+                      look="grid-cols-2"
+                      figures={[
+                        ['Position weight (share of your cash)', formatPercent(analysis.riskReward.positionWeightPercent, 1), 'text-ink-title'],
+                        ['Total portfolio exposure', formatPercent(analysis.exposure.totalExposureAfterTrade, 1), 'text-blue-focus'],
+                        ['Available capital', cur(availableCash), 'text-ink'],
+                        ['Holdings in your book', activePortfolio.length.toString(), 'text-ink'],
+                      ]}
+                    />
+                  </div>
+                </OpeningRow>
+              )}
+              <OpeningRow name={`Compounding, ${months} ${months === 1 ? 'month' : 'months'}`} value={whole(finalBalance)}>
+                <Compounding
+                  balances={compoundingData.map((month) => month.endBalance)}
+                  monthlyPercent={monthlyTargetPercent}
+                  currency={activeCurrency}
+                  onMonths={accept(setNumberOfTrades)}
+                />
+              </OpeningRow>
+            </ul>
+          </section>
+        )}
+      </div>
+      <SourceLine source={`Worked out from what you typed${filled} · Not a forecast`} />
     </div>
   );
 }
 
-// =============================================================================
-// COMPOUNDING PROJECTION MINI CHART
-// =============================================================================
-
-/** The balance month by month, as drawn: a line over a light fill. The rows under it give the figures. */
-function CompoundingProjectionChart({ data }: { data: Array<{ month: number; endBalance: number }> }) {
-  const balances = data.map((d) => d.endBalance);
-  const minBalance = Math.min(...balances);
-  const maxBalance = Math.max(...balances);
-  const range = maxBalance - minBalance || 1;
-
-  const width = 300;
-  const height = 100;
-  const pad = 6;
-  const step = data.length > 1 ? width / (data.length - 1) : 0;
-  const points = data.map((d, i) => `${(step * i).toFixed(2)} ${(height - pad - ((d.endBalance - minBalance) / range) * (height - pad * 2)).toFixed(2)}`);
-  const line = points.map((point, i) => `${i === 0 ? 'M' : 'L'} ${point}`).join(' ');
-
+/** Small named figures, two or three across, each one whole. */
+function FigureGrid({ figures, look }: { figures: Array<[label: string, value: string, tone: string]>; look: string }) {
   return (
-    // SVG paints use Tailwind stroke-/fill- token classes (presentation attributes cannot resolve CSS var()).
-    <svg aria-hidden className="mb-1 h-24 w-full" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-      {data.length > 1 && <path d={`${line} L ${width} ${height} L 0 ${height} Z`} className="fill-blue-focus opacity-10" />}
-      <path d={line} fill="none" className="stroke-blue-focus" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <div data-part-tiles className={`grid gap-1.5 ${look}`}>
+      {figures.map(([label, value, tone]) => (
+        <div key={label}>
+          <p className="text-xs font-medium text-ink-2">{label}</p>
+          <p className={`numeric mt-1 break-words font-mono text-body font-semibold [overflow-wrap:anywhere] ${tone}`}>{value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const SPANS = [{ value: '6', label: '6M' }, { value: '12', label: '12M' }, { value: '24', label: '24M' }];
+
+/**
+ * The cash month by month at the monthly target, as practice-simulation-b-v3.html draws it: the end balance, what it
+ * added, then the line with its scale and months. The span buttons write the Months box, so any other number typed
+ * there still works and no button is chosen.
+ */
+function Compounding({ balances, monthlyPercent, currency, onMonths }: {
+  balances: number[];
+  monthlyPercent: number;
+  currency: string;
+  onMonths: (months: number) => void;
+}) {
+  const months = balances.length - 1;
+  const start = balances[0] ?? 0;
+  const end = balances[months] ?? start;
+  const added = end - start;
+  const words = (value: number) => formatWholeMoney(value, currency);
+  const span = `After ${months} ${months === 1 ? 'month' : 'months'} at ${Number(monthlyPercent.toFixed(2))}% a month`;
+  const marks = priceMarks(Math.min(...balances), Math.max(...balances));
+  // Thousands as "12k" once the scale reaches them, as drawn, so a figure fits the room beside the chart.
+  const sign = currency ? currencySign(currency) : '';
+  const scale = (mark: number) => (marks[0]! >= 1000 ? `${sign}${Number((mark / 1000).toFixed(2))}k` : `${sign}${Number(mark.toFixed(2))}`);
+  const today = localDayIso(new Date());
+  // The middle month is named only where it is a whole number of months in.
+  const days = (months % 2 === 0 ? [0, months / 2, months] : [0, months]).map((ahead) => monthWords(addMonths(today, ahead) ?? today));
+  return (
+    <div className="space-y-[8px]">
+      <HeadlineFigure
+        label={span}
+        value={words(end)}
+        change={`${Math.round(added) > 0 ? '+' : ''}${words(added)}`}
+        tone={Math.round(added) > 0 ? 'up' : 'flat'}
+        note={<><span className="block">{`From your ${words(start)}.`}</span><span className="block">Not a forecast.</span></>}
+      />
+      <SpanSwitch label="Months drawn" value={String(months)} onChange={(value) => onMonths(Number(value))} options={SPANS} />
+      <PriceChart
+        points={balances}
+        marks={marks}
+        markWords={scale}
+        days={days}
+        label={`${span}: from ${words(start)} to ${words(end)}.`}
+      />
+    </div>
   );
 }

@@ -55,7 +55,7 @@ describe('Your goal', () => {
     cleanup();
     render(<RoadPage road={road({ monthlyAddition: 0 })} names={4} />);
     expect(screen.getAllByRole('img').length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: 'Add a monthly amount' })[0]!.getAttribute('href')).toBe('/goal/set');
+    expect(screen.getAllByRole('link', { name: 'Add a monthly amount (optional)' })[0]!.getAttribute('href')).toBe('/goal/set');
   });
   it('credits the market history where there is no range to draw, and the price index with the day it was read', () => {
     render(<RoadPage road={road({ targetDate: '2070-12-31' })} names={4} />);
@@ -111,10 +111,10 @@ describe('Set a goal', () => {
 
   it('answers as the boxes are filled, and saves the four answers', async () => {
     show();
-    expect(text()).toContain('Type a target and a date to see what it needs');
+    expect(text()).toContain('Enter a target and a date to see what it needs');
     type('Target', '250,000');
-    type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('By', '2034-06-30');
+    type('Monthly (optional)', '500');
     expect(text()).toContain('10.1% a year');
     expect(text()).toContain('Growth has to add A$120,000');
     // The six pictures count from the day the goal was set, so the two rates can differ: each says which it is.
@@ -130,20 +130,20 @@ describe('Set a goal', () => {
     show();
     fireEvent.click(screen.getByRole('radio', { name: 'A growth rate' }));
     type('Growth a year', '8%');
-    type('By', 'Jun 2034');
-    type('Add each month', '500');
+    type('By', '2034-06-30');
+    type('Monthly (optional)', '500');
     expect(text()).toContain('8% a year would come to');
     expect(text()).toContain('By Jun 2034, if every year matched it');
   });
   it('says a very high rate calmly and fills the boxes from a way to lower it', () => {
-    show({ ...blank, target: '1,000,000', by: 'Jun 2031', addMonthly: '500' });
+    show({ ...blank, target: '1,000,000', by: '2031-06-30', addMonthly: '500' });
     expect(text()).toContain('a year is very high.');
     fireEvent.click(screen.getByRole('button', { name: /Same date/ }));
     expect((screen.getByLabelText('Target') as HTMLInputElement).value).not.toBe('1,000,000');
     expect(text()).not.toContain('very high');
   });
   it('keeps the answers when a save fails', async () => {
-    show({ ...blank, target: '250,000', by: 'Jun 2034' });
+    show({ ...blank, target: '250,000', by: '2034-06-30' });
     answer.mockRejectedValue(new Error('offline'));
     fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('No answer came back'));
@@ -153,10 +153,10 @@ describe('Set a goal', () => {
   });
   it('sends nothing it cannot read, and names the box once it is left', () => {
     show({ ...blank, target: '250,000' });
-    type('By', 'soon');
-    expect(text()).not.toContain('Enter a month and year');
+    type('By', '2026-06-24');
+    expect(text()).not.toContain('Choose a later day');
     fireEvent.blur(screen.getByLabelText('By'));
-    expect(text()).toContain('Enter a month and year, like Jun 2034.');
+    expect(text()).toContain('Choose a later day.');
     fireEvent.click(screen.getByRole('button', { name: 'Save goal' }));
     expect(answer).not.toHaveBeenCalled();
   });
@@ -179,7 +179,7 @@ describe('a goal in US dollars', () => {
     expect(bareDollars(document.body)).toEqual([]);
   });
   it('says US$ in setup, reads back what it wrote in a box, and keeps its answer', () => {
-    render(<GoalSetup initial={{ kind: 'amount', target: '250,000', by: 'Jun 2034', haveNow: '82,000', addMonthly: '500' }} currency="USD" today="2026-06-24" additionDay={null} saved={false} />);
+    render(<GoalSetup initial={{ kind: 'amount', target: '250,000', by: '2034-06-30', haveNow: '82,000', addMonthly: '500' }} currency="USD" today="2026-06-24" additionDay={null} saved={false} />);
     expect(text()).toContain('Growth has to add US$120,000');
     fireEvent.blur(screen.getByLabelText('Target'));
     expect((screen.getByLabelText('Target') as HTMLInputElement).value).toBe('US$250,000');

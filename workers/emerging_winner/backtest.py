@@ -52,6 +52,7 @@ from .train import (
     precision_at_k_by_cohort,
     to_model_vector,
 )
+from .volatility import MIN_BARS as VOL_NULL_MIN_BARS, WINDOW_BARS as VOL_NULL_WINDOW_BARS, trailing_volatility
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("emerging_winner.backtest")
@@ -270,7 +271,9 @@ def build_corpus(
                    if date.fromisoformat(d).toordinal() <= last_maturable]
 
     rows: list[dict] = []
-    skipped = {"no_idx": 0, "thin_history": 0, "cheap": 0, "no_features": 0, "immature": 0, "no_label": 0}
+    skipped = {"no_idx": 0, "thin_history": 0, "cheap": 0, "no_features": 0, "immature": 0, "no_label": 0,
+               hs.PRICE_BELOW_ZERO: 0, hs.DIVIDEND_MISMATCH: 0}
+    dividends_not_checked = 0
     for sym, bars in series.items():
         candles = hs.bars_to_candles(sym, bars)
         snapshots = calculate_indicators(candles)
@@ -327,11 +330,13 @@ def build_corpus(
                 continue
             outcome = hs.label_forward(bars, idx, horizon=HORIZON_TRADING_DAYS, data_end=sym_data_end)
             if outcome is None:
-                skipped["no_label"] += 1
+                skipped[hs.price_fault(bars, idx, HORIZON_TRADING_DAYS) or "no_label"] += 1
                 continue
             if outcome.get("immature"):
                 skipped["immature"] += 1
                 continue
+            if not hs.dividends_checkable(bars, idx, HORIZON_TRADING_DAYS):
+                dividends_not_checked += 1
             rows.append({
                 "symbol": sym,
                 "predicted_at": t_entry,
@@ -371,6 +376,9 @@ def build_corpus(
         "n_winners": n_winners,
         "base_rate": round(n_winners / len(rows), 4) if rows else None,
         "skipped": skipped,
+        # Rows kept though their prices carry no dividends to check, and whose trading is on the adjusted price: Stooq's,
+        # and every price file kept before 31 Dec 2026. Fetch the prices again to bring this down.
+        "n_rows_dividends_not_checked": dividends_not_checked,
         "filters": {"min_price": min_price, "min_history_bars": min_history_bars},
         # Theme provenance: "sec_sic" = deterministic SIC-code map (outcome-independent, honest for
         # history). The value False means no theme at all; the CURATED map is banned from training.
@@ -422,6 +430,25 @@ def load_corpus(cache_dir: str) -> tuple[list[dict], dict]:
                 f"corpus integrity failure: corpus.jsonl sha256 {actual[:12]}... != meta {expected[:12]}... "
                 "- the corpus on disk is not the one the meta describes; rebuild before evaluating."
             )
+    # A matching corpus hash proves integrity, not that its score dates were observable at the
+    # frozen data end. Refuse the entire corpus before dev/holdout scoring or retraining.
+    data_end = meta.get("built_at_data_end")
+    if not isinstance(data_end, str):
+        raise SystemExit("corpus integrity failure: missing built_at_data_end - rebuild before evaluating.")
+    def score_day(text: str) -> date:
+        day = date.fromisoformat(text)
+        # Holdout partitioning compares date strings. Only YYYY-MM-DD sorts chronologically.
+        if day.isoformat() != text:
+            raise ValueError("noncanonical corpus date")
+        return day
+
+    try:
+        cutoff = score_day(data_end)
+        future_score = any(score_day(r["predicted_at"]) > cutoff for r in rows)
+    except (KeyError, TypeError, ValueError):
+        raise SystemExit("corpus integrity failure: invalid score date or data end - rebuild before evaluating.") from None
+    if future_score:
+        raise SystemExit("corpus integrity failure: score date after data end - rebuild before evaluating.")
     theme_mode = meta.get("theme_injection")
     if theme_mode is False:
         contaminated = sum(1 for r in rows if "theme_context" in r.get("features", {}))
@@ -486,10 +513,6 @@ def _score_rows(rows: list[dict], champion_path: str,
     return out
 
 
-VOL_NULL_WINDOW_BARS = 63  # pre-committed 2026-08-02: 3-month trailing window, annualised
-VOL_NULL_MIN_BARS = 40
-
-
 def _trailing_vol_scores(rows: list[dict], cache_dir: str) -> list[float]:
     """The volatility-only null: parameter-free trailing realised sigma at each row's entry date,
     STRICTLY from the price cache (never the network). Why this is a standing reference model: a
@@ -499,8 +522,6 @@ def _trailing_vol_scores(rows: list[dict], cache_dir: str) -> list[float]:
     label; this ranking is the right one (holdout 1.41x CI90[1.09, 1.73] at gen-2 - every skill
     claim must clear it, paired). Rows without enough cached bars score 0.0 (sinks to the bottom -
     conservative for the null)."""
-    import math as _math
-
     bars_by_symbol: dict[str, list] = {}
 
     def bars_for(symbol: str) -> list:
@@ -526,22 +547,13 @@ def _trailing_vol_scores(rows: list[dict], cache_dir: str) -> list[float]:
             scores.append(0.0)
             continue
         window = bars[max(0, idx - VOL_NULL_WINDOW_BARS):idx + 1]
-        rets = [
-            _math.log(b.close / a.close)
-            for a, b in zip(window, window[1:])
-            if a.close and b.close and a.close > 0 and b.close > 0
-        ]
-        if len(rets) < VOL_NULL_MIN_BARS:
-            scores.append(0.0)
-            continue
-        mu = sum(rets) / len(rets)
-        var = sum((x - mu) ** 2 for x in rets) / max(1, len(rets) - 1)
-        scores.append(_math.sqrt(var) * _math.sqrt(252.0))
+        scores.append(trailing_volatility([bar.close for bar in window]) or 0.0)
     return scores
 
 
 def _metric_block(y: list[int], p: list[float], cohorts: list, k_frac: float = 0.05,
-                  symbols: Optional[list[str]] = None, ci: bool = False) -> dict:
+                  symbols: Optional[list[str]] = None, ci: bool = False, *, rank_only: bool = False) -> dict:
+    """Non-probability baselines (such as annualised volatility) support rank metrics only."""
     from ..stock_scanner.ml.recovery_model import auc, brier
 
     if not y:
@@ -562,8 +574,8 @@ def _metric_block(y: list[int], p: list[float], cohorts: list, k_frac: float = 0
         "base_rate": round(base, 4),
         "pr_auc": round(average_precision(y, p), 4),
         "roc_auc": round(auc(y, p), 4),
-        "brier": round(brier(y, p), 4),
-        "ece": round(expected_calibration_error(y, p), 4),
+        "brier": None if rank_only else round(brier(y, p), 4),
+        "ece": None if rank_only else round(expected_calibration_error(y, p), 4),
         "precision_at_k": round(prec_k, 4),
         "k": k,
         "lift_at_k": round(prec_k / base, 3) if base > 0 else None,
@@ -574,10 +586,10 @@ def _metric_block(y: list[int], p: list[float], cohorts: list, k_frac: float = 0
             for kf in (0.02, 0.05, 0.10) for pk, kk in [precision_at_k(y, p, kf)]
         },
         "by_cohort": by_cohort,
-        "calibration": calibration_bins(y, p),
+        "calibration": None if rank_only else calibration_bins(y, p),
         # ECE above verifies MODERATE calibration only; this block measures WEAK calibration
         # (slope/intercept) + a p-value, per the Van Calster hierarchy.
-        "calibration_weak": _weak_calibration(y, p),
+        "calibration_weak": None if rank_only else _weak_calibration(y, p),
     }
     if ci and symbols:
         block["ci_90"] = _symbol_bootstrap_ci(y, p, symbols, k_frac)
@@ -834,28 +846,28 @@ def run_eval(cache_dir: str, champion_path: str = CHAMPION_ARTIFACT, k_frac: flo
     cohorts, tiers, symbols, curated = (scored["cohorts"], scored["tiers"],
                                         scored["symbols"], scored["curated"])
 
-    def sub(p: list[float], idx: list[int], ci: bool = False) -> dict:
+    def sub(p: list[float], idx: list[int], ci: bool = False, *, rank_only: bool) -> dict:
         return _metric_block([y[i] for i in idx], [p[i] for i in idx], [cohorts[i] for i in idx],
-                             k_frac, symbols=[symbols[i] for i in idx], ci=ci)
+                             k_frac, symbols=[symbols[i] for i in idx], ci=ci, rank_only=rank_only)
 
     all_idx = list(range(len(y)))
     random_idx = [i for i in all_idx if not curated[i]]
     curated_idx = [i for i in all_idx if curated[i]]
 
-    def slices(p: list[float]) -> dict:
+    def slices(p: list[float], *, rank_only: bool = False) -> dict:
         blocks = {
-            "random_sample": sub(p, random_idx, ci=True),  # HEADLINE - the honest measurement population
-            "all": sub(p, all_idx),
-            "curated_disclosure": sub(p, curated_idx),
+            "random_sample": sub(p, random_idx, ci=True, rank_only=rank_only),  # HEADLINE - the honest measurement population
+            "all": sub(p, all_idx, rank_only=rank_only),
+            "curated_disclosure": sub(p, curated_idx, rank_only=rank_only),
             # Option-1 (bare first-touch) vs option-4 (quality conjuncts), same rows and model.
             "random_sample_option1_label": _metric_block(
                 [y1[i] for i in random_idx], [p[i] for i in random_idx],
                 [cohorts[i] for i in random_idx], k_frac,
-                symbols=[symbols[i] for i in random_idx]),
+                symbols=[symbols[i] for i in random_idx], rank_only=rank_only),
         }
         for tier in ("micro", "small", "mid", "large"):
             idx = [i for i in random_idx if tiers[i] == tier]
-            blocks[f"random_{tier}"] = sub(p, idx)
+            blocks[f"random_{tier}"] = sub(p, idx, rank_only=rank_only)
         rs = blocks["random_sample"]
         rs["deployment_restatement_precision_at_3pct_base"] = deployment_restatement(
             rs.get("precision_at_k"), rs.get("base_rate") or 0.0)
@@ -889,7 +901,7 @@ def run_eval(cache_dir: str, champion_path: str = CHAMPION_ARTIFACT, k_frac: flo
                       "is meaningless by construction (sigma is not a probability)."),
     }
     vol_scores = _trailing_vol_scores(rows, cache_dir)
-    report["models"]["volatility_null"] = slices(vol_scores)
+    report["models"]["volatility_null"] = slices(vol_scores, rank_only=True)
     # WITHIN-TIER paired verdicts: does the champion beat the jumpiness-sort of each weight class
     # on identical rows? (Pooled top-k comparisons hide tier composition; a "brilliant" tier cell
     # can be the null in disguise - gen-2's large-tier 2.84x was, at 6.15x for pure vol.) Thin
@@ -1136,41 +1148,50 @@ EVIDENCE_GRADES = {
     "graded_at_corpus": "a09b4310",  # gen-3 (insider flow on 99.9% of rows + federal awards lit)
     "dimensions": [
         {"dimension": "Accuracy (real, out-of-time)", "grade": "C+",
-         "why": "Gen-3 one-shot holdout: deployed champion 1.69x CI90[1.39, 2.10] - clears chance "
-                "solidly, does not separate from the volatility null this generation (+0.29, CI "
-                "includes 0). The first cross-generation PAIRED test shows the gen-2 -> gen-3 "
-                "change is noise (delta -0.18 [-0.57, +0.20]) - the champion is statistically "
-                "unchanged across feature generations. The REFUSED boosted challenger delivered "
-                "the LARGEST CI-clear skill-beyond-jumpiness on record (2.13x, +0.67 vs vol "
-                "[+0.27, +1.11]; gen-2's champion managed +0.48) - system evidence, seat "
-                "unearned. Survivor-biased bound stands."},
+         "why": "On results it had never seen, the model in use picked winners 1.69 times as "
+                "often as chance (likely between 1.39 and 2.10). That is clearly better than "
+                "chance, but not clearly better than just picking the jumpiest stocks: it is "
+                "ahead by 0.29, which could be luck. Compared on the same stocks, it came out "
+                "about 0.18 lower than in the round before, and that too could be luck (likely "
+                "between 0.57 lower and 0.20 higher). A challenger that was refused scored 2.13"
+                " times, and beat the jumpiest stocks by 0.67 (likely between 0.27 and 1.11), "
+                "the widest gap so far. Every score here is flattering, because companies that "
+                "have left the market are missing from the test."},
         {"dimension": "Calibration", "grade": "B+",
-         "why": "Honest DOWN-grade: champion ECE 0.084 on the gen-3 holdout (was 0.017 on gen-2 "
-                "features) - calibration is feature-generation-sensitive, which the gen-2 grade "
-                "did not know. The refused challenger sits at 0.049. Slope-corrected artifact "
-                "deferred to gen-4 (no clean calibration-fit set existed this generation); "
-                "live-ledger validation remains the path to A."},
+         "why": "Marked down: the chances this model gives were out by 0.084 on average in the "
+                "newest test, against 0.017 in the round before. They got worse when new kinds "
+                "of data were added, which the earlier grade did not know. The refused "
+                "challenger was out by 0.049. A correction waits for the next round, because "
+                "this round had no spare data to fit it on. An A needs the chances to hold up "
+                "on live results."},
         {"dimension": "Process sophistication", "grade": "A",
-         "why": "Purged walk-forward, one-shot holdout per corpus generation, symbol-clustered CIs, "
-                "paired difference gates, drift fixtures, corpus integrity hashes, the attempt "
-                "ledger, and the strongest evidence yet: the gen-3 promotion REFUSAL - the system "
-                "declined its best-ever headline (2.13x) because the paired must-beat was a tie."},
+         "why": "Each model is trained only on the past and tested once each round, on results "
+                "kept aside. Results from the same company are counted together, rivals are "
+                "compared on the same stocks, and every attempt is logged. The best evidence is"
+                " a refusal: the highest score so far, 2.13 times, was turned down because it "
+                "did not clearly beat the model in use."},
         {"dimension": "Estimator sophistication", "grade": "C+",
-         "why": "The boosted depth-2 family (frozen pre-committed config) won the family fight in "
-                "both generations and produced the largest CI-clear vol-null separation on record "
-                "(2.13x, ECE 0.049, best worst-quarter 0.20) - though it too missed the 1.5x lift "
-                "floor on dev. Seat still unearned: "
-                "the paired must-beat vs the incumbent was a statistical tie ([-0.09, +0.84]). "
-                "Gen-4's wider corpus is the rematch with real power."},
+         "why": "The challenger, built from many small decision trees with its settings fixed "
+                "beforehand, beat the simpler kind of model in both rounds. It also has the "
+                "widest gap so far over picking the jumpiest stocks: it scored 2.13 times, and "
+                "its chances were out by 0.049. In the final test, 20% of its top picks were "
+                "winners even in its worst quarter, more than any other model managed. In the "
+                "earlier practice test it missed the 1.5 times it needed, as did the simpler "
+                "kind. Head to head with the model in use it was a tie (likely between 0.09 "
+                "behind and 0.84 ahead), so it was not put in. The next round has more "
+                "companies, and will be a fairer rematch."},
         {"dimension": "Data depth", "grade": "C+",
-         "why": "Nine of ten domains now carry real point-in-time history: insider flow on 99.9% of "
-                "training rows (205k Form 4 filings, same parser as live), federal awards bridged "
-                "for 20.9% of names (action-date disciplined), quarterly fundamentals, SIC theme, "
-                "market regime. Adoption stays dark (paywalled). Survivor bias remains the binding "
-                "constraint and this grade's ceiling until the delisted corpus lands."},
+         "why": "Nine of the ten kinds of data now have real history, as it was known on each "
+                "date. Company insiders' trades cover 99.9% of the training rows, from 205,000 "
+                "filings, and government contracts cover 20.9% of companies. Quarterly "
+                "accounts, industry themes and the state of the market are in too. Customer "
+                "adoption is still missing, because that data has to be paid for. The biggest "
+                "gap is companies that have left the market: this grade cannot rise until they "
+                "are in."},
         {"dimension": "Honesty of presentation", "grade": "A",
-         "why": "Every caveat travels with every number; the refused 2.13x challenger is reported "
-                "with the same prominence a promotion would have received; surfacing stays gated."},
+         "why": "Every figure is shown with its limits. The refused challenger's 2.13 times is "
+                "shown as plainly as a winner's would be. The model's picks are never shown as "
+                "a decision until it earns that."},
     ],
 }
 
@@ -1517,7 +1538,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         meta = build_corpus(cache_dir, n_sample=args.sample, seed=args.seed,
                             max_symbols=args.max_symbols, prefer=args.prefer)
         print(json.dumps({k: meta[k] for k in ("n_rows", "n_rows_curated", "n_winners", "base_rate",
-                                               "n_symbols_priced", "skipped")}, indent=2))
+                                               "n_symbols_priced", "skipped",
+                                               "n_rows_dividends_not_checked")}, indent=2))
     elif args.command == "eval":
         extra = {"challenger_real_v1": CHALLENGER_ARTIFACT} if os.path.exists(CHALLENGER_ARTIFACT) else None
         report = run_eval(cache_dir, k_frac=args.k_frac, extra_models=extra, rows_filter="dev")

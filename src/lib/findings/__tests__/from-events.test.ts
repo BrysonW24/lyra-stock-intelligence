@@ -56,6 +56,19 @@ describe('findingFromEvent - score projection honesty', () => {
     expect(f.relationships.some((r) => r.fromEntityId === 'BKSY' && r.toEntityId === 'theme:space-intelligence')).toBe(true);
   });
 
+  it('keeps related parties without inventing supplier direction from an award, plan or undirected report', () => {
+    for (const row of [
+      ev({ id: 'grant', type: 'gov_award', symbol: 'AC', related_entity_type: 'government_agency', related_entity_id: 'agency:x', body: 'Agency X awarded AC a grant.' }),
+      ev({ id: 'plan', type: 'discovery', symbol: 'AC', related_entity_type: 'company', related_entity_id: 'BUY', body: 'AC plans to supply BUY next year.' }),
+      ev({ id: 'meeting', type: 'discovery', symbol: 'AC', related_entity_type: 'company', related_entity_id: 'BUY', evidence_refs: [], body: 'AC and BUY attended the same event.' }),
+    ]) {
+      const f = findingFromEvent(row);
+      expect(f.entities.map((e) => e.id)).toContain(row.related_entity_id);
+      expect(f.relationships.some((r) => r.relationshipType === 'supplies')).toBe(false);
+      expect(f.evidence.length).toBeGreaterThan(0);
+    }
+  });
+
   it('invents no numbers when the payload is empty (total 0, no volume)', () => {
     const f = findingFromEvent(ev({ payload: {} }));
     expect(f.scores.total).toBe(0);

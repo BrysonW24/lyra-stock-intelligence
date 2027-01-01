@@ -27,7 +27,7 @@ export function MoodArc({ reading }: { reading: number }) {
   return (
     <div role="img" aria-label={`Market mood is ${reading} out of 100, ${moodWord(reading)}`} className="mx-auto w-full max-w-[311px]">
       <div className="relative">
-        <svg viewBox="0 0 311 146" className="block h-auto w-full">
+        <svg aria-hidden viewBox="0 0 311 146" className="block h-auto w-full">
           <Steps middle={155.5} base={134} radius={118} width={18} short={0.84} round />
           <circle data-marker cx={x} cy={y} r={11} className="fill-panel stroke-ink" strokeWidth={3} />
         </svg>
@@ -60,7 +60,7 @@ const ROUND = 2 * Math.PI * 17;
 /** A ring for each part, filled to its rounded score. A part with no score keeps its place: a broken outline, never a nought. */
 export function MoodRings({ parts }: { parts: Mood['parts'] }) {
   return (
-    <ul aria-label="Each part's score" className="mx-auto grid w-full max-w-[311px] grid-cols-5 text-center text-small text-ink-3">
+    <ul data-keeps-size aria-label="Each part's score" className="mx-auto grid w-full max-w-[311px] grid-cols-5 text-center text-small text-ink-3">
       {parts.map(({ part, score }) => {
         const shown = score === null ? null : Math.round(score);
         const { short, name } = PART_WORDS[part];

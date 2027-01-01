@@ -36,7 +36,7 @@ export function NothingSyncedYet({
 }) {
   return (
     <section className="terminal-panel mx-auto max-w-xl rounded-panel p-5 text-center">
-      <Inbox size={22} className="mx-auto text-ink-3" />
+      <Inbox aria-hidden size={22} className="mx-auto text-ink-3" />
       <h2 className="mt-2 text-sm font-semibold text-ink">No {what} yet</h2>
       <p className="mt-1.5 text-xs leading-relaxed text-ink-3">
         Nothing has synced for this page yet, and no examples are shown in its place.
@@ -54,10 +54,14 @@ export function NothingSyncedYet({
   );
 }
 
-/** Home and Radar handle failed reads inline. Small Caps keeps its written research when prices are unavailable. */
+/**
+ * Home and Radar handle failed reads inline. Small Caps keeps its written research when prices are unavailable, and
+ * Saved keeps its names, which live on the device, with a notice and no figures (saved-v3.html).
+ * Test a rule keeps its rule sets, which are code and not a read: it says the scan could not be read over them.
+ */
 const DATA_ROUTES = [
   '/portfolio', '/watchlist', '/wire', '/plan', '/trades', '/tickers', '/twin', '/charts',
-  '/comparison', '/simulation', '/strategy-lab', '/paper-bot', '/saved',
+  '/comparison', '/simulation', '/paper-bot',
 ];
 
 export function needsLiveData(pathname: string): boolean {

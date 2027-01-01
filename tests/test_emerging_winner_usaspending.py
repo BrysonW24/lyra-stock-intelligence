@@ -115,6 +115,50 @@ def test_bridge_exact_match_requires_uei_and_prefers_parent(monkeypatch, tmp_pat
     assert "registered_no_recent_awards" not in out
 
 
+DROPBOX = (1467623, "Dropbox, Inc.")
+DROPBOX_ROWS = [
+    # The Kentucky company of the same name, with the larger contracts.
+    {"id": "hash-k-P", "uei": "PHQ1D9CDYV21", "name": "DROPBOX INCORPORATED", "recipient_level": "P", "amount": 9e6},
+    {"id": "hash-d-C", "uei": "HAULH3E9MTU3", "name": "DROPBOX INC", "recipient_level": "C", "amount": 115000.0},
+    {"id": "hash-d-P", "uei": "HAULH3E9MTU3", "name": "DROPBOX INC", "recipient_level": "P", "amount": 0.0},
+]
+
+
+def test_a_checked_company_is_found_by_its_recipient_id_and_never_as_its_namesake(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(us, "_post_json", lambda url, body, **k: asked.append(body["keyword"]) or _recipient_response(DROPBOX_ROWS))
+    out = build_recipient_bridge(*DROPBOX, str(tmp_path))
+    assert asked == ["HAULH3E9MTU3"]
+    assert (out["match"], out["uei"], out["recipient_id"]) == ("checked", "HAULH3E9MTU3", "hash-d-P")
+
+
+def test_a_checked_company_whose_id_is_not_found_is_no_match_not_the_next_best_name(monkeypatch, tmp_path):
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response(DROPBOX_ROWS[:1]))
+    out = build_recipient_bridge(*DROPBOX, str(tmp_path))
+    assert out["match"] is None and out["reason"] == "checked_recipient_not_found"
+
+
+def test_an_unchecked_company_with_a_one_word_name_is_still_refused(monkeypatch, tmp_path):
+    _no_network(monkeypatch)
+    # SNAP, INC of Virginia holds large contracts. It is not Snap of Santa Monica.
+    assert build_recipient_bridge(1564408, "Snap Inc", str(tmp_path))["reason"] == "generic_single_token"
+
+
+def test_an_older_cached_refusal_does_not_hide_a_checked_company(monkeypatch, tmp_path):
+    _no_network(monkeypatch)
+    monkeypatch.setattr(us, "CHECKED_RECIPIENTS", {})
+    assert build_recipient_bridge(*DROPBOX, str(tmp_path))["reason"] == "generic_single_token"
+    monkeypatch.setattr(us, "CHECKED_RECIPIENTS", {DROPBOX[0]: "HAULH3E9MTU3"})
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response(DROPBOX_ROWS))
+    assert build_recipient_bridge(*DROPBOX, str(tmp_path))["match"] == "checked"
+
+
+def test_every_checked_recipient_id_is_well_formed_and_belongs_to_one_company():
+    ids = list(us.CHECKED_RECIPIENTS.values())
+    assert len(ids) == len(set(ids))
+    assert all(len(uei) == 12 and uei.isalnum() and uei.isupper() for uei in ids)
+
+
 def test_bridge_uei_less_shells_are_an_honest_no_match_and_cached(monkeypatch, tmp_path):
     # The WINGSTOP class: exact-normalized franchisee DBA shells with no UEI.
     rows = [{"id": "hash-s1-R", "uei": None, "name": "WINGSTOP INC", "recipient_level": "R",
@@ -307,6 +351,17 @@ def test_unmatched_bridge_reads_as_unavailable_reason(monkeypatch, tmp_path):
     assert out == {"available": False, "reason": "no_recipient_match"}
 
 
+def test_only_a_search_that_ran_counts_as_searched(monkeypatch, tmp_path):
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: _recipient_response([]))
+    out = government_features(1090727, "CHIPOTLE MEXICAN GRILL INC", str(tmp_path), "2026-08-01")
+    assert out == {"available": False, "reason": "no_recipient_match", "searched": True}
+
+    def down(*_a, **_k):
+        raise OSError("down")
+    monkeypatch.setattr(us, "_post_json", down)
+    assert government_features(936468, "LOCKHEED MARTIN CORP", str(tmp_path), "2026-08-01") is None
+
+
 # --- (d) transient failure never cached / empty answer cached -------------------------------------
 
 def test_transient_bridge_failure_returns_none_and_caches_nothing(monkeypatch, tmp_path):
@@ -399,6 +454,35 @@ def test_untruncated_fetch_is_labelled_false(monkeypatch, tmp_path):
 
 # --- misc honesty edges -----------------------------------------------------------------------------
 
+def test_exact_replay_only_within_one_recipient_fetch(monkeypatch):
+    funding = {"Action Date": "2026-06-01", "Transaction Amount": 100, "Award ID": "X",
+               "Recipient Name": "Fir Tools", "Awarding Agency": "Test Agency"}
+    reversal = {**funding, "Action Date": "2026-06-02", "Transaction Amount": -40}
+
+    def read(*pages):
+        def respond(url, payload, **kwargs):
+            page = payload["page"]
+            return {"results": pages[page - 1], "page_metadata": {"hasNext": page < len(pages)}}
+        monkeypatch.setattr(us, "_post_json", respond)
+        return aggregates_from_transactions(us._fetch_transactions("synthetic"), "2026-06-03")
+
+    assert read([funding, dict(funding)])["obligations_2y_usd"] == 100
+    net = read([reversal], [dict(reversal), funding])
+    assert (net["award_count_2y"], net["obligations_2y_usd"]) == (1, 60)
+    assert read([{**funding, "transaction_id": "A"},
+                 {**funding, "transaction_id": "B"}])["obligations_2y_usd"] == 200
+    assert read([funding, {**funding, "Recipient Name": "Ash Tools"}])["obligations_2y_usd"] == 200
+    assert read([{**funding, "Recipient Name": None}] * 2) is None
+
+
+def test_exact_replay_legacy_collision_only_within_window():
+    row = {"action_date": "2026-06-02", "award_id": "X", "amount_usd": -40.0,
+           "recipient_name": "Fir Tools", "awarding_agency": "Test Agency"}
+    blob = _blob([row, dict(row)])
+    assert aggregates_from_transactions(blob, "2026-06-01")["obligations_2y_usd"] == 0
+    assert aggregates_from_transactions(blob, "2026-06-02") is None
+
+
 def test_bad_as_of_reads_as_unavailable_not_a_crash():
     assert aggregates_from_transactions(_blob([]), "not-a-date") is None
 
@@ -410,3 +494,121 @@ def test_bridge_result_keys_match_the_contract(monkeypatch, tmp_path):
     out = build_recipient_bridge(1321655, "Palantir Technologies Inc.", str(tmp_path))
     for key in ("cik", "name", "normalized", "recipient_id", "uei", "matched_name", "match"):
         assert key in out
+
+def test_signed_modifications_keep_award_amount_and_ceiling_out_of_net(monkeypatch):
+    rows = [{"Action Date": f"2026-06-0{day}", "Transaction Amount": change, "Award ID": "X",
+             "Award Amount": 125, "Potential Award Amount": 900, "Recipient Name": recipient}
+            for day, change, recipient in [(3, 25, "Child"), (2, -40, "Parent"), (1, 100, "Parent")]]
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: {"results": rows})
+    blob = us._fetch_transactions("synthetic")
+    assert aggregates_from_transactions(blob, "2026-06-01")["obligations_2y_usd"] == 100
+    assert aggregates_from_transactions(blob, "2026-06-02")["obligations_2y_usd"] == 60
+    full = aggregates_from_transactions(blob, "2026-06-03")
+    assert (full["award_count_2y"], full["obligations_2y_usd"]) == (1, 85)
+    cut = _blob(blob["transactions"][:1], truncated=True)
+    assert aggregates_from_transactions(cut, "2026-06-03")["obligations_2y_usd"] is None
+    assert aggregates_from_transactions({**blob, "truncated": True}, "2026-06-03", window_days=2)["obligations_2y_usd"] == -15
+    rows[0]["Currency"] = "AUD"
+    assert us._fetch_transactions("synthetic") is None
+
+
+def test_cut_before_visible_history_is_not_a_zero_award_signal():
+    from workers.emerging_winner.domains import domain_government
+    from workers.emerging_winner.timing import _assess_network
+
+    later = {"action_date": "2026-06-04", "amount_usd": 25, "award_id": "X"}
+    for cut, expected in [(True, None), (False, 0)]:
+        row = aggregates_from_transactions(_blob([later], truncated=cut), "2026-06-03")
+        assert row["award_count_2y"] == row["obligations_2y_usd"] == expected
+        features = {"government": {"award_count": row["award_count_2y"], "contract_value_usd": row["obligations_2y_usd"]}}
+        domain = domain_government(features)
+        assert domain.score == expected
+        assert _assess_network(features)[1] == (None if cut else 40)
+
+
+def test_cache_horizon_and_missing_change_are_distinct_from_measured_zero():
+    row = {"action_date": "2026-06-01", "award_id": "X", "amount_usd": None}
+    for cut in (True, False):
+        blob = _blob([row], truncated=cut)
+        assert aggregates_from_transactions(blob, "2026-08-04") is None
+        held = aggregates_from_transactions(blob, "2026-08-03")
+        assert held["award_count_2y"] == 1 and held["obligations_2y_usd"] is None
+    assert aggregates_from_transactions(_blob([{**row, "amount_usd": 0}]), "2026-08-03")["obligations_2y_usd"] == 0
+    assert aggregates_from_transactions(_blob([{**row, "action_date": ""}]), "2026-08-03") is None
+
+
+def test_no_transaction_list_is_unavailable(monkeypatch):
+    for response in ({}, {"results": None}, {"results": [{"Transaction Amount": 12}]}):
+        monkeypatch.setattr(us, "_post_json", lambda *a, **k: response)
+        assert us._fetch_transactions("synthetic") is None
+
+
+def test_full_unmarked_page_does_not_establish_a_complete_net(monkeypatch):
+    row = {"Action Date": "2026-06-03", "Transaction Amount": 25, "Award ID": "X"}
+    response = {"results": [row] * us.PAGE_LIMIT}
+    monkeypatch.setattr(us, "_post_json", lambda *a, **k: response)
+    assert us._fetch_transactions("synthetic")["truncated"] is True
+    response["page_metadata"] = {"hasNext": False}
+    assert us._fetch_transactions("synthetic")["truncated"] is False
+
+
+# --- a company with more changes than the capped list holds ----------------------------------------
+
+def _busy_company(total):
+    """More changes than the cap in the window, and the source's own answer for the whole of it."""
+    asked = []
+
+    def post(url, payload, **_):
+        asked.append((url, payload))
+        if url == us.RECIPIENT_SEARCH_URL:
+            return _recipient_response([{"id": "halden-P", "uei": "HALDENUEI001", "name": "HALDEN COMPUTE INC",
+                                         "recipient_level": "P", "amount": 900.0}])
+        if isinstance(total, Exception):
+            raise total
+        return total
+    return asked, post
+
+
+def _one_change_read(monkeypatch, *, truncated):
+    monkeypatch.setattr(us, "_fetch_transactions", lambda rid, **_: {
+        "recipient_id": rid, "fetched_through": "2026-12-31", "truncated": truncated,
+        "transactions": [{"action_date": "2026-12-01", "amount_usd": 10.0, "award_id": "A1", "replay_checked": True}]})
+
+
+def _read(tmp_path, **kwargs):
+    return government_features(1, "Halden Compute Inc", str(tmp_path), "2026-12-31", **kwargs)
+
+
+def test_a_cut_list_takes_the_sources_own_total_for_the_same_days(monkeypatch, tmp_path):
+    asked, post = _busy_company({"results": [{"aggregated_amount": 900.5}, {"aggregated_amount": -100.25}, {"aggregated_amount": 0}]})
+    monkeypatch.setattr(us, "_post_json", post)
+    _one_change_read(monkeypatch, truncated=True)
+    got = _read(tmp_path)
+    assert got["obligations_2y_usd"] == 800.25
+    url, payload = asked[-1]
+    assert url == us.TOTAL_URL
+    assert payload["filters"]["recipient_id"] == "halden-P"
+    # 730 days, both ends counted: the day 730 before the last is outside, as in the list's own sum.
+    assert payload["filters"]["time_period"] == [{"start_date": "2025-01-01", "end_date": "2026-12-31"}]
+
+
+@pytest.mark.parametrize("total", [RuntimeError("403"), {"results": []}, {}, {"results": [{"aggregated_amount": None}]},
+                                   {"results": [{"aggregated_amount": float("nan")}]}])
+def test_no_whole_answer_leaves_the_net_unknown_and_never_the_part_read(monkeypatch, tmp_path, total):
+    _, post = _busy_company(total)
+    monkeypatch.setattr(us, "_post_json", post)
+    _one_change_read(monkeypatch, truncated=True)
+    got = _read(tmp_path)
+    assert got["available"] is True and got["award_count_2y"] == 1
+    assert got["obligations_2y_usd"] is None
+    # A rebuild from stored files never asks.
+    _no_network(monkeypatch)
+    assert _read(tmp_path, cached_only=True)["obligations_2y_usd"] is None
+
+
+def test_a_list_read_to_its_end_asks_for_no_total(monkeypatch, tmp_path):
+    asked, post = _busy_company(AssertionError("asked for a total"))
+    monkeypatch.setattr(us, "_post_json", post)
+    _one_change_read(monkeypatch, truncated=False)
+    assert _read(tmp_path)["obligations_2y_usd"] == 10.0
+    assert [url for url, _ in asked] == [us.RECIPIENT_SEARCH_URL]

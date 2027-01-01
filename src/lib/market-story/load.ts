@@ -1,15 +1,19 @@
 import { moveSession } from '@/lib/home-words';
 import { dayLabel } from '@/lib/local-day';
+import { reportAddress } from '@/lib/market-story/distinct-reports';
 import type { DashboardData } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import type { CalendarDataset } from '@/lib/calendar-live';
 import type { NewsNote, StoryCatalyst, StoryHeadline, StoryInputs, StorySignal, StorySnapshot } from './build-facts';
-import type { CrossoverRead } from './crossovers';
-import { ingestWorldEvents } from './world-events';
+import type { StoryPictures } from './pictures';
 import { closeOn, nyParts, US_MARKET_CALENDAR_END, US_MARKET_HOLIDAYS } from '@/lib/market-calendar';
+import { changeFields } from '@/lib/score-comparison';
 
-/** What the server sends: StoryInputs with plain-JSON values. The reader's browser adds the zone and composes. */
-export type StoryPayload = Omit<StoryInputs, 'now' | 'timeZone'> & { now: string; mode: DashboardData['mode'] };
+/**
+ * What the server sends: StoryInputs with plain-JSON values. The reader's browser adds the zone and composes.
+ * `pictures` are the figures /story draws beside the facts (pictures.ts); a reply without them draws the facts alone.
+ */
+export type StoryPayload = Omit<StoryInputs, 'now' | 'timeZone'> & { now: string; mode: DashboardData['mode']; pictures?: StoryPictures };
 
 const upper = (s: string): string => s.toUpperCase();
 
@@ -57,6 +61,12 @@ export function storySession(now: Date): { date: string; closed: boolean } {
     while (!isTradingDay(session)) session = shiftDay(session, -1);
   }
   return { date: session, closed: now.getTime() >= closeOn(session).getTime() };
+}
+
+/** The last US session whose cash close has passed: the one before, while today's is still running. */
+export function lastCompletedSession(now: Date): string {
+  const session = storySession(now);
+  return session.closed ? session.date : previousUsClose(now).slice(0, 10);
 }
 
 /** The session the story's figures are from: "Wed 16 Dec, at the US close", or "..., US session open" while it runs. */
@@ -119,7 +129,16 @@ export async function fetchNewsByDay(
     }),
   );
   const seen = new Set<string>();
-  const rows = days.flat().filter((row) => (row.url && !seen.has(row.url) ? (seen.add(row.url), true) : false));
+  const rows = days.flat().filter((row) => {
+    if (!row.url) return false;
+    // Preserve changed-title versions of one permalink for correction review.
+    // Exact copies still count once; a rolling page also keeps distinct posts.
+    const url = reportAddress(row.url);
+    const key = JSON.stringify([url?.href ?? row.url, row.source, row.title]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   return { rows, notes: notes.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')) };
 }
 
@@ -146,7 +165,7 @@ export function signalsForStory(data: DashboardData): StorySignal[] {
     symbol: s.symbol,
     companyName: s.companyName,
     score: s.score,
-    scoreDelta: s.scoreDelta,
+    ...changeFields(s),
     status: String(s.status),
     priceChange1d: s.priceChange1d,
     move: moveSession(s),
@@ -155,6 +174,7 @@ export function signalsForStory(data: DashboardData): StorySignal[] {
     // A daily row's time is when Lyra read it; a stored scan's is its price's own.
     readAt: s.scoredDay ? s.lastUpdated : null,
     dataSource: s.sample || data.mode === 'demo' ? 'sample' : 'live',
+    ...(s.late ? { late: true as const } : {}),
   }));
 }
 
@@ -164,7 +184,9 @@ export function catalystsForStory(calendar: CalendarDataset | null): StoryCataly
     id: e.id,
     title: e.title,
     date: e.date,
-    dateConfidence: 'confirmed',
+    // Only the Reserve Bank's and the Fed's own published schedules are confirmed. Finnhub gives a results day with no
+    // word on whether the company has named it, so it is expected.
+    dateConfidence: e.source?.dayOnly ? 'confirmed' : 'expected',
     tickers: e.ticker ? [upper(e.ticker)] : [],
     category: e.type,
     dataSource: calendar.source === 'live' ? 'live' : 'sample',
@@ -188,35 +210,4 @@ export function headlinesForStory(rows: Array<{ title: string | null; source: st
     out.push({ headline: title, source, url, at });
   }
   return out;
-}
-
-export function payloadForStory(input: {
-  now: Date;
-  data: DashboardData;
-  snapshot: MarketContextSnapshot | null;
-  calendar: CalendarDataset | null;
-  news: StoryHeadline[];
-  newsNotes?: NewsNote[];
-  crossoverRead?: CrossoverRead;
-  /** Provider-neutral seam. No source adapter is configured or called by this function. */
-  worldEventCandidates?: unknown;
-}): StoryPayload {
-  const { now, data, snapshot, calendar, news, newsNotes, crossoverRead } = input;
-  const signedIn = data.mode === 'supabase' && !data.unavailable;
-  return {
-    now: now.toISOString(),
-    mode: data.mode,
-    snapshot: snapshot ? snapshotForStory(snapshot) : null,
-    signals: data.unavailable ? [] : signalsForStory(data),
-    held: signedIn ? data.portfolio.map((h) => upper(h.symbol)) : [],
-    watched: signedIn ? data.watchlist.map((w) => upper(w.symbol)) : [],
-    catalysts: catalystsForStory(calendar),
-    headlines: news,
-    official: [],
-    crossovers: crossoverRead?.crossovers ?? [],
-    worldEvents: ingestWorldEvents(input.worldEventCandidates, now),
-    crossoverStatus: crossoverRead?.status ?? 'unconfigured',
-    newsNotes: newsNotes ?? [],
-    previousCloseAt: previousUsClose(now),
-  };
 }

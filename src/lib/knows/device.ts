@@ -1,4 +1,5 @@
 /** The same sections, built from what this browser holds - and the erasing of them. */
+import { HORIZON } from '@/components/tickers/evidence-words';
 import { chosenProfileCurrency, loadAi, loadProfile } from '@/lib/account';
 import { readOwn } from '@/lib/device-owner';
 import { hasStoredAlertPrefs, loadAlertPrefs } from '@/lib/alert-prefs';
@@ -9,6 +10,8 @@ import { loadLocalWatchlist } from '@/lib/local-watchlist';
 import { loadDeviceReasons } from '@/lib/trade-journal';
 import { loadOnboardingSummary, saveOnboardingSummary } from '@/lib/onboarding-summary';
 import { loadDeviceProfile, saveDeviceProfile } from '@/lib/preferences/device';
+import { devicePlaceView } from '@/lib/preferences/place-view-save';
+import { readTuneWords } from '@/lib/preferences/read-tune';
 import { clearLocalRecent, loadLocalRecent } from '@/lib/recent-tickers';
 import { aiSection, bookSection, messageSection, noticedSection, setupSection, type ClearItem, type KnowsSection } from './sections';
 
@@ -32,6 +35,7 @@ export function deviceSections(): KnowsSection[] {
   const watchlist = loadLocalWatchlist();
   const alerts = loadAlertPrefs();
   const preference = saved('lyra.preferences.v1') ? loadDeviceProfile() : null;
+  const placeView = devicePlaceView();
   const messages = messageSection(
     {
       quietHoursEnabled: alerts.quietHoursEnabled,
@@ -39,6 +43,7 @@ export function deviceSections(): KnowsSection[] {
       quietEnd: alerts.quietEnd,
       schedule: preference?.schedule ?? null,
       timezone: preference?.schedule.timezone,
+      readTune: preference?.readTune ? readTuneWords(preference.readTune) : undefined,
     },
     'device',
   );
@@ -55,6 +60,7 @@ export function deviceSections(): KnowsSection[] {
         maxPositionSizePct: summary?.capital?.maxPositionSizePct,
         defaultTradeAmount: summary?.capital?.defaultTradeAmount,
         primaryOutcome: summary?.capital?.primaryOutcome,
+        placeView: placeView ? HORIZON[placeView].name : null,
       },
       'device',
     ),

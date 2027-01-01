@@ -162,6 +162,18 @@ function figuresSettled(h: PortfolioHolding): boolean {
   return !h.splitCheck && !h.splitUnclear;
 }
 
+/**
+ * The largest holding's share of everything held, when it is past the most to hold in one name: the size rule
+ * `everyReached` keeps, for a screen that gives the figure and not the name. Null when none is past it, or when a
+ * share count, a price's split or an exchange rate has not settled.
+ */
+export function largestPastLimit({ holdings, fx, riskComfort, maxPositionPct }: Pick<TodayInput, 'holdings' | 'fx' | 'riskComfort' | 'maxPositionPct'>): number | null {
+  const shares = holdings.every(figuresSettled) ? sharesOfAll(holdings, fx ?? null) : null;
+  const sizes = onePerName(shares ?? []).map((holding) => holding.portfolioWeight).filter(Number.isFinite);
+  const largest = Math.max(0, ...sizes);
+  return largest > thresholdsForRisk(riskComfort, maxPositionPct).maxPositionPct ? largest : null;
+}
+
 const names = (rows: PortfolioHolding[]) => uniqueNames(rows).join(', ');
 
 /** One level or limit that has been reached, with the name it is about. */
