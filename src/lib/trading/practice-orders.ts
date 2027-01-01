@@ -35,7 +35,7 @@ import type { PaperAccountSummary } from './paper-account-store';
 import { checkPracticeBuy, NO_CURRENCY, NO_RATE, UNREAD, type PaperFill } from './paper-fills';
 import { costIn, currencyCostOn, paperRates, practiceRoom, type PracticeRoom } from './paper-money';
 import type { ReasonGiven } from './paper-reasons';
-import { daysToLook, reasonsKept, saveReason } from './paper-reasons-repo';
+import { daysToLook, ordersWithNoReason, reasonsKept, saveReason } from './paper-reasons-repo';
 import { buildOrder, moveOf, type PaperTryNoOffer, type PaperTryOffer } from './paper-try';
 import { keepLimitReason, OPEN_TICKET, readingOf, type PlacedBuy, type ShortBy } from './placed-buy';
 import type { ResultDays } from './pretend-trades';
@@ -164,6 +164,13 @@ async function keepReason({ supabase, userId }: PaperWriter, row: OrderRow): Pro
   if (!given) return;
   const kept = await saveReason(supabase, userId, row.id, given).catch(() => ({ saved: false as const, why: 'failed' as const }));
   if (!kept.saved) console.warn(JSON.stringify({ event: 'lyra.paper_open_reason_not_kept', why: kept.why }));
+}
+
+/** The same for orders that bought on an earlier visit, which could save the trade and not the words. */
+async function keepLateReasons(writer: PaperWriter, orders: OrderRow[]): Promise<void> {
+  const said = orders.filter((row) => row.status === 'filled' && reasonFor(row) !== null);
+  const without = await ordersWithNoReason(writer.supabase, writer.userId, said.map((row) => row.id));
+  for (const row of said) if (without.has(row.id)) await keepReason(writer, row);
 }
 
 /** What the shares cost at the open, and the practice cash there was for them. Null when either could not be read. */
@@ -339,6 +346,8 @@ export async function settlePracticeOrders(now: Date = new Date()): Promise<Sett
         .in('status', ['filled', 'ended']).gte('updated_at', since).order('updated_at', { ascending: false }).limit(MOST_WAITING),
       stopsThatEnded(writer, accountId),
     ]);
+    const justNow = new Set(rows.map((row) => row.id));
+    await keepLateReasons(writer, [...(opened ?? []), ...(over ?? [])].map(orderRowOf).filter((row) => !justNow.has(row.id)));
     return { notChecked, finished: overUnread || openedUnread || !stops ? null : [...stops, ...(opened ?? []).map(orderRowOf).map(endOf), ...(over ?? []).map(orderRowOf).filter((row) => !endedStop(row)).map(endOf)] };
   } catch {
     return null;

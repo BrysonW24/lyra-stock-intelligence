@@ -378,6 +378,29 @@ describe("the reader's reason on a limit order", () => {
     warned.mockRestore();
   });
 
+  it('puts words that could not be saved with the trade there on the next visit, once', async () => {
+    await place({ reason: WORDS });
+    reached();
+    db.fail['paper_trade_reasons.insert'] = { code: '57014' };
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await account();
+    expect(reasons()).toEqual([]);
+    warned.mockRestore();
+    await account();
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(reasons()).toMatchObject([{ paper_trade_id: trades()[0]!.id, user_id: reader, why: WORDS.why }]);
+  });
+
+  it('still shows the account when the words kept so far cannot be read', async () => {
+    await place({ reason: WORDS });
+    reached();
+    await account();
+    db.fail['paper_trade_reasons.select'] = { code: '57014' };
+    expect(await account()).toMatchObject({ fillCount: 1, finished: [{ id: ID, end: 'filled' }] });
+    expect(reasons()).toHaveLength(1);
+  });
+
   it('can be skipped, and then nothing says there was one', async () => {
     await place();
     expect(orderRow()).not.toHaveProperty('placed');
@@ -886,6 +909,19 @@ describe('a buy that waits for the open', () => {
     expect(rowsOf('paper_trade_reasons')).toHaveLength(1);
     expect(JSON.stringify(rowsOf('paper_trade_reasons')[0])).toContain('Sales are growing');
     expect(trades()[0]!.signal_snapshot).toMatchObject({ reasonWrittenOn: '2026-12-08' });
+  });
+
+  it('tries the words again on the next visit when they could not be saved with the trade', async () => {
+    await buy({ reason: REASON });
+    opened();
+    db.fail['paper_trade_reasons.insert'] = { code: '57014' };
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await account();
+    expect(trades()).toHaveLength(1);
+    expect(rowsOf('paper_trade_reasons')).toEqual([]);
+    warned.mockRestore();
+    await account();
+    expect(rowsOf('paper_trade_reasons')).toMatchObject([{ paper_trade_id: trades()[0]!.id, why: REASON.why }]);
   });
 
   it("says on the order's own screen that a reason is kept with it, and only then", async () => {
