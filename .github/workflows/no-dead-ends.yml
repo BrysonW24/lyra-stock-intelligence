@@ -118,7 +118,7 @@ jobs:
         env:
           WALKED: ${{ needs.which.outputs.walked }}
         run: node tests/walk/report.mjs >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && steps.part.outputs.walks != 'false'
         with:
           name: no-dead-ends-${{ strategy.job-index }}

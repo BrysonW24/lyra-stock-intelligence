@@ -32,17 +32,17 @@ const ROW = 'flex min-h-[52px] items-center gap-[12px] px-[16px] py-[8px]';
 
 /** A row that opens when there is somewhere to go, and is plain words when there is not. */
 function MaybeLink({ href, external = false, children }: { href?: string; external?: boolean; children: ReactNode }) {
-  if (!href) return <div className={ROW}>{children}</div>;
+  if (!href) return <div data-fact-row className={ROW}>{children}</div>;
   if (external) {
     return (
-      <a href={href} target="_blank" rel="noopener noreferrer" className={`${ROW} transition hover:bg-well`}>
+      <a href={href} target="_blank" rel="noopener noreferrer" data-fact-row className={`${ROW} transition hover:bg-well`}>
         {children}
         <ArrowUpRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
       </a>
     );
   }
   return (
-    <Link href={href} prefetch={loadsAhead(href)} className={`${ROW} transition hover:bg-well`}>
+    <Link href={href} prefetch={loadsAhead(href)} data-fact-row className={`${ROW} transition hover:bg-well`}>
       {children}
       <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0 text-ink-3" />
     </Link>
@@ -57,7 +57,7 @@ export function Lines({ said }: { said: Said }) {
 /** `whole`: never narrower than its longest word, so what stands beside it gives way before a word breaks in two. */
 function Words({ title, second, children, whole = false }: { title: string; second?: Said; children?: ReactNode; whole?: boolean }) {
   return (
-    <span className={`flex-1 ${whole ? 'min-w-min' : 'min-w-0'}`}>
+    <span data-row-words className={`flex-1 ${whole ? 'min-w-min' : 'min-w-0'}`}>
       <span className="block break-words text-body font-semibold leading-[1.3] text-ink">{title}</span>
       {second ? <span className="block text-small text-ink-3"><Lines said={second} /></span> : null}
       {children}
@@ -68,7 +68,7 @@ function Words({ title, second, children, whole = false }: { title: string; seco
 function AllLink({ all }: { all: FactContext['all'] }) {
   if (!all) return null;
   return (
-    <Link href={all.href} className="flex min-h-[48px] items-center justify-between gap-[12px] border-t border-line px-[16px] text-sub font-semibold text-blue-info hover:bg-well">
+    <Link href={all.href} className="flex min-h-[48px] items-center justify-between gap-[12px] border-t border-line px-[16px] py-[8px] text-sub font-semibold text-blue-info hover:bg-well">
       {all.label}
       <ChevronRight aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="shrink-0" />
     </Link>
@@ -83,7 +83,7 @@ export function initials(name: string): string {
 
 const FACES = ['bg-blue-tint', 'bg-teal-tint', 'bg-accent-tint', 'bg-pending-tint'] as const;
 export function Face({ name, at, small = false }: { name: string; at: number; small?: boolean }) {
-  return <span aria-hidden className={`grid shrink-0 place-items-center rounded-full font-semibold text-ink ${small ? 'h-[34px] w-[34px] text-small ring-2 ring-panel' : 'h-[48px] w-[48px] text-body'} ${FACES[at % FACES.length]}`}>{initials(name)}</span>;
+  return <span aria-hidden data-keeps-size className={`grid shrink-0 place-items-center rounded-full font-semibold text-ink ${small ? 'h-[34px] w-[34px] text-small ring-2 ring-panel' : 'h-[48px] w-[48px] text-body'} ${FACES[at % FACES.length]}`}>{initials(name)}</span>;
 }
 
 /** The row's own colour, the same as its block in the picture above. */
@@ -109,14 +109,14 @@ function FactRowLine({ row, group }: { row: FactRow<string>; group: TileGroup })
       <MaybeLink href={row.url} external>
         {row.way ? <WayTile way={row.way} /> : row.icon ? row.slot ? <ColourTile icon={row.icon} slot={row.slot} /> : <IconTile icon={FACT_ICONS[row.icon]} group={group} row /> : null}
         {row.when ? (
-          <span className={`grid h-[44px] w-[44px] shrink-0 content-center rounded-cell text-center text-small leading-[1.1] text-ink ${row.when.sure ? 'bg-blue-tint' : 'border-2 border-dashed border-line-strong'}`}>
+          <span data-when-box data-tight-words className={`grid h-[44px] w-[44px] shrink-0 content-center rounded-cell text-center text-small leading-[1.1] text-ink ${row.when.sure ? 'bg-blue-tint' : 'border-2 border-dashed border-line-strong'}`}>
             <b className="text-sub">{row.when.top}</b>
             <span>{row.when.bottom}</span>
           </span>
         ) : null}
         <Words title={row.title} second={row.second} whole />
         {row.value || row.valueNote || row.tag ? (
-          <span className={row.squares ? 'flex flex-col items-end gap-[4px] text-right min-[375px]:flex-row min-[375px]:items-center min-[375px]:gap-[12px]' : 'text-right'}>
+          <span data-row-figure className={row.squares ? 'flex flex-col items-end gap-[4px] text-right min-[375px]:flex-row min-[375px]:items-center min-[375px]:gap-[12px]' : 'text-right'}>
             {row.squares && row.slot ? <span className="order-last min-[375px]:order-first"><MiniSquares count={row.squares} slot={row.slot} /></span> : null}
             {row.value ? <b className="block text-body tabular-nums text-ink">{row.value}</b> : null}
             {row.valueNote ? <span className="block text-small text-ink-3">{row.valueNote}</span> : null}
@@ -186,7 +186,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
       return (
         <section className={CARD}>
           <h2 className={TITLE}>{block.title}</h2>
-          <dl className="grid grid-cols-2 gap-[16px] p-[16px] pt-[8px]">
+          <dl data-stack className="grid grid-cols-2 gap-[16px] p-[16px] pt-[8px]">
             {([['Means', block.means, true], ["Doesn't mean", block.not, false]] as const).map(([name, words, right]) => {
               const Icon = right ? Check : X;
               return (
@@ -207,7 +207,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
       return (
         <section className={CARD}>
           {block.title ? <h2 className={TITLE}>{block.title}</h2> : null}
-          <div className={`grid gap-[16px] p-[16px] ${beside ? 'grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center' : block.figure && block.chart ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center' : ''}`}>
+          <div data-stack={beside ? '' : undefined} className={`grid gap-[16px] p-[16px] ${beside ? 'grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-center' : block.figure && block.chart ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:items-center' : ''}`}>
             {block.figure ? <HeadlineFigure label={block.label} value={block.figure} note={block.note ? <Lines said={block.note} /> : undefined} /> : null}
             {block.chart ? <div className="min-w-0"><FactChart chart={block.chart} /></div> : null}
             {block.line ? <p className="text-body font-semibold leading-[1.3] text-ink"><Lines said={block.line} /></p> : null}
@@ -231,7 +231,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
       );
     case 'spans':
       return (
-        <dl className="grid grid-cols-3 gap-[8px]">
+        <dl data-stack className="grid grid-cols-3 gap-[8px]">
           {block.spans.map(({ label, value, note, found }) => (
             <div key={label} className={`min-w-0 rounded-card px-[8px] py-[12px] ${found ? 'terminal-panel' : 'border border-dashed border-line-strong'}`}>
               <dt className="text-small text-ink-3">{label}</dt>
@@ -255,7 +255,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-baseline justify-between gap-x-[8px]">
                       <span className="text-sub font-semibold text-ink">{name}</span>
-                      <span className="whitespace-nowrap text-small text-ink-3">{best.kept < 0 && block.losses ? <b className="text-sub text-negative-soft">Loses money</b> : <>{best.company} <b className={`text-body tabular-nums ${best.kept < 0 ? 'text-negative-soft' : 'text-ink-2'}`}>{perHundred(best.kept)}</b></>}</span>
+                      <span data-whole-line className="whitespace-nowrap text-small text-ink-3">{best.kept < 0 && block.losses ? <b className="text-sub text-negative-soft">Loses money</b> : <>{best.company} <b className={`text-body tabular-nums ${best.kept < 0 ? 'text-negative-soft' : 'text-ink-2'}`}>{perHundred(best.kept)}</b></>}</span>
                     </span>
                     <SpreadLine dots={dots} reach={block.reach} slot={slot} losses={block.losses} />
                     {dots.length > 1 ? <span className="sr-only">{dots.filter((dot) => dot !== best || (dot.kept < 0 && block.losses)).map((dot) => `${dot.company}${dot.was ? ` in ${dot.was}` : ''} ${dot.text ?? perHundred(dot.kept)}`).join(', ')}</span> : null}
@@ -277,7 +277,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
             {block.companies.map(({ symbol, name, what, share, line }) => (
               <li key={name} className="border-b border-line last:border-b-0">
                 <MaybeLink href={symbol && context.opens.has(symbol) ? `/tickers/${symbol}` : undefined}>
-                  {symbol ? <LogoTile symbol={symbol} name={name} /> : <span aria-hidden className="grid h-[36px] w-[36px] shrink-0 place-items-center rounded-cell bg-well text-small font-semibold text-ink-2">{name.slice(0, 2).toUpperCase()}</span>}
+                  {symbol ? <LogoTile symbol={symbol} name={name} /> : <span aria-hidden data-keeps-size className="grid h-[36px] w-[36px] shrink-0 place-items-center rounded-cell bg-well text-small font-semibold text-ink-2">{name.slice(0, 2).toUpperCase()}</span>}
                   <Words title={name} second={what}>
                     {line ? <span className={`block text-small font-semibold ${line.loss ? 'text-negative-soft' : 'text-ink-2'}`}>{line.text}</span> : null}
                     {share === undefined ? null : <span className="mt-[4px] flex items-center gap-[8px] text-small text-ink-2">
@@ -316,7 +316,7 @@ export function FactBlock({ block, context }: { block: Block; context: FactConte
         </section>
       );
     case 'funds':
-      return <ul className="grid grid-cols-2 gap-[8px] lg:grid-cols-4">{block.funds.map((fund) => <FundCard key={`${fund.code}-${fund.exchange}`} fund={fund} named={!context.all} />)}</ul>;
+      return <ul data-part-tiles className="grid grid-cols-2 gap-[8px] lg:grid-cols-4">{block.funds.map((fund) => <FundCard key={`${fund.code}-${fund.exchange}`} fund={fund} named={!context.all} />)}</ul>;
     case 'notice':
       return <Notice kind={block.tone} headline={block.title} lines={block.second ? [...linesOf(block.second)] : undefined} />;
     case 'tabs':

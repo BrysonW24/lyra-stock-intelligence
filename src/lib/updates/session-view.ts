@@ -110,6 +110,16 @@ function countedByWorker(rows: SessionRow[]): Counted[] {
     }));
 }
 
+/**
+ * Saved facts carry how many names were listed when they were worked out. A company taken off the list since, because it
+ * left its exchange, is not one whose price could not be read, so it is not counted (1 Jan: 61 of 62 here, 61 of 61 on
+ * Solo). A name these facts did read still counts, whatever has happened to it since.
+ */
+export function stillListed<T extends Pick<SessionFacts, 'rows' | 'listed'>>(facts: T): T {
+  const names = new Set([...demoDashboardData.tickers.filter((ticker) => ticker.isActive !== false), ...facts.rows].map(({ symbol }) => symbol.toUpperCase()));
+  return names.size < facts.listed ? { ...facts, listed: names.size } : facts;
+}
+
 export function sessionView(facts: Pick<SessionFacts, 'rows'> & Partial<Pick<SessionFacts, 'listed'>>, writer: 'worker' | 'solo'): SessionView {
   const companies = new Map(demoDashboardData.tickers.map((ticker) => [ticker.symbol.toUpperCase(), ticker.companyName]));
   const named = (row: SessionRow): ViewName => ({ symbol: row.symbol, company: companies.get(row.symbol), group: groupName(row.category) });

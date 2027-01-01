@@ -93,3 +93,16 @@ def test_the_scan_leaves_the_nightly_job_time_to_finish():
     job = workflow[workflow.index("\n  emerging-winner:"):]
     minutes = int(re.search(r"timeout-minutes: (\d+)", job).group(1))
     assert ew_main.SCAN_SECONDS / 60 <= minutes - 6
+
+
+def test_a_search_that_found_no_contract_record_is_stored_as_one_and_changes_no_score(scan, monkeypatch):
+    from workers.emerging_winner.engine import run_engine
+
+    answers = {0: {"available": False, "reason": "no_recipient_match", "searched": True}, 1: {"available": False, "reason": "no_recipient_match"}, 2: None}
+    monkeypatch.setattr(usaspending_source, "government_features", lambda cik, *_a, **_k: answers.get(cik))
+    monkeypatch.setattr(feature_source, "assemble_features", lambda sym, **_k: {"symbol": sym})
+    found = dict(ew_main.load_real_candidates(limit=40))
+    stored = [run_engine(name, found[name], generated_at="2026-12-30T00:00:00Z").to_dict() for name in ("N0", "N1", "N2")]
+    # Searched and none found, a refused name, and a source that did not answer.
+    assert [row.pop("contract_search") for row in stored] == ["no-match", None, None]
+    assert {**stored[0], "symbol": ""} == {**stored[1], "symbol": ""} == {**stored[2], "symbol": ""}

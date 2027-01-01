@@ -68,6 +68,12 @@ export function olderResults(kept: KeptQuarters | null, filings: readonly Indexe
     .reverse();
 }
 
+/** Every quarter's results kept for the company, newest first: the list Events shows, and the dots on the price line. */
+export function everyResult(kept: KeptQuarters | null, filings: readonly IndexedFiling[]): NewItem[] {
+  const newest = newestResults(kept, filings);
+  return [...(newest ? [newest] : []), ...olderResults(kept, filings)];
+}
+
 /** The newest quarter kept, however long ago it was filed. */
 export function newestResults(kept: KeptQuarters | null, filings: readonly IndexedFiling[]): NewItem | null {
   const pair = kept && againstYearEarlier(kept.quarters, kept.newestEnd);

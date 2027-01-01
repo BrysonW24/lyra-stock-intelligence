@@ -24,7 +24,7 @@ export default async function BriefingPage({ searchParams }: { searchParams?: Pr
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl pb-28 xl:max-w-none xl:pb-6">
         <BriefingView
           story={one(asked?.story)}
           edition={one(asked?.edition)}

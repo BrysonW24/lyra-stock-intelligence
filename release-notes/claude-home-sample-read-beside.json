@@ -1,0 +1,7 @@
+{
+  "title": "Home opens sooner for a visitor looking around",
+  "highlights": [
+    "A visitor's sample portfolio and sample watchlist are now read at the same time as the rest of Home, not after it. On the live build that read came last and added 0.6 to 0.8 seconds before the first card."
+  ],
+  "bump": "patch"
+}

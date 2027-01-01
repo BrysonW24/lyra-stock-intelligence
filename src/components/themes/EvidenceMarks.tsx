@@ -67,7 +67,7 @@ export function EvidenceKeys({ only = ['new', 'question', 'old', 'current', 'no-
 export function EvidenceLogo({ symbol, name, size }: { symbol: string; name: string; size: 32 | 36 | 44 }) {
   if (tickerLogoSources(symbol, size).length > 0) return <TickerLogo symbol={symbol} companyName={name} size={size} drawn />;
   return (
-    <span aria-hidden data-ticker-mark className="grid shrink-0 place-items-center rounded-control border border-line-strong bg-well text-small font-bold text-ink-2" style={{ minWidth: size, height: size, paddingInline: size === 44 ? 4 : 0 }}>
+    <span aria-hidden data-ticker-mark data-keeps-size className="grid shrink-0 place-items-center rounded-control border border-line-strong bg-well text-small font-bold text-ink-2" style={{ minWidth: size, height: size, paddingInline: size === 44 ? 4 : 0 }}>
       {symbol}
     </span>
   );

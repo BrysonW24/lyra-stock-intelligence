@@ -164,7 +164,7 @@ export type RangeFill = {
   figure?: string;
 };
 
-const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', positive: 'bg-positive', negative: 'bg-negative', ink: 'bg-ink-2' } as const;
+const FILL = { quiet: 'bg-ink-3', accent: 'bg-accent', blue: 'bg-blue', own: 'bg-series-1', third: 'bg-series-3', positive: 'bg-positive', negative: 'bg-negative', ink: 'bg-ink-2' } as const;
 const RANGE_KEYS = 'flex flex-wrap gap-x-[12px] gap-y-[4px] text-small text-ink-2';
 
 /** One entry of a bar's key: the fill's colour, or the mark's line when there is no `tone`. */

@@ -92,7 +92,7 @@ export function OwnedNotScored({ symbol, accountLots = [], saysNoScore = true }:
         )}
       </p>
       <p className="mt-1 text-[12px] leading-5 text-ink-2">
-        {saysNoScore ? `Lyra does not score ${symbol} (it is outside the names it scans), so there is no score, RSI or chart here. ` : null}
+        {saysNoScore ? `Lyra does not score ${symbol} (it is outside the names it scans), so there is no score or RSI here. ` : null}
         {quote?.source ? `Source: ${quote.source}.` : 'The price is the exchange’s quote.'}
       </p>
     </div>

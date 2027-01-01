@@ -10,7 +10,7 @@ import { cacheGet, cacheSet } from '@/lib/cache';
 import { companyFactors, FACTORS_VERSION, readStoredFactors, type CompanyFactors } from '@/lib/research/factors';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
-/** The recovery score changes each hour and the rest each night, and every answer gives each figure's own day. */
+/** Every figure changes once a day at most, and every answer gives each figure's own day. */
 const KEEP_SECONDS = 15 * 60;
 /** Longer than this and the reader is told the figures could not be read, not left waiting. */
 const WAIT_MS = 20_000;

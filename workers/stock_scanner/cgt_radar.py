@@ -140,7 +140,7 @@ def cgt_rule_line(anniversary: date) -> str:
 
 def compose_cgt_notice(notice: CgtNotice) -> tuple[str, str]:
     """Pure composer: (title, body)."""
-    when = notice.anniversary.strftime("%d %b %Y")
+    when = f"{notice.anniversary.day} {notice.anniversary:%b %Y}"
     if notice.days_left == 0:
         title = f"{notice.symbol} reaches its 12-month anniversary today"
         lead = f"{notice.symbol} reaches its 12-month anniversary today ({when}); it counts as held 12 months from the day after."

@@ -158,6 +158,16 @@ describe('which holding took the money since the high', () => {
     expect(holdingsFall([held({})], { MADE: down }, null, 'AUD')!.sincePeak).toBeNull();
   });
 
+  it('says a currency is left out when a share counted is in another than the one asked for', () => {
+    const two = [held({}), held({ symbol: 'AUS', currency: 'AUD' })];
+    const prices = { MADE: down, AUS: down };
+    expect(holdingsFall(two, prices, 1.5, 'AUD')!.currencyLeftOut).toBe(true);
+    expect(holdingsFall(two, prices, 1.5, 'USD')!.currencyLeftOut).toBe(true);
+    expect(holdingsFall([held({})], prices, 1.5, 'USD')!.currencyLeftOut).toBe(false);
+    // A share with no purchase date is not in the line, so its currency is not either.
+    expect(holdingsFall([held({}), held({ symbol: 'AUS', currency: 'AUD', purchaseDate: undefined })], prices, 1.5, 'USD')!.currencyLeftOut).toBe(false);
+  });
+
   it('is nothing at the high itself', () => {
     expect(holdingsFall([held({ symbol: 'UPCO' })], { UPCO: up }, 1.5, 'USD')!.sincePeak).toBeNull();
   });

@@ -13,7 +13,7 @@ import { formatSharePrice } from '@/lib/format';
 import { DAY_NOT_KNOWN } from '@/lib/home-words';
 import type { DailyPriceSeries } from '@/lib/live-signals';
 import { noYear, withWeekday, writtenDay } from '@/lib/local-day';
-import { PRICE_RANGES, rangeRead, type PriceRange } from '@/lib/price-range';
+import { PRICE_RANGES, measuredRange, type PriceRange } from '@/lib/price-range';
 import { requestHoldingCloses } from '@/lib/request-holding-closes';
 import { figuresShown, priceText, type TickerPageMode } from '@/lib/ticker-screen';
 import { formatMove, moveSide } from '@/lib/updates/flat-band';
@@ -88,8 +88,8 @@ export const footDay = (date: string, newest: string) => (date.slice(0, 4) === n
 /** The shortest range that holds the marked day, so the chart opens with its dot on it. A month without one. */
 function opensOn(closes: Closes, day: MarkedDay | undefined): PriceRange {
   if (!day || closes.kind !== 'read') return OPENS_ON;
-  const holds = RANGES.find(({ days }) => {
-    const read = rangeRead(closes.series, days);
+  const holds = RANGES.find(({ value }) => {
+    const read = measuredRange(closes.series, value);
     return read.kind === 'line' && read.points[0]!.date <= day.date;
   });
   return holds?.value ?? OPENS_ON;
@@ -118,7 +118,7 @@ function Chart({ symbol, closes, range, day, source, priceFrom }: { symbol: stri
     );
   }
   const chosen = RANGES.find((option) => option.value === range) ?? RANGES[0]!;
-  const read = rangeRead(closes.series, chosen.days);
+  const read = measuredRange(closes.series, chosen.value);
   if (read.kind !== 'line') {
     const last = closes.series.points.at(-1);
     return (

@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Action, HeadlineRow, ICON, Notice } from '@/components/ScreenKit';
 import { ChartKeys, FootDays, scaleFor } from '@/components/ScreenKitCharts';
-import { dayWords, isCounted, newsAgainstUsual, noUsualWords, shortDayWords, storiesWords, usualWords, type NewsRead, type NewsWeek } from '@/lib/news/against-usual';
+import { COUNTED_IN, countedWords, dayWords, isCounted, newsAgainstUsual, noUsualWords, shortDayWords, usualWords, type NewsRead, type NewsWeek } from '@/lib/news/against-usual';
 import { readCompanyDays, readWeekStories, type WeekStory } from '@/lib/news/read-against-usual';
 
 const CARD = 'terminal-panel grid gap-[8px] rounded-panel p-[16px]';
@@ -60,7 +60,7 @@ type Counted = Extract<NewsRead, { state: 'counted' }>;
 
 /**
  * "News this week" on a stock's page, as mockups/news-against-usual-v3.html draws it: how many stories named the
- * company this week, against its own usual week. A count and nothing more: no colour for good or bad, no score, and
+ * company this week, against its own usual week, and which feeds that is a count of. A count and nothing more: no colour for good or bad, no score, and
  * no word about the price. `stories` is the week's list, null when it could not be read. `list` is drawn in its
  * place where the list is still being read: it sits inside the closed row, so the card's own height never waits on it.
  */
@@ -76,14 +76,15 @@ export function NewsAgainstUsualCard({ symbol, read, stories, list }: { symbol: 
       </section>
     );
   }
-  const words = `${storiesWords(read.count)}, ${usualWords(read.count, read.usual)}`;
+  const words = `${countedWords(read.count)}, ${usualWords(read.count, read.usual)}`;
   return (
     <section aria-label="News this week" data-testid="ticker-news-usual" className={CARD}>
       {TITLE}
       <p className="text-body text-ink-2">
-        <b className="font-semibold text-ink">{storiesWords(read.count)}</b>
+        <b className="font-semibold text-ink">{countedWords(read.count)}</b>
         {`, ${usualWords(read.count, read.usual)}`}
       </p>
+      <p className="text-small text-ink-3">{`Only ${COUNTED_IN} are counted. Other outlets' stories are not in this number.`}</p>
       <WeekColumns weeks={read.weeks} usual={read.usual} label={`Stories that named ${symbol} in each of 13 weeks to ${dayWords(read.to)}: this week, ${words}`} />
       <ChartKeys label="What the chart shows" keys={[{ name: 'This week', slot: 0 }, ...(read.usual === null ? [] : [{ name: 'Usual week', slot: 'index' as const }])]} />
       {read.usual === null ? <div data-no-usual className="text-small text-ink-3">{noUsualWords(read).map((line) => <p key={line}>{line}</p>)}</div> : null}

@@ -137,7 +137,7 @@ def test_each_holder_gets_their_own_book_once(app):
     assert "AMD" in second["body"] and "NVDA" not in second["body"]
     assert "None of the levels" not in second["body"]
     assert "The level you set was not reached at the last close." in first["body"]
-    assert first["body"].endswith("Lyra is in pilot and covers only the US tech names it scans.")
+    assert first["body"].endswith("Lyra is in pilot and covers only the US-listed companies it scans.")
     assert "<" not in first["body"] and "Anthropic" not in first["body"]
     assert first["notification_type"] == "daily_digest" and first["symbol"] == ""
     assert first["payload"]["dedupe_key"] == "reader_guide:morning:u1:2026-10-07"

@@ -54,6 +54,19 @@ def test_guard_drops_lines_that_are_not_the_filing(line, why):
     assert reason_to_drop(line, fold(TEXT)) == why
 
 
+def test_a_figure_given_net_of_something_is_never_given_as_the_whole():
+    """The case seen live: a plan to spend, net of government money, told as the whole spend. Made-up figures."""
+    quote = "We expect capital spending of about $24 billion, net of proceeds from government incentives, in the first half."
+    filing = fold(quote)
+    assert reason_to_drop(Line("It plans about $24 billion of capital spending in the first half.", quote), filing) == "net_left_out"
+    for told in ("It plans about $24 billion of capital spending, net of government incentives.", "After government incentives, it plans to spend about $24 billion."):
+        assert reason_to_drop(Line(told, quote), filing) is None
+    # A line with no figure, and a passage that takes nothing off, are left alone.
+    assert reason_to_drop(Line("It expects government incentives to cover part of its spending.", quote), filing) is None
+    whole = "We expect capital spending of about $24 billion in the first half of the year."
+    assert reason_to_drop(Line("It plans about $24 billion of capital spending in the first half.", whole), fold(whole)) is None
+
+
 def test_guard_keeps_true_lines_drops_duplicates_and_counts_reasons():
     lines = parse_lines({"lines": GOOD + [GOOD[0], {"text": "Shares will rise.", "quote": GOOD[1]["quote"]}]})
     kept, dropped = keep(lines, TEXT)

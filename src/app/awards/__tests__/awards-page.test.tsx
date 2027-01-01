@@ -15,6 +15,7 @@ vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: R
 
 import AwardsPage, { metadata } from '@/app/awards/page';
 import { GovAwardsRead } from '@/components/gov/GovAwardsRead';
+import { getSmallCapCompanies } from '@/lib/world-radar';
 import { getDashboardData } from '@/lib/data';
 
 afterEach(cleanup);
@@ -50,6 +51,24 @@ describe('/awards', () => {
     hoisted.database = async () => { throw new Error('no database today'); };
     render(await GovAwardsRead({ title: menuName, data }));
     expect(screen.getByRole('region', { name: 'New this week' }).textContent).toContain("This week's contracts did not load");
+  });
+
+  it('names every company searched for and says the larger ones are not, and why a copy with no database has no week', async () => {
+    hoisted.database = async () => null;
+    const data = await getDashboardData();
+    render(await GovAwardsRead({ title: menuName, data }));
+    const small = getSmallCapCompanies();
+    const list = screen.getByText(`The ${small.length} companies this page looks for`).closest('details')!;
+    expect([...list.querySelectorAll('li')].map((row) => row.textContent)).toEqual(
+      [...small].sort((a, b) => a.symbol.localeCompare(b.symbol)).map(({ symbol, name }) => `${symbol} · ${name}`));
+    expect(list.textContent).toContain('It does not look for the larger companies Lyra scores.');
+    expect(list.textContent).not.toContain('New this week');
+    expect(screen.getByText("This copy of Lyra does not keep a list of each week's new contracts.")).toBeTruthy();
+    cleanup();
+    hoisted.database = async () => { throw new Error('no database today'); };
+    render(await GovAwardsRead({ title: menuName, data }));
+    expect(screen.queryByText("This copy of Lyra does not keep a list of each week's new contracts.")).toBeNull();
+    expect(screen.getByText(/New this week can name one of those/)).toBeTruthy();
   });
 
   it('names the browser tab the same', () => {

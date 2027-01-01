@@ -232,7 +232,9 @@ describe('/commodities/[slug]', () => {
     render(await open('copper'));
     const makers = within(screen.getByRole('region', { name: 'Makes it' }));
     expect(makers.getByRole('button', { name: /Freeport/ })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Buys it' })).getByText('Not checked yet')).toBeTruthy();
+    const buyers = within(screen.getByRole('region', { name: 'Buys it' }));
+    expect(buyers.getByRole('button', { name: /Amazon/ })).toBeTruthy();
+    expect(buyers.queryByText('Not checked yet')).toBeNull();
   });
 
   it('is not found for a material Lyra does not track', async () => {

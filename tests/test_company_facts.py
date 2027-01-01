@@ -599,6 +599,41 @@ def test_each_run_takes_the_names_read_longest_ago_and_skips_the_fresh():
     assert len(facts.due({f"T{n}": 1 for n in range(99)}, {}, NOW)) == facts.MAX_NAMES
 
 
+def test_insiders_the_old_rule_left_empty_are_read_first_and_not_a_week_on():
+    def read(days, **values):
+        at = (NOW - timedelta(days=days)).isoformat()
+        return {fact: {"value": value, "read_at": at} for fact, value in values.items()}
+
+    town = {"town": "Hsinchu", "country": "Taiwan"}
+    stored = {
+        # Read two days ago, and its insiders stored empty: what the live table held for TSM on 1 January 2027.
+        "EMPTY": read(2, sits=town, insiders=None),
+        "EMPTY2": read(5, sits=town, insiders=None),
+        # A ticker SEC does not tie to one company: every fact is empty, and a week is soon enough.
+        "UNCLEAR": read(2, does=None, runs=None, sits=None, insiders=None),
+        "FILES_NOTHING": read(2, sits=town, insiders={"v": 2, "none_filed": True}),
+        "QUIET": read(2, sits=town, insiders={"v": 2, "from": "2026-01", "to": "2026-12", "months": {}, "latest": []}),
+        "OLD": read(8, sits=town, insiders={"v": 2, "from": "2026-01", "to": "2026-12", "months": {}, "latest": []}),
+    }
+    names = {name: 1 for name in (*stored, "NEVER")}
+    assert facts.due(names, stored, NOW) == ["EMPTY2", "EMPTY", "NEVER", "OLD"]
+    # They never push the run past its limit of names.
+    many = {f"T{n}": read(1, sits=town, insiders=None) for n in range(30)}
+    assert len(facts.due({name: 1 for name in many}, many, NOW)) == facts.MAX_NAMES
+
+
+def test_once_read_the_empty_row_is_a_strip_and_the_company_waits_its_week_like_any_other():
+    two_days_ago = (NOW - timedelta(days=2)).isoformat()
+    left = {
+        "sits": {"symbol": "NWR", "fact": "sits", "value": {"town": "Pittsburgh", "country": "United States"}, "source_url": "x", "as_of": "2026-12-22", "read_at": two_days_ago},
+        "insiders": {"symbol": "NWR", "fact": "insiders", "value": None, "source_url": None, "as_of": None, "read_at": two_days_ago},
+    }
+    rows, counts, *_ = go({**PAGES, "submissions/": company(DEC, NOV, annual="20-F")}, {"NWR": left})
+    assert counts["due"] == 1 and counts["insiders:stored"] == 1
+    assert rows[("NWR", "insiders")]["value"]["months"] == {"2026-11": {"d": [200, 0, 0]}, "2026-12": {"o": [0, 5000, 0]}}
+    assert facts.due({"NWR": 7}, {"NWR": {fact: row for (_, fact), row in rows.items()}}, NOW + timedelta(days=1)) == []
+
+
 # ---- a refused sentence is not asked for again every week ---------------------------------------
 
 PRAISE = draft("Makes the best robots that sort goods in warehouses.")

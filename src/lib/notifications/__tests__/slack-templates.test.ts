@@ -31,10 +31,24 @@ describe('buildSlackTextForEvent - per-type structure', () => {
     expect(text).toContain('*NVDA oversold-recovery signal*');
     expect(text).toContain('> *Why:* score crossed 80 with volume 2.4x average');
     expect(text).toContain('> *Symbol:* `NVDA`');
-    expect(text).toContain('> *Relevance:* 85/100');
+    // How relevant an alert is decides whether it is sent. Printed, it reads as the stock's score.
+    expect(text).not.toMatch(/relevance|85/i);
     expect(text).toContain('> *Evidence:* 2 linked items');
     expect(text).toContain('<https://lyra.example/tickers/NVDA|Open in Lyra>');
     expect(text).toContain(`_${RESEARCH_SUFFIX}_`);
+  });
+
+  it('says once which prices a scanned score is from, right under it, and only where one is printed', () => {
+    const hourly = "Scores here are from hourly prices.\nThe app's score uses daily prices, so the two can differ.";
+    const scored = { title: 'NVDA strong setup', body: 'Score 78/100 (+9), RSI 41' };
+    for (const type of ['signal_alert', 'signal_followup', 'daily_digest', 'weekly_report'] as const) {
+      const text = buildSlackTextForEvent(event({ type, ...scored }));
+      expect(text).toContain(`Score 78/100 (+9), RSI 41\n${hourly}\n`);
+      expect(text.split('Scores here are from hourly prices.')).toHaveLength(2);
+    }
+    expect(buildSlackTextForEvent(event())).not.toContain('hourly prices');
+    // A practice order's score is the app's own, from daily prices.
+    expect(buildSlackTextForEvent(event({ type: 'paper_approval_required', ...scored }))).not.toContain('hourly prices');
   });
 
   it('gives approval events an action line and no research suffix', () => {

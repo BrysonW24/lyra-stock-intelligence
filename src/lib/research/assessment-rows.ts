@@ -2,6 +2,7 @@
  * The one place that knows how a saved assessment is stored (ranking_factor_days: a row a company a day). The forward
  * test reads `Assessment` only, so a change to the table is a change here and nowhere else.
  */
+import { knownOnTheDay } from './forward-test';
 import { rank } from './rank';
 
 export type RankHorizon = Parameters<typeof rank>[1];
@@ -41,14 +42,40 @@ const FINANCIAL = 1;
 const FROM_PRICE: readonly number[] = [0, 8];
 const PLACES: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
+/** How many corrections the test read, and how many it left out because they came too late or under other rules. */
+export interface Corrections {
+  used: number;
+  leftOut: number;
+}
+
 /**
- * The saved rows as one horizon scores them. Corrections are counted and never read: they were not known on the day.
+ * The row each company is tested on for each day: the newest one that was known in time. A correction is read only when
+ * it was saved before the next New York session opened, which is before the first price the test buys at, and under the
+ * same rules as the day's own row. So nothing learned from a later price can get in. Any other correction is counted
+ * and never read, and a correction with no first row behind it is not an assessment.
+ */
+function testedRows(rows: readonly FactorDayRow[]): { tested: FactorDayRow[]; corrections: Corrections } {
+  const keyOf = (row: FactorDayRow) => `${row.day} ${row.symbol}`;
+  const held = new Map(rows.filter((row) => row.revision === 0).map((row) => [keyOf(row), row]));
+  let inTime = 0;
+  for (const row of rows) {
+    if (row.revision === 0) continue;
+    const now = held.get(keyOf(row));
+    if (!now || row.rules_version !== now.rules_version || !knownOnTheDay({ assessedOn: row.day, recordedAt: row.saved_at })) continue;
+    inTime += 1;
+    if (row.revision > now.revision) held.set(keyOf(row), row);
+  }
+  return { tested: [...held.values()], corrections: { used: inTime, leftOut: rows.filter((row) => row.revision !== 0).length - inTime } };
+}
+
+/**
+ * The saved rows as one horizon scores them, each company on the newest row that was known in time (testedRows).
  * `noEvidence` companies had nothing measured for this horizon. A day is scored with the weights in this build, so the
  * forward test is told which version those are and leaves every other day out.
  */
-export function assessmentsFor(rows: readonly FactorDayRow[], horizon: RankHorizon): { assessments: Assessment[]; noEvidence: number; corrections: number } {
-  const first = rows.filter((row) => row.revision === 0);
-  const assessments = first.flatMap((row): Assessment[] => {
+export function assessmentsFor(rows: readonly FactorDayRow[], horizon: RankHorizon): { assessments: Assessment[]; noEvidence: number; corrections: Corrections } {
+  const { tested, corrections } = testedRows(rows);
+  const assessments = tested.flatMap((row): Assessment[] => {
     const scoreOf = (factors: FactorDayRow['factor_values']) => rank([{ symbol: row.symbol, factors }], horizon).at(0);
     const scored = scoreOf(row.factor_values);
     if (!scored) return [];
@@ -66,7 +93,7 @@ export function assessmentsFor(rows: readonly FactorDayRow[], horizon: RankHoriz
       },
     ];
   });
-  return { assessments, noEvidence: first.length - assessments.length, corrections: rows.length - first.length };
+  return { assessments, noEvidence: tested.length - assessments.length, corrections };
 }
 
 /**
@@ -77,7 +104,7 @@ export function assessmentsFor(rows: readonly FactorDayRow[], horizon: RankHoriz
  */
 export function evenlyWeighted(rows: readonly FactorDayRow[], horizon: RankHorizon): Assessment[] {
   const counts = PLACES.filter((place) => rank([{ symbol: '', factors: PLACES.map((other) => (other === place ? 0 : null)) }], horizon).length > 0);
-  const values = new Map(rows.filter((row) => row.revision === 0).map((row) => [`${row.day} ${row.symbol}`, row.factor_values]));
+  const values = new Map(testedRows(rows).tested.map((row) => [`${row.day} ${row.symbol}`, row.factor_values]));
   return assessmentsFor(rows, horizon).assessments.map((assessment) => {
     const saved = values.get(`${assessment.assessedOn} ${assessment.symbol}`) ?? [];
     const sum = counts.reduce((total, place) => {

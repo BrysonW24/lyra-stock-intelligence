@@ -57,7 +57,6 @@ describe('the More about screen addresses', () => {
 const figures = (over: Partial<TickerFundamentals> = {}): TickerFundamentals => ({
   symbol: 'NVDA',
   snapshotDate: '2026-12-11',
-  marketCapBillions: 4450,
   revenueGrowthPct: null,
   grossMarginPct: null,
   operatingMarginPct: null,
@@ -71,19 +70,18 @@ const figures = (over: Partial<TickerFundamentals> = {}): TickerFundamentals => 
 });
 
 describe('what the closed company rows say, as the render draws them', () => {
-  it('names market cap and P/E on Company figures when they are stored', () => {
-    expect(figuresLine({ status: 'ok', fundamentals: figures() })).toBe('Market cap $4.45T · P/E 52.3x');
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ marketCapBillions: 12.34 }) })).toBe('Market cap $12.3B · P/E 52.3x');
+  it('gives the size with its own source, then the P/E that is stored', () => {
+    expect(figuresLine({ status: 'ok', fundamentals: figures() }, 'US$4.5tn')).toBe('Market cap US$4.5tn by its SEC share count · P/E 52.3x');
     // A loss makes P/E not meaningful: the line leaves it off rather than print a negative multiple.
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ pe: -8 }) })).toBe('Market cap $4.45T');
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ marketCapBillions: null }) })).toBe('P/E 52.3x');
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ marketCapBillions: null, pe: null }) })).toBe('Reported figures, from the nightly read');
+    expect(figuresLine({ status: 'ok', fundamentals: figures({ pe: -8 }) })).toBe('Reported figures, from the nightly read');
+    expect(figuresLine({ status: 'ok', fundamentals: figures() })).toBe('P/E 52.3x');
+    expect(figuresLine({ status: 'ok', fundamentals: figures({ pe: null }) })).toBe('Reported figures, from the nightly read');
   });
 
   it('says whose figures they are when the source was kept, and names none beside no figure', () => {
     const source = { name: 'Finnhub company profile and metrics', url: null, readAt: null };
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ source }) })).toBe('Market cap $4.45T · P/E 52.3x · Finnhub');
-    expect(figuresLine({ status: 'ok', fundamentals: figures({ marketCapBillions: null, pe: null, source }) })).toBe('Reported figures, from the nightly read');
+    expect(figuresLine({ status: 'ok', fundamentals: figures({ source }) })).toBe('P/E 52.3x · Finnhub');
+    expect(figuresLine({ status: 'ok', fundamentals: figures({ pe: null, source }) })).toBe('Reported figures, from the nightly read');
   });
 
   it('says a failed read failed, and says when nothing is stored', () => {

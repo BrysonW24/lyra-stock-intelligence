@@ -42,7 +42,7 @@ async function keptOrAsked(): Promise<Assessed | null> {
         if (!run.result?.whole) throw new Error('not a whole assessment');
         return run.result;
       },
-      ['research-evidence-v1', FACTORS_VERSION, WEIGHTS_VERSION],
+      ['research-evidence-v2', FACTORS_VERSION, WEIGHTS_VERSION],
       { revalidate: KEEP_SECONDS },
     );
     const result = await kept();
@@ -52,6 +52,13 @@ async function keptOrAsked(): Promise<Assessed | null> {
     rested = { at: Date.now(), result: run.result };
     return run.result;
   }
+}
+
+/** Every company of the assessment the stock page reads, or null when it is not whole: a place out of a part read would be another place. */
+export async function readAssessed(): Promise<readonly CompanyFactors[] | null> {
+  asking ??= keptOrAsked().finally(() => { asking = null; });
+  const result = await asking;
+  return result?.whole && result.companies.length ? result.companies : null;
 }
 
 /** One company's evidence; null when it was not among those assessed; 'unread' when the store did not answer. */

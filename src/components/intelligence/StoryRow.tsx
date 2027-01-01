@@ -24,7 +24,7 @@ export function StoryRow({ item, href, moves, prices, fresh = false }: { item: I
         <span className="flex items-center gap-[12px]">
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-body font-semibold leading-[1.3] text-ink">{item.headline}</span>{' '}
-            <span className="block truncate text-xs text-ink-3">
+            <span data-whole-line className="block truncate text-xs text-ink-3">
               {[outletWords(item), item.tickers.length ? namesWord(item.tickers.length) : ''].filter(Boolean).join(' · ')}
             </span>
           </span>

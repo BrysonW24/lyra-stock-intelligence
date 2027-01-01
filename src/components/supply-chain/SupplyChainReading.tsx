@@ -45,7 +45,7 @@ const READING: { lead: string; lines: string[] }[] = [
  */
 export function SupplyChainReading({ theme }: { theme: Theme }) {
   return (
-    <div className="mx-auto max-w-2xl space-y-[12px] pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-2xl space-y-[12px] pb-28 xl:pb-6">
       <PageHeader title="How to read the chain" sub={`${plainThemeName(theme.name)} · written research`} backFallback={chainHref(theme.slug)} />
       <GroupLabel>What the words mean</GroupLabel>
       <div className={CARD}>

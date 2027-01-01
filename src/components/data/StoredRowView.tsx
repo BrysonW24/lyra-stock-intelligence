@@ -20,7 +20,7 @@ export function StoredRowView({ item, zone, indexes, onBack, view, className = '
   const href = typeof row.source_url === 'string' && row.source_url ? row.source_url : undefined;
   const foot = [row.company_check === 'unread' ? COMPANY_NOT_CHECKED : '', typeof row.market_cap_note === 'string' ? row.market_cap_note : ''].filter(Boolean);
   return (
-    <div ref={view} tabIndex={-1} className={`min-w-0 space-y-3 outline-none ${className}`}>
+    <div ref={view} tabIndex={-1} data-follows-text className={`min-w-0 space-y-3 outline-none ${className}`}>
       <PageHeader
         title={item.headline}
         sub={[item.company, day && withWeekday(day)].filter(Boolean).join(' · ') || undefined}

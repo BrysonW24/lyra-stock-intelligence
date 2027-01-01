@@ -12,7 +12,7 @@ import { getDashboardData } from '@/lib/data';
  */
 export function OwnerOnly({ title, signedIn, solo = false }: { title: string; signedIn: boolean; solo?: boolean }) {
   return (
-    <div className="mx-auto max-w-xl space-y-3 pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-xl space-y-3 pb-28 xl:pb-6">
       <PageHeader title={title} sub="Owner only" />
       <div className="terminal-panel rounded-panel">
         {/* The render's .empty: 32px above and below, 12px between, everything centred. The kit's

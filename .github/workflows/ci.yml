@@ -3,8 +3,10 @@ name: CI
 # Quality gates on every push + PR: the frontend (type-check, lint, unit tests, build) and the
 # Python worker (pytest). Keeps main deployable - a red gate here blocks a broken merge.
 
-# A change that is only notes skips the run. The list is deliberately narrow: root docs, docs/,
+# On main, a change that is only notes skips the run. The list is deliberately narrow: root docs, docs/,
 # lyra-evals/, lyra-modelling/ and lyra-ux/ are read by the build, the tests or the gates.
+# A pull request never skips it. Its checks must always report: a merge that waits for a check waits for
+# ever when the check never starts. So put no `paths` or `paths-ignore` under pull_request here.
 on:
   push:
     branches: [main]
@@ -20,16 +22,6 @@ on:
       - 'lyra-strategy/**/*.md'
   pull_request:
     branches: [main]
-    paths-ignore:
-      - 'backlog/**/*.md'
-      - 'lyra-audits/**/*.md'
-      - 'lyra-bugs/**/*.md'
-      - 'lyra-competitors/**/*.md'
-      - 'lyra-content/**/*.md'
-      - 'lyra-marketing/**/*.md'
-      - 'lyra-operations/**/*.md'
-      - 'lyra-research/**/*.md'
-      - 'lyra-strategy/**/*.md'
 
 # Least privilege: every job here only reads the repository.
 permissions:

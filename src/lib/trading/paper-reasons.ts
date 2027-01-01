@@ -46,6 +46,8 @@ export const ReasonInput = z
   .refine((reason) => (reason.wrongIf === 'own') === (reason.wrongWords !== undefined), 'Own words go with their own choice.')
   .refine((reason) => Boolean(reason.why || reason.wrongIf || reason.lookAgainDays), 'Nothing was answered.');
 export type ReasonGiven = z.infer<typeof ReasonInput>;
+/** A limit buy has no stop, so "It closes under" is never an answer to one. */
+export const LimitReasonInput = ReasonInput.refine((reason) => reason.wrongIf !== 'stop', 'A limit buy has no stop.');
 
 export const ReviewInput = z
   .object({ change: z.enum(['nothing', 'too_soon', 'hurry', 'crowd', 'luck']), note: words.optional() })

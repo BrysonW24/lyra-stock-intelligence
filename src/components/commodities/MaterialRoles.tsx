@@ -127,7 +127,7 @@ export function MaterialBoard({ sides }: { sides: MaterialSidesRead[] }) {
         <p className="flex flex-wrap gap-x-[12px] gap-y-[4px] text-xs text-ink-2">
           <Key icon={CircleDashed} tone="text-ink-3">Not checked yet</Key>
           {sides.some((side) => side.noHedge) ? <Key icon={Minus} tone="text-ink-3">None in the reports read</Key> : null}
-          <Key icon={Lock} tone="text-pending">Hedges: fixes a price ahead</Key>
+          <Key icon={Lock} tone="text-pending">Hedges: a price fixed ahead, or a lowest price</Key>
         </p>
       </div>
       {beside ? (

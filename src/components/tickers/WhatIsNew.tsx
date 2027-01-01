@@ -4,6 +4,7 @@ import { TryAgain } from '@/components/TryAgain';
 import { againstWords, reportWords } from '@/components/filings/changes-words';
 import { readNewestCompared, type ComparedReport } from '@/components/tickers/read-compared';
 import { dotsFor, readDoing } from '@/components/tickers/read-doing';
+import { readDotItems } from '@/components/tickers/read-dot-items';
 import { eventsNow, readEvents, type EventsRead } from '@/components/tickers/read-events';
 import { readFiledNote, readNewRows, readRowsWithResults, resultsMayCome } from '@/components/tickers/read-new';
 import type { NewItem } from '@/components/tickers/what-is-new';
@@ -57,7 +58,7 @@ export function WhatIsNewCard({ items, numbers = {}, olderHref, compared, foot }
 export async function WhatIsNew({ symbol }: { symbol: string }) {
   const [items, more, all, note, compared] = await Promise.all([readNewRows(symbol), resultsMayCome(symbol), readEvents(symbol).catch(() => null), readFiledNote(symbol), readNewestCompared(symbol)]);
   const olderHref = olderPage(symbol, items, all);
-  const numbers = items.length ? dotsFor(symbol, await readDoing(symbol), items).rows : {};
+  const numbers = items.length ? dotsFor(symbol, ...(await Promise.all([readDoing(symbol), readDotItems(symbol).catch(() => items)]))).rows : {};
   const card = <WhatIsNewCard items={items} numbers={numbers} olderHref={olderHref} compared={compared} foot={note ?? undefined} />;
   return more ? <Suspense fallback={card}><WithResults symbol={symbol} numbers={numbers} olderBefore={olderHref} compared={compared} note={note} /></Suspense> : card;
 }

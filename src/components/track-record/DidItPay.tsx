@@ -417,7 +417,7 @@ function firstResult(trade: PretendTrade, now: Date): { label: string; value: st
 export function DidItPayView({ read, prices, onRetry, lessons = {}, written = null, now = new Date() }: { read: DidItPayState; prices: PricesState; onRetry: () => void; /** The lesson each kind of result leads to (result-lesson.ts). With none, no row is drawn. */ lessons?: ResultLessons; written?: NotesHere | null; now?: Date }) {
   const symbol = read.state === 'ready' ? read.trade.symbol : null;
   return (
-    <div className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
+    <div data-follows-text className="mx-auto max-w-3xl space-y-[12px] pb-28 xl:pb-6">
       <PageHeader title="Did it pay?" sub={symbol ? `${symbol} · pretend money` : 'Pretend money'} backHref={read.state === 'signed_out' ? TRACK_RECORD : BACK} />
       {read.state === 'loading' ? (
         <section aria-busy="true" aria-label="Did it pay?" className="terminal-panel space-y-[12px] rounded-panel p-4">

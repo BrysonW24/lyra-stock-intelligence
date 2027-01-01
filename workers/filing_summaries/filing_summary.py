@@ -50,7 +50,7 @@ LOGGER = get_logger("filing_summaries")
 
 TABLE = "filing_summaries"
 COMPONENT = "filing_summary"
-PROMPT_VERSION = "filing-summary-v2"
+PROMPT_VERSION = "filing-summary-v3"
 FORMS = ("8-K", "10-Q", "10-K", "20-F", "6-K", "S-1", "S-3")  # src/lib/sec/filings-live.ts FORM_WORDS
 LOOKBACK_DAYS = 7
 FIRST_RUN_DAYS = 3
@@ -82,13 +82,18 @@ WRITER_SYSTEM = (
     "You summarise one SEC filing for a careful reader. Report only what the filing itself states. "
     "Give 3 to 6 lines. Each line is one short plain sentence (under 160 characters) saying what the filing "
     "reports, and the exact passage from the filing it came from, copied word for word (20 to 300 characters). "
-    "Use a number only if it appears in that passage. No advice, no opinion, no forecast, no outlook of your own, "
+    "Use a number only if it appears in that passage. Keep what limits the passage: a condition (only if, once, on "
+    "termination), what a figure is net of or leaves out, and exactly what was or was not found. If a line cannot hold "
+    "the limit, leave the line out. No advice, no opinion, no forecast, no outlook of your own, "
     "nothing from outside the filing. Answer with JSON only: "
     '{"lines": [{"text": "...", "quote": "..."}]}'
 )
 JUDGE_SYSTEM = (
     "You check summary lines against the passage each was taken from. For each line, answer true only if the "
     "passage fully supports the line: same facts, same numbers, nothing added, no advice or opinion. "
+    "Answer false when the line is wider than the passage: it drops a condition or a step that must come first, it "
+    "drops what a figure is net of or leaves out, it says nothing was found where the passage says only what was not "
+    "found, or it leaves out a part of the passage that would change how the line is read. "
     'Answer with JSON only: {"supported": [true, false, ...]} with one entry per line, in order.'
 )
 WRITER_SCHEMA = {
