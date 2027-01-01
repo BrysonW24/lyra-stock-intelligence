@@ -296,7 +296,7 @@ def company(*listed, city="PITTSBURGH"):
     rows = [("10-K", "2026-02-20", "0000000007-26-000001", "report.htm"), *listed]
     recent = {key: [row[at] for row in rows] for at, key in enumerate(("form", "filingDate", "accessionNumber", "primaryDocument"))}
     recent["reportDate"] = ["2025-12-31" if row[0] == "10-K" else row[1] for row in rows]
-    return {"sic": "3569", "sicDescription": "General Industrial Machinery", "addresses": {"business": {"city": city, "stateOrCountry": "PA"}}, "filings": {"recent": recent, "files": []}}
+    return {"cik": "0000000007", "sic": "3569", "sicDescription": "General Industrial Machinery", "addresses": {"business": {"city": city, "stateOrCountry": "PA"}}, "filings": {"recent": recent, "files": []}}
 
 
 REPORT = f"<p>Item 1. Business</p><p>{SECTION}</p><p>Item 1A. Risk Factors</p>"
@@ -482,6 +482,13 @@ def test_a_reply_about_another_company_empties_the_facts_and_reads_no_more(reply
     rows, counts, stopped, web = go({**PAGES, "submissions/": {**company(DEC, NOV), **reply}})
     assert {fact for _, fact in rows} == set(facts.FACTS) and all(row["value"] is None for row in rows.values())
     assert counts["company_unclear"] == 1 and stopped is None and not any("report.htm" in url or ".xml" in url for url in web.asked)
+
+
+@pytest.mark.parametrize("cik", [None, "", "0000000000"])
+def test_a_reply_that_names_no_company_changes_nothing_and_reads_no_more(cik):
+    rows, counts, _, web = go({**PAGES, "submissions/": {**company(DEC, NOV), "cik": cik}})
+    assert rows == {} and counts["company_unread"] == 1 and counts["company_unclear"] == 0
+    assert not any("report.htm" in url or ".xml" in url for url in web.asked)
 
 
 def test_a_reply_that_names_its_ticker_is_used():
