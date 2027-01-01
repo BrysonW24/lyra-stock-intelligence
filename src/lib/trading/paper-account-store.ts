@@ -13,8 +13,10 @@ import { markPrice, markSessions, oldPriceDay, type MarkSession } from '@/lib/ma
 import { priceDayOf } from '@/lib/price-as-of';
 import { getDashboardData } from '@/lib/data';
 import { DEFAULT_PAPER_STARTING_CASH } from '@/lib/edge/costs';
-import { deviceBook, type DeviceBook } from './device-book';
+import { tradingCurrency } from '@/lib/fx';
+import { deviceBook, DEVICE_CURRENCY, type DeviceBook } from './device-book';
 import { maybeFlagPositionMove, DEMO_OWNER } from './notifications-store';
+import { currencyCostOn, paperRates } from './paper-money';
 import { siteHasAccounts } from './site-accounts';
 import type { FinishedLine, WaitingLine } from './waiting-orders';
 
@@ -90,7 +92,7 @@ export function closePaperPosition(symbol: string, exitPrice: number, exitFee: n
     closedAt: new Date().toISOString(),
   };
   book.closed.unshift(trade);
-  book.older.push(...book.closed.splice(MOST_CLOSED).map((old) => old.realisedPnl));
+  book.older.push(...book.closed.splice(MOST_CLOSED).map(({ symbol: sold, realisedPnl }) => ({ symbol: sold, realisedPnl })));
   book.positions = book.positions.filter((position) => position !== p);
   book.fills += 1;
   return trade;
@@ -238,21 +240,31 @@ export function withPriceSessions(summary: PaperAccountSummary, data: Parameters
 /** Mark the open positions to the latest scan price and roll up the account analytics. */
 export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
   const book = deviceBook();
-  if (!book) return emptyPaperAccountSummary();
+  if (!book) return { ...emptyPaperAccountSummary(), currency: DEVICE_CURRENCY };
   const data = await getDashboardData();
   const priceOf = (symbol: string) => markPrice(data.signals.find((s) => s.symbol === symbol));
+
+  // As in a signed-in reader's account: each share is in its own currency, and a total only holds what has a rate.
+  const sales = [...book.closed, ...book.older];
+  const rates = await paperRates([...book.positions, ...sales].map((row) => row.symbol), DEVICE_CURRENCY);
+  const notCounted = new Set<string>();
 
   let totalInvested = 0;
   let marketValue = 0;
   let totalPnl = 0;
   const positions = book.positions.map((p) => {
     const currentPrice = priceOf(p.symbol) || p.avgEntryPrice;
-    const cost = p.avgEntryPrice * p.quantity;
-    const mv = currentPrice * p.quantity;
-    totalInvested += cost;
-    marketValue += mv;
-    const unrealisedPnl = round2(mv - cost - p.totalFees);
-    totalPnl += unrealisedPnl;
+    const rate = rates.perUnit(p.symbol);
+    const cost = p.avgEntryPrice * p.quantity * (rate ?? 1);
+    const mv = currentPrice * p.quantity * (rate ?? 1);
+    const unrealisedPnl = round2(mv - cost - p.totalFees * (rate ?? 1));
+    const saleCurrencyCost = currencyCostOn(currentPrice, p.symbol, DEVICE_CURRENCY, p.quantity);
+    if (rate === null) notCounted.add(p.symbol);
+    else {
+      totalInvested += cost;
+      marketValue += mv;
+      totalPnl += unrealisedPnl;
+    }
     const unrealisedPnlPct = cost > 0 ? round2((unrealisedPnl / cost) * 100) : 0;
     // Raise a flag when a position crosses a fresh ±5% band (deduped inside the store). It goes in this same book.
     maybeFlagPositionMove(DEMO_OWNER, p.symbol, unrealisedPnlPct);
@@ -264,15 +276,23 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
       unrealisedPnlPct,
       // No scan price: the mark above is the entry price, so the P/L is fees only and not a measurement.
       ...(priceOf(p.symbol) ? {} : { priceMissing: true }),
+      currency: tradingCurrency(p.symbol),
+      ...(rate === null ? { notCounted: true } : {}),
+      ...(saleCurrencyCost ? { saleCurrencyCost } : {}),
     };
   });
 
   // Account P/L sums the fee-inclusive position P/L so the rollup reconciles with the rows.
   const unrealisedPnl = round2(totalPnl);
-  const analytics = computeTradeAnalytics([...book.closed.map((t) => t.realisedPnl), ...book.older]);
+  const analytics = computeTradeAnalytics(sales.flatMap(({ symbol, realisedPnl }) => {
+    const rate = rates.perUnit(symbol);
+    if (rate === null) notCounted.add(symbol);
+    return rate === null ? [] : [round2(realisedPnl * rate)];
+  }));
   // Equity = starting cash + locked-in realised P/L + open unrealised P/L.
   const equity = round2(STARTING_PAPER_CASH + analytics.realisedPnl + unrealisedPnl);
-  snapshotEquity(book, equity);
+  // A total with a share left out of it is not a point on the account's line.
+  if (!notCounted.size) snapshotEquity(book, equity);
   return withPriceSessions({
     positions: positions.sort((a, b) => b.marketValue - a.marketValue),
     totalInvested: round2(totalInvested),
@@ -294,6 +314,9 @@ export async function getPaperAccountSummary(): Promise<PaperAccountSummary> {
     avgLoss: analytics.avgLoss,
     expectancy: analytics.expectancy,
     dataSource: 'demo',
+    currency: DEVICE_CURRENCY,
+    ...(rates.used.length ? { rates: rates.used } : {}),
+    ...(notCounted.size ? { notCounted: [...notCounted].sort() } : {}),
   }, data);
 }
 

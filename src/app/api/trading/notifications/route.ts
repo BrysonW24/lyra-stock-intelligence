@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
  */
 async function resolveFeedOwner(): Promise<{ owner: string } | { denied: NextResponse }> {
   const supabase = await createSupabaseServerClient();
-  if (!supabase) return { owner: DEMO_OWNER }; // the reader's own book, never a shared feed
+  if (!supabase) return { owner: DEMO_OWNER }; // the book this request carried
   const { data, error } = await supabase.auth.getUser();
   // Not checked is not signed out: the page asks again after this, and stops for good after a 401.
   if (!data.user && !nobodySignedIn(error)) return { denied: NextResponse.json({ ok: false }, { status: 503 }) };

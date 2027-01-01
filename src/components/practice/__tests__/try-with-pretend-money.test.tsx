@@ -540,7 +540,7 @@ describe('the second tap', () => {
     const sheet = await open();
     answers.push({ body: { ...BOUGHT, checks: null } });
     fireEvent.click(buyButton(sheet)!);
-    expect(await sheet.findByText('This copy of Lyra keeps it until it restarts.')).toBeTruthy();
+    expect(await sheet.findByText('It is saved on this device.')).toBeTruthy();
     expect(sheet.queryByRole('link', { name: 'See it in Track Record' })).toBeNull();
   });
 });

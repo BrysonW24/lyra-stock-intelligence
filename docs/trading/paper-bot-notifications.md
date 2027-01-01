@@ -98,7 +98,7 @@ dependency). On a site with no accounts it is kept in the reader's own browser w
 
 With no accounts, the browser sends its book with each practice request (`src/lib/practice-on-device.ts`),
 the server works on that copy for that one request and sends it back (`device-book.ts`), and the browser
-keeps it. The server holds none of it, so two readers never share a practice account. A book is not
+keeps it. The server holds none of it, so any server can answer the next request. A book is not
 written over when another tab has made a trade since it was sent. The account summary carries a
 `dataSource: 'persisted' | 'demo'` field (shown as a `saved` / `session` tag in the UI) so the
 provenance is never silent.

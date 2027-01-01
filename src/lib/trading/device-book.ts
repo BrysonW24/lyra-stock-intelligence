@@ -1,13 +1,16 @@
 /**
  * The pretend book of a reader on a site with no accounts. It is kept in their own browser, sent with each practice
- * request, worked on for that request alone and sent back. The server keeps none of it, so two readers on one server
- * never see or sell each other's pretend shares. Server only: the browser's half is src/lib/practice-on-device.ts.
+ * request, worked on for that request alone and sent back. The server keeps none of it, so a trade bought through one
+ * address can be closed through another, whichever server answers. Server only: the browser's half is src/lib/practice-on-device.ts.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { DEVICE_BOOK_HEADER } from '@/lib/practice-on-device';
 import { siteHasAccounts } from './site-accounts';
+
+/** The currency this account is kept in. A share in another one is counted at a dated rate. */
+export const DEVICE_CURRENCY = 'USD';
 
 /** The most a stored book may be, in characters. A few hundred trades come to about a quarter of it. */
 const MOST_CHARS = 200_000;
@@ -23,8 +26,8 @@ const bookShape = z.object({
   positions: z.array(z.object({ symbol, quantity: amount, avgEntryPrice: amount, totalFees: amount, openedAt: when })),
   /** Newest first. */
   closed: z.array(z.object({ symbol, quantity: amount, entryPrice: amount, exitPrice: amount, realisedPnl: result, openedAt: when, closedAt: when })),
-  /** What each older sale made, once there are too many to keep whole. */
-  older: z.array(result),
+  /** What each older sale made, in the share's own currency, once there are too many to keep whole. */
+  older: z.array(z.object({ symbol, realisedPnl: result })),
   /** How many buys and sales were made. It only goes up, so it also says whether a book has moved on. */
   fills: z.number().int().min(0),
   /** Newest first. */

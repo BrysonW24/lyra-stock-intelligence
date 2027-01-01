@@ -395,8 +395,8 @@ export function Bought({ shares, symbol, checks, reason = null }: { shares: numb
           <Action block href={RESULTS}>See it in Track Record</Action>
         </>
       ) : (
-        // A copy with no accounts keeps the trade in memory, and no idea with it, so there is no result to promise.
-        <Small>This copy of Lyra keeps it until it restarts.</Small>
+        // With no accounts the trade is kept in this browser, and no idea with it, so there is no result to promise.
+        <Small>It is saved on this device.</Small>
       )}
     </>
   );
