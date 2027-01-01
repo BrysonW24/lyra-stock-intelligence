@@ -26,7 +26,7 @@ export function ListLeadChart({ symbol, series, ...rest }: Omit<ComponentProps<t
     setEarlier(requestHoldingCloses(symbol.toUpperCase(), '5y').then((closes) => {
       const read = closes?.[symbol.toUpperCase()];
       if (!read) return [];
-      const { dates, closes: values } = finished(read);
+      const { dates, closes: values } = finished({ ...read, lastDayFinished: read.lastDayFinished === true });
       return closesMissing([{ date: firstDay, value: firstClose }, { date: newest, value: firstClose }], dates.map((date, at) => ({ date, value: values[at]! })));
     }));
   }, [symbol, firstDay, firstClose, newest]);
