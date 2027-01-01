@@ -323,6 +323,18 @@ function readingsFrom(signal: SignalRow | undefined): string | null {
   return signal.scoredDay ? `Worked out by Lyra from Yahoo Finance prices to ${dayLabel(signal.scoredDay)}` : 'Worked out by Lyra from Yahoo Finance prices';
 }
 
+/**
+ * When the score in a reader's rule was last held against their number. An account's alert scan checks it and keeps its
+ * own time. With no account the page checks it, on the scores it has, so it is the last day of prices those count.
+ * Nothing is said of a score that was not checked, or of a scan that kept no time.
+ */
+function scoreCheckedWords(item: Row, soloMode: boolean, signal: SignalRow | undefined): string | null {
+  if (item.watchOnly || item.behind || item.noScore || item.scanned === false || !isKnown(item.signalScore)) return null;
+  if (soloMode) return signal && !signal.sample && signal.scoredDay ? `Score last checked on prices to ${dayLabel(signal.scoredDay)}.` : null;
+  const when = scanTimeWords(item.ruleReadAt, item.symbol);
+  return when ? `Score last checked at the scan on ${when}.` : null;
+}
+
 /** Volume against its usual level, "2.64x"; a missing reading is a dash with no unit. */
 const volumeText = (ratio: number) => (Number.isFinite(ratio) ? `${formatNumber(ratio, 2)}x` : '-');
 
@@ -379,6 +391,11 @@ export function WatchTriggers(props: Props) {
     const read = item.scanned !== false && [item.rsi, item.macdHistogram, item.volumeRatio].some(Number.isFinite);
     const words = read ? readingsFrom(signalOf.get(item.symbol)) : null;
     return words ? <p className={`text-xs text-ink-3 ${className}`.trim()} data-readings-from>{words}</p> : null;
+  };
+  /** Under the rule, in the opened row on the phone and in the table alike. */
+  const scoreChecked = (item: Row, className = '') => {
+    const words = scoreCheckedWords(item, props.soloMode, signalOf.get(item.symbol));
+    return words ? <p data-score-checked className={`text-xs text-ink-3 ${className}`.trim()}>{words}</p> : null;
   };
   /** An opened name's "Ask about this", last in it. None for a list kept on this device: its names stay there. */
   const askRow = (item: Row) => (
@@ -534,6 +551,7 @@ export function WatchTriggers(props: Props) {
                       {readingsLine(item, 'mt-2 whitespace-normal font-sans')}
                       {item.levelNote && <p className="mt-2 whitespace-normal font-sans text-xs leading-5 text-accent">{item.levelNote}</p>}
                       {!item.levelNote && <div className="mt-2"><Reason item={item} onPage={onPage(item)} /></div>}
+                      {scoreChecked(item, 'mt-1 whitespace-normal font-sans')}
                       {item.notes && !item.watchOnly && <p className="mt-1 whitespace-normal break-words font-sans text-xs leading-5 text-ink-3">{item.notes}</p>}
                       {bell(item.symbol)}
                       {actionsFor(item)}
@@ -627,6 +645,8 @@ export function WatchTriggers(props: Props) {
                     </p>
                   )}
                   {!item.watchOnly && <p className="text-xs text-ink-2">{ruleText(item)}</p>}
+                  {/* A met rule gives the same scan's time on its own line below. */}
+                  {!props.soloMode && !item.levelUnchecked && item.triggerState === 'triggered' ? null : scoreChecked(item)}
                   {!item.watchOnly && !item.behind && <p className="text-xs text-ink-2" data-level-gap>Level gap: {levelGapText(item)}</p>}
                   {ruleState && <p className="text-xs text-ink-2">{ruleState}</p>}
                   {item.levelNote && <p className="text-xs leading-5 text-accent">{item.levelNote}</p>}
