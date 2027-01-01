@@ -138,6 +138,7 @@ GROUP_NAMES = {
     "enterprise_software": "enterprise software",
     "mega_cap_platform": "mega-cap platforms",
     "fintech_tech": "fintech",
+    "healthcare": "health care",
 }
 
 SYSTEM_PROMPT = """You write the daily read for Lyra, a research tool that scans US-listed technology stocks once an hour (the facts say how many were scanned; state no other count). The reader is the person who built it: an Australian private investor who reads this in the evening, after the US session has closed and before the next one opens, and wants a genuine, plain-English read of what that session meant - not a recap of figures he can already see in the block printed under your text.
