@@ -2,6 +2,7 @@ import { Sentences } from '@/components/Sentences';
 import { formatSessionDay } from '@/lib/format';
 import { getTickerFundamentals, type FundamentalsRead, type TickerFundamentals as Figures } from '@/lib/fundamentals-live';
 import { writtenDay } from '@/lib/local-day';
+import { sourceName } from '@/lib/price-context';
 import { NO_FIGURE_WORDS, type ValueFigure } from '@/lib/sec/company-value';
 import { panelClass, statCellClass, statLabelClass, statValueClass } from '@/lib/ui';
 import { worthWords } from './where-it-sits';
@@ -24,13 +25,17 @@ function earningsMultiple(value: number): string {
   return value > 0 ? times(value) : 'Not meaningful (loss)';
 }
 
-/** The figures the snapshot carries, in reading order, each with its plain meaning. Blanks are left out. */
+/**
+ * The figures the snapshot carries, in reading order, each with its plain meaning. Blanks are left out. A growth figure says
+ * it is the supplier's: it names no filing and no last day, and the company's own yearly figure, below it, can be far from it.
+ */
 export function fundamentalsLines(f: Figures): Line[] {
+  const supplied = `${sourceName(f.source?.name) ?? 'A data supplier'}'s figure, with no filing or end date:`;
   const lines: Array<Line | null> = [
-    f.revenueGrowthPct !== null ? { label: 'Revenue growth', hint: 'Sales over the last 12 months against the 12 before.', value: pct(f.revenueGrowthPct) } : null,
+    f.revenueGrowthPct !== null ? { label: 'Revenue growth', hint: `${supplied} sales over 12 months against the 12 before.`, value: pct(f.revenueGrowthPct) } : null,
     f.grossMarginPct !== null ? { label: 'Gross margin', hint: 'Of each dollar of sales, what is left after the cost of making it.', value: plainPct(f.grossMarginPct) } : null,
     f.operatingMarginPct !== null ? { label: 'Operating margin', hint: 'Of each dollar of sales, what is left after running the business.', value: plainPct(f.operatingMarginPct) } : null,
-    f.epsGrowthPct !== null ? { label: 'Earnings growth', hint: 'Earnings per share over 12 months against the 12 before.', value: pct(f.epsGrowthPct) } : null,
+    f.epsGrowthPct !== null ? { label: 'Earnings growth', hint: `${supplied} earnings per share over 12 months against the 12 before.`, value: pct(f.epsGrowthPct) } : null,
     f.pe !== null ? { label: 'P/E', hint: 'Share price divided by the last 12 months of earnings per share.', value: earningsMultiple(f.pe) } : null,
     f.forwardPe !== null ? { label: 'Forward P/E', hint: 'Share price divided by the earnings expected over the next 12 months.', value: earningsMultiple(f.forwardPe) } : null,
     f.priceToSales !== null ? { label: 'Price / sales', hint: 'Market cap divided by the last 12 months of sales.', value: salesMultiple(f.priceToSales) } : null,

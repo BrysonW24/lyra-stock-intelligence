@@ -5,8 +5,8 @@
  * that stayed strong and one that left). The session is the fixed day's last close (fixed-day.cjs).
  */
 export const SESSION = '2026-12-23';
-const CLOSE = `${SESSION}T21:00:00Z`;
-const BEFORE = '2026-12-22T21:00:00Z';
+/** The last session before the weekend copy's day (updates-day.cjs). Its read is what that copy shows with no session on. */
+export const WEEKEND_SESSION = '2026-12-18';
 const HASH = 'sample-facts';
 
 /** symbol, the scan's group, the day's move in percent, the score at this close, the score the session before. */
@@ -21,38 +21,45 @@ const NAMES = [
 const STRONG_AT = 75;
 const status = (score) => (score >= STRONG_AT ? 'strong_setup' : 'watchlist');
 
-const rows = NAMES.map(([symbol, category, move, score, scoreBefore]) => ({
-  symbol,
-  category,
-  stock_signals: [
-    { candle_time: CLOSE, signal_score: score, signal_status: status(score), volume_ratio: 1.2 },
-    { candle_time: BEFORE, signal_score: scoreBefore, signal_status: status(scoreBefore), volume_ratio: 1 },
-  ],
-  stock_candles: [
-    { candle_time: CLOSE, close: Math.round(100 * (1 + move / 100) * 100) / 100 },
-    { candle_time: BEFORE, close: 100 },
-  ],
-}));
+/** The read published for a session, and the facts under it. The session before it is the day before: neither day here is a Monday. */
+function published(session) {
+  const close = `${session}T21:00:00Z`;
+  const before = new Date(Date.parse(close) - 86_400_000).toISOString().replace('.000Z', 'Z');
+  const rows = NAMES.map(([symbol, category, move, score, scoreBefore]) => ({
+    symbol,
+    category,
+    stock_signals: [
+      { candle_time: close, signal_score: score, signal_status: status(score), volume_ratio: 1.2 },
+      { candle_time: before, signal_score: scoreBefore, signal_status: status(scoreBefore), volume_ratio: 1 },
+    ],
+    stock_candles: [
+      { candle_time: close, close: Math.round(100 * (1 + move / 100) * 100) / 100 },
+      { candle_time: before, close: 100 },
+    ],
+  }));
 
-const facts = { session: SESSION, listed: NAMES.length, rows, hash: HASH, computedAt: `${SESSION}T22:01:00Z` };
+  const facts = { session, listed: NAMES.length, rows, hash: HASH, computedAt: `${session}T22:01:00Z` };
 
-const read = {
-  kind: 'market_read',
-  session: SESSION,
-  factsHash: HASH,
-  publishedAt: `${SESSION}T22:03:00Z`,
-  figures: [{ title: 'The close', lines: ['9 closed higher, 13 lower, 1 flat.'] }],
-  prose: 'More names fell than rose. Cloud and data fell the most as a group, down 4.1% on average. One name became a strong setup and one left.',
-  proseNote: null,
-  writer: null,
-};
+  const read = {
+    kind: 'market_read',
+    session,
+    factsHash: HASH,
+    publishedAt: `${session}T22:03:00Z`,
+    figures: [{ title: 'The close', lines: ['9 closed higher, 13 lower, 1 flat.'] }],
+    prose: 'More names fell than rose. Cloud and data fell the most as a group, down 4.1% on average. One name became a strong setup and one left.',
+    proseNote: null,
+    writer: null,
+  };
+  return { facts, read };
+}
 
 /** What the made-up store holds when it starts, under the keys the app reads (src/lib/updates/store.ts). */
-export function updatesStore() {
+export function updatesStore(session = SESSION) {
+  const { facts, read } = published(session);
   const key = (name) => `lyra:updates:${name}`;
   return new Map([
-    [key('latest-read'), SESSION],
-    [key(`read:${SESSION}`), JSON.stringify(read)],
-    [key(`facts:${SESSION}`), JSON.stringify(facts)],
+    [key('latest-read'), session],
+    [key(`read:${session}`), JSON.stringify(read)],
+    [key(`facts:${session}`), JSON.stringify(facts)],
   ]);
 }

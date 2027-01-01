@@ -59,7 +59,7 @@ First the content pipeline compiles the reference files. Next.js then prints a l
 
 ## Step 4 - Explore or set up
 
-On a first visit, choose **Look around first** on the welcome screen to open Home immediately. **Set up Lyra** opens the guided questions instead. Your browser remembers your choice. See the [Solo welcome screen](../screens/solo-welcome.png) for the two options.
+On a first visit, choose **Look around** on the welcome screen to open Home immediately. **Set up Lyra** opens the guided questions instead. Your browser remembers your choice. See the [Solo welcome screen](../screens/solo-welcome.png) for the two options.
 
 Open [Signal Radar](http://localhost:3042/radar) and choose a ticker. Check that you can read the score and its price basis. A local demo can show different names and figures from the hosted apps.
 
@@ -153,7 +153,7 @@ The content pipeline (`predev`) validates every line of every `content/*.jsonl` 
 
 ### I keep getting bounced to /welcome
 
-Choose **Look around first** or complete setup. If you keep returning to the welcome screen, check that the browser accepts cookies for localhost. Private windows forget them when closed.
+Choose **Look around** or complete setup. If you keep returning to the welcome screen, check that the browser accepts cookies for localhost. Private windows forget them when closed.
 
 ### The doctor says things are "missing" - is that bad?
 

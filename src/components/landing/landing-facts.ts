@@ -362,7 +362,6 @@ const FEED_MARKS: Record<string, SourceMark> = {
   'rss-spacenews': { name: 'SpaceNews', logo: logo('spacenews') },
   'rss-breaking-defense': { name: 'Breaking Defense', logo: logo('breaking-defense') },
   'rss-the-war-zone': { name: 'The War Zone', logo: logo('the-war-zone') },
-  'rss-mining-com': { name: 'Mining.com', logo: logo('mining-com') },
   'rss-utility-dive': { name: 'Utility Dive', logo: logo('utility-dive') },
   'rss-the-robot-report': { name: 'The Robot Report', logo: logo('the-robot-report') },
   'rss-bleepingcomputer': { name: 'BleepingComputer', logo: logo('bleepingcomputer') },
@@ -374,7 +373,6 @@ const FEED_MARKS: Record<string, SourceMark> = {
 
 /** Registry ids of feeds that have stopped storing items. Add an id to take that feed off the wall. */
 export const NOT_DELIVERING: ReadonlySet<string> = new Set<string>([
-  'rss-mining-com',
   'rss-phys-org-quantum-physics',
   'rss-prnewswire-tech',
   'rss-quantum-computing-report',

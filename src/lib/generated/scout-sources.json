@@ -224,19 +224,6 @@
     "cadence": "nightly"
   },
   {
-    "id": "rss-mining-com",
-    "kind": "rss",
-    "name": "Mining.com",
-    "target": "https://www.mining.com/feed/",
-    "niches": [
-      "critical-minerals",
-      "nuclear-uranium"
-    ],
-    "why": "Highest-volume global mining trade outlet - breaks discoveries, offtake deals, export controls, and M&A across lithium, rare earths, copper, and uranium hours before mainstream wires.",
-    "access": "open",
-    "cadence": "hourly"
-  },
-  {
     "id": "rss-nasa-news-releases",
     "kind": "rss",
     "name": "NASA News Releases",

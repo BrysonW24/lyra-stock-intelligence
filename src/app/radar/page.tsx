@@ -6,6 +6,7 @@ import { themesOf } from '@/lib/emerging-winner/themes';
 import { groupsBySymbol } from '@/lib/group-names';
 import { readScanList } from '@/lib/market/scan-list';
 import { readIndustryMoves } from '@/lib/market/against-industry-read';
+import { readPlaces } from '@/lib/research/places-read';
 import { readUpTheList } from '@/lib/market/up-the-list-read';
 import { readScanLines } from '@/lib/watch-lines';
 import { scanWords, stockDots } from '@/lib/market/stock-dots';
@@ -67,6 +68,8 @@ export default async function RadarPage({ searchParams }: { searchParams: Promis
           // Not waited for: the list is drawn at once and the 30-day lines join it. It never throws.
           lines={data.unavailable ? undefined : readScanLines(data)}
           industryMoves={industryMoves}
+          // Not waited for. Only Lyra's own scan has places: a copy with no store has no evidence to rank.
+          places={data.mode === 'supabase' && !data.unavailable && live.length > 0 ? readPlaces() : undefined}
           groups={groups}
           themes={themesOf([...scanned])}
           portfolioSymbols={data.portfolio.map((holding) => holding.symbol)}

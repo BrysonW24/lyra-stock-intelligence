@@ -262,6 +262,15 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     expect(rankingAsk('Where does TSMC rank over three years?', WITH_TSM)).toEqual({ horizon: 'three-year', symbols: ['TSM'], notScanned: [] });
   });
 
+  it('takes three companies by the names people use, once all three are scanned (the owner\'s test of 1 January 2027)', () => {
+    const three = [...WITH_TSM, { symbol: 'MELI', companyName: 'MercadoLibre' }, { symbol: 'LLY', companyName: 'Eli Lilly' }];
+    const all = { horizon: null, symbols: ['TSM', 'MELI', 'LLY'], notScanned: [] };
+    expect(rankingAsk('Where do TSMC, MercadoLibre and Eli Lilly rank?', three)).toEqual(all);
+    expect(rankingAsk('Where do TSMC, Mercado Libre and Lilly rank?', three)).toEqual(all);
+    expect(rankingAsk('Where does Lilly rank over three years?', three)).toEqual({ horizon: 'three-year', symbols: ['LLY'], notScanned: [] });
+    expect(rankingAsk("Where does Mercado Libre's stock rank?", three)).toEqual({ horizon: null, symbols: ['MELI'], notScanned: [] });
+  });
+
   it('names a company Lyra has a name for and does not scan, beside the one it ranks by its other name', () => {
     const known = [...WITH_TSM, { symbol: 'MELI', companyName: 'MercadoLibre' }];
     expect(rankingAsk('Where do TSMC and MercadoLibre rank?', WITH_TSM, known)).toEqual({ horizon: null, symbols: ['TSM'], notScanned: ['MercadoLibre (MELI)'] });
