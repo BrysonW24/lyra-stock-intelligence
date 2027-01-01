@@ -21,7 +21,7 @@ it('makes a stalled frame read recoverable after ten seconds and returns keyboar
     }
     throw new Error(`Unexpected synthetic request: ${url}`);
   }));
-  const { container } = render(<TogetherCards holdings={holdings} account={false} />);
+  const { container } = render(<TogetherCards holdings={holdings} account={false} currency="AUD" />);
   await act(async () => { await vi.advanceTimersByTimeAsync(10_001); });
   const retry = screen.getByRole('button', { name: 'Try again' });
   expect(container.querySelector('[data-together]')?.textContent).toContain('Prices could not be read just now');

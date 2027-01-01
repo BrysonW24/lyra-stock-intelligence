@@ -31,6 +31,24 @@ export function nearPriceLevel(row: { targetBuyZone?: number | null; currentPric
     row.distanceToTarget > 0 && row.distanceToTarget <= APPROACHING_WITHIN_PCT;
 }
 
+/**
+ * The names nearest their price level first (v4-12): those the page counts as near your level, the closest at the top,
+ * then every other name with a checked level by how far the price is from it, on either side. A name with no level to
+ * measure keeps its saved place after them.
+ */
+export function nearestFirst<T extends Parameters<typeof nearPriceLevel>[0]>(rows: readonly T[]): T[] {
+  const far = (row: T) =>
+    row.targetBuyZone != null && row.targetBuyZone > 0 && !row.levelUnchecked && row.currentPrice != null && Number.isFinite(row.currentPrice) &&
+    row.distanceToTarget != null && Number.isFinite(row.distanceToTarget) ? Math.abs(row.distanceToTarget) : null;
+  return [...rows].sort((a, b) => {
+    const near = Number(nearPriceLevel(b)) - Number(nearPriceLevel(a));
+    if (near !== 0) return near;
+    const [one, other] = [far(a), far(b)];
+    if (one === null || other === null) return Number(one === null) - Number(other === null);
+    return one - other;
+  });
+}
+
 export function resolveTargetSignalScore(raw: unknown): { value: number } | { error: string } {
   const hasExplicit = raw !== undefined && raw !== null && String(raw).trim() !== '';
   const explicit = hasExplicit ? parseFloat(String(raw)) : NaN;

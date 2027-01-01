@@ -67,11 +67,11 @@ describe('/usage page words (row 572)', () => {
 });
 
 describe('/paper-bot alert line (row 572)', () => {
-  it('says "Notified when" in full accent, 12px on a phone', () => {
-    render(<FlagsPanel flags={[]} channels={[]} alertsOn onToggleAlerts={() => {}} />);
-    const line = screen.getByText(/Notified when any position moves/);
-    expect(classesOf(line)).toContain('text-accent');
-    expect(classesOf(line).some((cls) => /^text-accent\//.test(cls))).toBe(false);
-    expect(classesOf(line)).toContain('max-md:text-xs');
+  it('says what it lists, and where else it goes, in full ink at 12px', () => {
+    render(<FlagsPanel flags={[]} channels={['telegram']} />);
+    for (const line of [screen.getByText(/^What Lyra flagged in this account/), screen.getByText('Also sent to Telegram.')]) {
+      expect(classesOf(line)).toContain('text-ink-2');
+      expect(classesOf(line)).toContain('text-xs');
+    }
   });
 });

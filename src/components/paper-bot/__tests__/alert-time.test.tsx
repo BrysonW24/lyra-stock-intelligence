@@ -7,7 +7,7 @@ import type { Flag } from '../paper-bot-types';
 
 const alert = (id: string, createdAt: string): Flag => ({ id, kind: 'position_move', severity: 'warn', message: 'NWR paper position down -6.2%', symbol: 'NWR', createdAt, read: false });
 const times = (...flags: Flag[]) => {
-  const { container } = render(<FlagsPanel flags={flags} channels={[]} alertsOn onToggleAlerts={() => {}} />);
+  const { container } = render(<FlagsPanel flags={flags} channels={[]} />);
   return [...container.querySelectorAll('[data-alert-time]')].map((line) => line.textContent);
 };
 

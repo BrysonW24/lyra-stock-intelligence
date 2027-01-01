@@ -108,7 +108,8 @@ export function PaperTickerInput({
         </label>
       </div>
       {showSuggestions && <div className="divide-y divide-line">
-        {suggestions.slice(0,7).map((s,i) => <button key={s.symbol} type="button" onMouseDown={e=>e.preventDefault()}
+        {/* The arrow keys and Return choose. Tab goes on to the next box: this list closes as the ticker is left. */}
+        {suggestions.slice(0,7).map((s,i) => <button key={s.symbol} type="button" tabIndex={-1} onMouseDown={e=>e.preventDefault()}
           onClick={() => pick(s.symbol)} className={`flex min-h-[44px] w-full items-center gap-2 text-left text-sub ${i===activeIdx?'bg-blue-tint':''}`}>
           <TickerLogo symbol={s.symbol} companyName={s.name} size={26} /><strong>{s.symbol}</strong><span>{s.name}</span><SuggestionNote stock={s}/>
         </button>)}

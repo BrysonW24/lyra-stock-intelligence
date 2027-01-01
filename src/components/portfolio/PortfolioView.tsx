@@ -40,7 +40,7 @@ import { WhatIfRow, WhatIfSellPage, whatIfOf } from '@/components/portfolio/What
 import { BookFigures } from '@/components/portfolio/BookFigures';
 import { HoldingTilesCard } from '@/components/portfolio/HoldingTilesCard';
 import { firstSpan } from '@/lib/portfolio-first-card';
-import type { LineSpan } from '@/lib/portfolio-lines';
+import { LINE_SPANS, type LineSpan } from '@/lib/portfolio-lines';
 import { HoldingsMapCard, HoldingsMapPending } from '@/components/portfolio/HoldingsMapCard';
 import { holdingsMap } from '@/lib/portfolio-map';
 import { AfterTaxRow } from '@/components/portfolio/AfterTaxRow';
@@ -56,7 +56,7 @@ import { TradeCheckRow } from '@/components/portfolio/TradeCheckRow';
 import { TickerLogo } from '@/components/TickerLogo';
 import type { DashboardData, PortfolioHolding } from '@/types/scanner';
 import { formatSharePrice, formatNumber, formatPercent, formatSignedPercent, formatShares, formatWholeMoney, toneClass, scanTimeframe } from '@/lib/format';
-import { RISK_READ } from '@/lib/portfolio-actions';
+import { flagReason, RISK_READ } from '@/lib/portfolio-actions';
 import { CGT_SOURCE, cgtBadgeClass, cgtRuleLines, cgtStatusFor } from '@/lib/cgt';
 import { loadLocalHoldings, removeLocalHolding, PORTFOLIO_CHANGED_EVENT, type LocalHolding } from '@/lib/local-portfolio';
 import { buildLocalPortfolioHoldings } from '@/lib/local-dashboard';
@@ -81,6 +81,7 @@ import { HourlyBarsMark } from '@/components/HourlyBarsMark';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { AllColumnsButton, FIT_BOX, LIST_UNTIL, TABLE_FROM, hiddenColumns, showFrom, useAllColumns, useBoxRem, FIXED_KEY_HEAD, FIXED_KEY_CELL, FIXED_ACTION_HEAD, FIXED_ACTION_CELL, type ShowFrom } from '@/components/tables/fit';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
+import { oneOf, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import { HoldingLine } from '@/components/portfolio/HoldingLine';
 import { LevelGap } from '@/components/ScreenKitTracks';
 import { LogTradeForm } from '@/components/trades/LogTradeForm';
@@ -117,7 +118,10 @@ const COLUMNS = {
 } as const satisfies Record<string, readonly [string, ShowFrom]>;
 const COLUMN_FROMS = Object.values(COLUMNS).map(([, from]) => from);
 type ColumnName = keyof typeof COLUMNS;
-type PortfolioSortKey = 'ticker' | 'qty' | 'pnl' | 'held' | 'signal';
+const SORT_KEYS = ['ticker', 'qty', 'pnl', 'held', 'signal'] as const;
+type PortfolioSortKey = (typeof SORT_KEYS)[number];
+/** The charts' period read back on Back: one the charts offer, or none picked yet. */
+const keptPeriod: Fit<LineSpan | null> = (kept) => (kept === null ? null : oneOf(LINE_SPANS)(kept));
 
 /**
  * The portfolio's first view (row 418): each holding by name, your plan, what it is worth, the gain
@@ -278,8 +282,9 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     askedOf.current = null;
     openHolding(checkInKey(keyOf(held)));
   }, [holdings, readOnly, openHolding]);
-  // The charts' one period. Null until the reader picks one: the holdings can arrive after the page does.
-  const [period, setPeriod] = useState<LineSpan | null>(null);
+  // The charts' one period. Null until the reader picks one: the holdings can arrive after the page does. The one
+  // picked is there again on Back from a holding's page, as the table's order is.
+  const [period, setPeriod] = useKeptChoice<LineSpan | null>('portfolio.period', null, keptPeriod);
   const [lastTrade, setLastTrade] = useState('-');
   const [removing, setRemoving] = useState<string | null>(null);
   // The add form waits behind the one Add holding button; a link to #add-holding opens it, and #import opens it at the broker file.
@@ -310,7 +315,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   const firstView = startShort && !moreColumns;
   const showAll = startShort ? moreColumns : allColumns;
   const [tableBox, tableBoxRem] = useBoxRem<HTMLDivElement>();
-  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<PortfolioSortKey>();
+  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<PortfolioSortKey>(null, { as: 'portfolio.sort', keys: SORT_KEYS });
   const firstViewColumns = FIRST_VIEW_HOLDING_COLUMNS.map((name) => COLUMNS[name][1]);
   const shortHidden = COLUMN_FROMS.length - firstViewColumns.length + (hiddenColumns(firstViewColumns, tableBoxRem) ?? 0);
   const shown = (name: ColumnName) =>
@@ -371,7 +376,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
     solo: soloMode || demo,
     names: holdings.map(({ symbol }) => {
       const rule = watched.get(symbol);
-      return { symbol, companyName: companies.get(symbol), targetBuyZone: rule?.targetBuyZone, levelUnchecked: rule?.levelUnchecked, startPrice: movesFrom(holdings, symbol, tradeCurrency(symbol)) };
+      return { symbol, companyName: companies.get(symbol), targetBuyZone: rule?.targetBuyZone, levelUnchecked: rule?.levelUnchecked, levelBarAt: rule?.levelBarAt, levelSetAt: rule?.levelSetAt, startPrice: movesFrom(holdings, symbol, tradeCurrency(symbol)) };
     }),
   });
   // Leaving an opened holding, by the row, the tab or the phone's own Back, closes the sheet it had open:
@@ -595,7 +600,7 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   // A button must lead somewhere. The ticker page scores only a name the scan carries (scan-coverage.ts), so
   // Open is drawn only for one. A retired name already says it is no longer covered, so it gets no second line.
   const openState = (holding: PortfolioHolding) => (holding.retired ? ('retired' as const)
-    : tickerPageState(holding.symbol, { signals: data.signals ?? [], retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
+    : tickerPageState(holding.symbol, { signals: data.signals ?? [], late: data.late, retiredSymbols: data.retiredSymbols, unavailable: data.unavailable }));
   const noOpenWords = (holding: PortfolioHolding) => {
     const state = openState(holding);
     return state === 'scanned' || state === 'retired' ? null : noTickerPageWords(holding.symbol, state, noScoreFrom(data.latestRun, holding.symbol));
@@ -712,11 +717,10 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
   }
   /** Its state in one notice. What a split did to the figures comes before the scan's state, which the list still tags. */
   function stateOf(holding: PortfolioHolding): HoldingState {
-    const note = holding.explanation.riskNotes[0];
     const ended = holding.retired ? endedListing(holding.symbol) : null;
     return holding.splitNote ? { headline: holding.splitUnclear ? 'Share count unclear' : splitSince, lines: [holding.splitNote], split: true }
       : ended ? { headline: ended.short, lines: [ended.sentence, ...holdingAdvice(ended)], source: ended.source }
-      : isFlagged(holding) ? { headline: RISK_READ[holding.riskState], lines: note ? [note] : [] }
+      : isFlagged(holding) ? { headline: RISK_READ[holding.riskState], lines: flagReason(holding) }
       : null;
   }
   /** Where the reader's own plan stands, with the bar to its level. With no plan the row says so only where it has no button. */
@@ -1016,7 +1020,8 @@ export function PortfolioView({ data, firstView: startShort = false, showDividen
             nowOf={nowOf}
             onOpen={(symbol) => openHolding(fallKey(symbol))}
           />
-          <TogetherCards holdings={holdings} account={salesKept} />
+          {/* In the total's own dollars, as the falls above are. */}
+          <TogetherCards holdings={holdings} account={salesKept} currency={worth.length === 1 ? worth[0]!.currency : baseCurrency === 'USD' ? 'USD' : 'AUD'} />
         </>
       )}
       {bookRead && !empty && !adding && !opened && !mineWaits && (

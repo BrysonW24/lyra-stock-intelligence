@@ -55,6 +55,17 @@ describe('shared intelligence transition', () => {
     expect(from.mock.calls.map(([name]) => name)).toEqual(['news_tag_snapshot', 'hype_scores']);
   });
 
+  it('hands over when each company was counted, one with no story included, and nothing when the list may be cut short', async () => {
+    const at = '2026-12-30T23:41:07Z';
+    const snapshot = { data: { articles: mapped }, error: null };
+    setup(snapshot, false, [{ ticker: 'NVDA', recent_count: 4, computed_at: at }, { ticker: 'QUIET', recent_count: 0, computed_at: at }]);
+    const read = await getIntelligenceLive();
+    expect(Object.keys(read.hypeMap)).toEqual(['NVDA']);
+    expect(read.countedAt).toEqual({ NVDA: at, QUIET: at });
+    setup(snapshot, false, Array.from({ length: 1000 }, (_, i) => ({ ticker: `T${i}`, recent_count: 1, computed_at: at })));
+    expect((await getIntelligenceLive()).countedAt).toBeUndefined();
+  });
+
   it('lists a story the read holds twice once, and keeps two stories that open alike apart', async () => {
     const opening = 'Chip maker beats on data centre demand as hyperscalers lift spending again, and the shares';
     const rise = { headline: `${opening} rise`, source: 'Yahoo', published_at: '2026-12-12T11:00:00Z', tickers: ['NVDA'] };

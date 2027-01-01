@@ -132,6 +132,15 @@ describe('a small picture a name', () => {
     expect(bottom).toBeGreaterThanOrEqual(22);
   });
 
+  it('names the high when it came before the year, as the stock page counts only highs inside it', () => {
+    const year = Array.from({ length: 24 }, (_, at) => (at === 5 ? 66 : 80));
+    const old = { dates: ['2025-08-04', ...days(24)], closes: [100, ...year], lastDayFinished: true };
+    expect(fallTiles(['DBX'], { DBX: old }, null).tiles[0]!.words).toBe('20.0% below, 34% at worst from its Aug 2025 high');
+    // A later high inside the year is the one the worst fall counts from, so nothing is added.
+    const newer = { dates: ['2025-08-04', ...days(24)], closes: [100, 120, ...year.slice(1)], lastDayFinished: true };
+    expect(fallTiles(['DBX'], { DBX: newer }, null).tiles[0]!.words).toBe('33.3% below, 45% at worst');
+  });
+
   it('leaves the limit out of the words when there is none', () => {
     expect(fallTiles(['NWR'], { NWR: series([50, 51, 52]) }, null)).toMatchObject({ second: '1 year · all on one scale', tiles: [{ words: 'At its peak, no fall in a year' }] });
   });

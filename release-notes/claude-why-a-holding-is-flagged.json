@@ -1,0 +1,7 @@
+{
+  "title": "Portfolio says why a holding is flagged",
+  "highlights": [
+    "Open a holding marked Risk raised, Setup broken or Extended, and it now says why, such as how far its score fell. It used to give the same general caution for every company, or nothing."
+  ],
+  "bump": "patch"
+}

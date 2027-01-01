@@ -183,10 +183,10 @@ describe('a holding opened on a phone', () => {
     expect(window.history.state).toEqual({ __NA: true });
   });
 
-  it('says its state in one amber notice, a sentence to a line', () => {
-    render(<PortfolioView data={book({ riskState: 'elevated_risk', explanation: { ...holding.explanation, riskNotes: ['Setup score fell from 71 to 55.'] } })} />);
+  it('says its state and what set it in one amber notice, never the caution every name carries', () => {
+    render(<PortfolioView data={book({ riskState: 'elevated_risk', explanation: { ...holding.explanation, riskNotes: ['Signal is technical only and does not include earnings, filings, or news context'] } })} />);
     const notice = within(tapRow()).getByTestId('state-notice');
-    expect(plain(notice)).toBe('Risk raised Setup score fell from 71 to 55.');
+    expect(plain(notice)).toBe('Risk raised Its setup is weakening. Its score fell 16 to 55.');
     expect(notice.querySelector('.bg-accent-tint')).toBeTruthy();
   });
 

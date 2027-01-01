@@ -13,8 +13,10 @@
 import { LEVEL_HELD } from '@/lib/alert-status';
 import { addedSymbol } from '@/lib/ai/add-request';
 import { moneyNamed } from '@/lib/money-named';
+import { noNewPriceSentence } from '@/lib/no-score';
 import { tradeCurrency } from '@/lib/symbols';
 import { WATCHLIST_ALERTS_SENT } from '@/lib/notifications/watchlist-sending';
+import type { LateName } from '@/types/scanner';
 
 export interface AlertRequest {
   /** The name, in the reader's words. */
@@ -121,6 +123,8 @@ export interface AlertReader {
   names: readonly { symbol: string; name?: string | null }[];
   /** What the scan read, with its last price; null when the account could not be read. */
   scanned: ReadonlyMap<string, number> | null;
+  /** The scanned names with no new price. One whose last price is days old has none in `scanned`. */
+  late?: readonly LateName[];
   watching: readonly { id?: string; symbol: string; targetBuyZone: number | null; levelUnchecked?: boolean; levelNote?: string }[];
   /** Why the reader's settings send no alert at a level (LEVEL_HELD), when they do not. */
   held?: string;
@@ -154,6 +158,9 @@ export function alertReply(request: AlertRequest, reader: AlertReader): AlertRep
   // One name is turned back on at its bell on Watchlist; everything else is on the settings page.
   const link = nameOff ? WATCHLIST : SETTINGS;
   const price = reader.scanned.get(symbol);
+  const late = price === undefined ? reader.late?.find((row) => row.symbol.toUpperCase() === symbol.toUpperCase()) : undefined;
+  // No symbol goes back: the next question offered would ask for a read the scan does not have.
+  if (late) return none([noNewPriceSentence(late), 'A price alert needs new prices to check.']);
   if (price === undefined) return none([`Lyra does not scan ${symbol} yet, and it checks price levels only on names it scans.`], symbol);
   const currency = tradeCurrency(symbol);
   if (request.currency && request.currency !== currency) return none([`${symbol} does not trade in ${request.currency}.`, `Give the level in ${/^[A-Z]{3}$/.test(currency) ? currency : 'its own currency'}.`], symbol);

@@ -126,7 +126,9 @@ export function PracticeReviewView({ read, notes, open, onRetry, now = new Date(
     </div>
   );
   if (read.state === 'signed_out' || notes.state === 'signed_out') {
-    return frame('signed out', <EmptyState line="A pretend trade is kept on an account." second={isSupabaseConfigured() ? 'Sign in to see yours.' : undefined} action={isSupabaseConfigured() ? <Action href="/auth/login">Sign in</Action> : undefined} />);
+    // With no accounts there is nobody to sign in, and a pretend trade made here is only in memory.
+    if (!isSupabaseConfigured()) return frame('no accounts here', <EmptyState line="A review needs an account, and this copy of Lyra has none." />);
+    return frame('signed out', <EmptyState line="A pretend trade is kept on an account." second="Sign in to see yours." action={<Action href="/auth/login">Sign in</Action>} />);
   }
   if (read.state === 'failed' || notes.state === 'failed') {
     return frame('not read', (

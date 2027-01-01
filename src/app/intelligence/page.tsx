@@ -27,7 +27,8 @@ export default async function IntelligencePage({ searchParams }: { searchParams?
     savedZone(),
     searchParams ?? Promise.resolve<{ name?: string | string[] }>({}),
   ]);
-  const signals = data.signals ?? [];
+  // A sample headline is made up and months old: no company's real price or move sits beside it as if the story had moved it.
+  const signals = intel.source === 'sample' ? [] : data.signals ?? [];
   const bySymbol = new Map(signals.map((signal) => [signal.symbol, signal]));
   // Only the names whose own price or move is printed: the ones talked about most, and the one name of a story about one.
   const printed = new Set([...mostTalked(intel.hypeMap).map(({ ticker }) => ticker), ...intel.feed.flatMap(({ tickers }) => (tickers.length === 1 ? tickers : []))]);
@@ -44,7 +45,7 @@ export default async function IntelligencePage({ searchParams }: { searchParams?
         ) : (
           <IntelligenceFeed book={bookFor(data)} feed={intel.feed} hypeMap={intel.hypeMap} source={intel.source} updatedAt={intel.updatedAt} newestOnly={intel.newestOnly}
             zone={zone} names={companyNames(demoDashboardData.tickers, data.tickers)} prices={namePrices(signals, data.mode, printed)}
-            priceFrom={priceCredit(signals, data.mode, printed)} leftOut={leftOutOfRead(intel.hypeMap, bySymbol.keys())}
+            priceFrom={priceCredit(signals, data.mode, printed)} leftOut={leftOutOfRead(intel.countedAt, bySymbol.keys())}
             moves={Object.fromEntries(intel.feed.map((item) => [item.id, storyMoves(item.tickers, bySymbol, data.mode)]))} />
         )}
       </div>

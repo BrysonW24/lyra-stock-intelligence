@@ -23,7 +23,7 @@ export function changeWords(value: number): string {
 }
 
 // Both the ranking and the opened company must use the same annual filing.
-export function filingMargins({ figures }: FiledRow) {
+export function filingMargins({ figures }: Pick<FiledRow, 'figures'>) {
   const margin = figures.marginFiling;
   const sameFiling = margin && /^\d{10}-\d{2}-\d{6}$/.test(margin.accession) &&
     margin.periodEnd === figures.periodEnd && margin.filed === figures.filed;

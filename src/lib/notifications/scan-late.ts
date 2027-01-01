@@ -12,6 +12,10 @@
  * missing on the next trading day does. A run of any result counts, one the market-hours guard skipped
  * included: this asks whether scans are being started and finished, and a failed scan pages on its own.
  *
+ * Late too, for the check that runs with the US market: an hourly bar has closed, and BAR_GRACE_MS later no scan has
+ * finished since. A scan that stops just before a bar is due is then noted about an hour and a half later, not three.
+ * Once such a note has gone, the daytime check goes by the bar as well: a scan two hours old is not "back".
+ *
  * Once per outage with a sound, and at most once before that without one. The night check is silent, so what it says is
  * kept in a row of its own: a scan still missing at the next daytime check is told again, with a sound.
  *
@@ -25,6 +29,7 @@
 import { createHash } from 'node:crypto';
 import { sydneyTime } from '@/lib/ai/pool-tally';
 import { isTradingDayOn, nyParts } from '@/lib/market-calendar';
+import { expectedScanBar } from '@/lib/scan-health';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { within, type Answer } from '@/lib/updates/saved-read-shape';
 import { ownerAlertReady, sendOwnerAlert } from './owner-alert';
@@ -34,6 +39,12 @@ import { ownerAlertReady, sendOwnerAlert } from './owner-alert';
  * longest time between two finished scans was 1.3 hours, so three hours is a stop and not a slow hour.
  */
 export const LATE_AFTER_MS = 3 * 3_600_000;
+/**
+ * How long after a bar is due a scan has to finish. Longer than the 1.3 hours above, so no gap in those 36 days would
+ * have rung. The check runs at :25 and :55, and bars are due on the half hour, so in practice it speaks 85 minutes on.
+ */
+export const BAR_GRACE_MS = 80 * 60_000;
+const HOUR_MS = 3_600_000;
 /** How long the database gets for each step. */
 const STEP_LIMIT_MS = 1_500;
 
@@ -65,6 +76,12 @@ async function newestFinish(client: SupabaseLike): Promise<number | null> {
   if (error || !Array.isArray(data)) throw new Error('unreadable');
   const at = Date.parse(String((data[0] as { finished_at?: string } | undefined)?.finished_at));
   return Number.isFinite(at) ? at : null;
+}
+
+/** Has a bar been due for longer than BAR_GRACE_MS with no scan finished since? A bar is due an hour after it opens. */
+function barWentUnread(finished: number, nowMs: number): boolean {
+  const bar = expectedScanBar(nowMs - BAR_GRACE_MS);
+  return bar !== null && bar + HOUR_MS > finished;
 }
 
 /** Whether that message has gone for an outage that has not been called over. Throws when the database cannot say. */
@@ -104,7 +121,8 @@ export async function checkScanIsCurrent(client: SupabaseLike, nowMs: number, { 
     const [finished, told, noted] = await Promise.all([newestFinish(client), isHeld(client, TOLD_ROW), isHeld(client, NOTED_ROW)]);
     if (finished === null) return 'unknown';
 
-    if (nowMs - finished <= LATE_AFTER_MS) {
+    const late = nowMs - finished > LATE_AFTER_MS || ((silent || noted) && barWentUnread(finished, nowMs));
+    if (!late) {
       const said = [...(told ? [TOLD_ROW] : []), ...(noted ? [NOTED_ROW] : [])];
       if (!said.length) return 'current';
       const text = ['Lyra: scans are back.', `The newest one finished at ${sydneyTime(finished)}.`].join('\n');
