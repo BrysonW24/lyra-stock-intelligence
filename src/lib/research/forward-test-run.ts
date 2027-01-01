@@ -14,6 +14,7 @@ import { endedListing } from '@/lib/ended-listings';
 import type { SupabaseLike } from '@/lib/subscribe-store';
 import { fetchAllRows } from '@/lib/supabase/paging';
 import { assessmentsFor, type FactorDayRow } from './assessment-rows';
+import { challenge, type Challenge } from './challenger';
 import { HORIZONS, RULES_VERSION, factorDaysOn } from './factor-day';
 import { READINGS, forwardTest, type ForwardTest, type ForwardVerdict, type Prices } from './forward-test';
 import { forwardTestWords } from './forward-test-words';
@@ -33,6 +34,8 @@ export interface HorizonReading {
   readAt: number | null;
   notCounted: ForwardTest['tested']['notCounted'];
   leftOut: ForwardTest['leftOut'];
+  /** The order it is tested against (challenger.ts). A candidate changes nothing here: the owner decides. */
+  challenger: Omit<Challenge, 'overRanking'>;
 }
 
 export type ForwardTestRun =
@@ -73,7 +76,7 @@ const finalValue: Prices['finalValue'] = (symbol) => {
   return listing?.final ? { worth: listing.final.worth, on: listing.ended } : null;
 };
 
-function readingOf(test: ForwardTest): HorizonReading {
+function readingOf(test: ForwardTest, { name, verdict: standing, from, periods, readAt: challengerReadAt }: Challenge): HorizonReading {
   const { verdict, separate, readAt, notCounted } = test.tested;
   return {
     horizon: test.horizon,
@@ -85,6 +88,7 @@ function readingOf(test: ForwardTest): HorizonReading {
     readAt,
     notCounted,
     leftOut: test.leftOut,
+    challenger: { name, verdict: standing, from, periods, readAt: challengerReadAt },
   };
 }
 
@@ -107,7 +111,7 @@ export async function runForwardTest({ db, on = factorDaysOn() }: ForwardTestDep
     status: 'read',
     rules: RULES_VERSION,
     readTo: prices.readTo,
-    readings: HORIZONS.map((horizon) => readingOf(forwardTest(assessmentsFor(days, horizon).assessments, horizon, RULES_VERSION, prices))),
+    readings: HORIZONS.map((horizon) => readingOf(forwardTest(assessmentsFor(days, horizon).assessments, horizon, RULES_VERSION, prices), challenge(days, horizon, RULES_VERSION, prices))),
   };
 }
 
