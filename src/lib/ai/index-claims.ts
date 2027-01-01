@@ -39,8 +39,12 @@ const CLAIM = new RegExp([
 
 /** Uses of an index's name that say nothing of how it moved. They are taken out before the check. */
 const NOT_A_MOVE: readonly RegExp[] = [
-  // An indicator with "index" in its name is one stock's figure, or another reading: the RSI above all.
-  /\b(?:relative strength|fear ?(?:&|and) ?greed|volatility|consumer price|price) ind(?:ex(?:es)?|ices)\b/gi,
+  // An indicator with "index" in its name is one stock's figure, or another reading: the RSI above all. A currency's
+  // trade-weighted index is a figure Lyra may hold, and is not a share index.
+  /\b(?:relative strength|fear ?(?:&|and) ?greed|volatility|consumer price|price|trade[- ]weighted|dollar|currency) ind(?:ex(?:es)?|ices)\b/gi,
+  // The index as what a company is in: "a Nasdaq stock", "a Nasdaq 100 company", "an S&P 500 member". The move
+  // that follows is the company's own (a reader's finding, 1 January 2027).
+  /\b(?:S&P(?: ?500)?|Nasdaq(?: ?100| Composite)?|Dow Jones|Russell ?2000|ASX ?200|All Ordinaries|index)[- ](?:stocks?|shares?|compan(?:y|ies)|names?|members?|constituents?|listings?)\b/gi,
   // What the read covers, which a model is asked to say: "not an index or the whole market".
   /\b(?:not|never|nor|neither|rather than|instead of)\s+(?:an?\s+|the\s+)?(?:index|whole market|broad(?:er)? market)(?:\s+(?:or|nor|and)\s+(?:an?\s+|the\s+)?(?:index|whole market|broad(?:er)? market))*/gi,
   // The Nasdaq as the exchange a share trades on.

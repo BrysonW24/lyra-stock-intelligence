@@ -68,6 +68,11 @@ describe('a claim about an index with no index figure', () => {
     'Halden closed at US$134.85 on the Nasdaq on Thursday.',
     'Halden (NASDAQ: HLDN) fell 1.3% on Thursday.',
     'HLDN is a Nasdaq-listed chip maker and it rose 6.2%.',
+    // The index as what a company is in, and a currency's index: a reader's second round.
+    'Halden, a Nasdaq stock, rose 2%.',
+    'Halden is a Nasdaq 100 company and rose 6.2%.',
+    'Candela, an S&P 500 member, fell 1.1% on Thursday.',
+    'The trade-weighted index fell 0.4%.',
     // A general statement, a past year, and joining an index.
     'When the whole market falls, most shares fall with it.',
     'In 2008 the S&P 500 fell 38%.',
