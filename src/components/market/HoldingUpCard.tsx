@@ -1,19 +1,21 @@
 'use client';
 
-import { useState } from 'react';
 import { HeadlineFigure, SourceLine } from '@/components/ScreenKit';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { SpanSwitch } from '@/components/ScreenKitForms';
 import { dayLabel } from '@/lib/local-day';
 import { closesTo, held, holdingWords, threeWeeksBefore, type HoldingUp, type Span } from '@/lib/market/turning';
 
 const SPANS: Array<{ value: Span; label: string }> = [{ value: '1M', label: '1M' }, { value: '6M', label: '6M' }, { value: '1Y', label: '1Y' }];
 const MARKS = [100, 75, 50, 25, 0];
+const keptSpan = oneOf(SPANS.map((option) => option.value));
 /** "24 Jun": the weekday is dropped at the foot of a chart. */
 const footDay = (day: string) => dayLabel(day).replace(/^\S+ /, '');
 
 /** How many of the names Lyra scans closed above their own 50-day average, over time (chart-options-4-5-6, option 4). */
 export function HoldingUpCard({ holding, sample = false }: { holding: HoldingUp; sample?: boolean }) {
-  const [span, setSpan] = useState<Span>('6M');
+  // Kept with the page's place in history, so Back finds the chart on the time left.
+  const [span, setSpan] = useKeptChoice<Span>('holding-up.span', '6M', keptSpan);
   const { names, days } = holding;
   const [day, above, of] = days.at(-1)!;
   const before = threeWeeksBefore(days);
