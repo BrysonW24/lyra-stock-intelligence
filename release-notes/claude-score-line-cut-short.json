@@ -1,6 +1,0 @@
-{
-  "title": "The score over time says when prices were cut short",
-  "highlights": [
-    "When the price source sends only a few closes for a company that has traded for years, the card now says its past scores did not load, and lets you try again. It used to call that too few closes."
-  ]
-}

@@ -86,3 +86,47 @@ def fresh_names(client: Any, company_names: dict[str, dict], *, today: date | No
         return []
     done = {str(row["symbol"]).upper() for row in read}
     return [name for name in names if name not in done]
+
+
+# A contract total counts for 35 days (FACT_DAYS in src/lib/ingestion/company-facts.ts). Asked for again after 21, it has
+# two weeks to come round before it lapses. One that gave no total is asked again sooner: the source may have been down.
+TOTAL_DAYS = 21
+NO_TOTAL_DAYS = 5
+
+
+def _has_contract_total(domains: Any) -> bool:
+    return any(
+        signal.get("name") == "contract_value_usd" and signal.get("value") is not None
+        for domain in domains or [] if domain.get("key") == "government"
+        for signal in domain.get("subsignals") or []
+    )
+
+
+def ranked_names(client: Any, *, today: date | None = None) -> list[str]:
+    """The companies Lyra ranks whose contract total is missing or getting old: those not read lately first, then the
+    one read longest ago. Empty when the store does not answer: the rotation goes on without it."""
+    if client is None:
+        return []
+    day = today or datetime.now(timezone.utc).date()
+    try:
+        ranked = [str(row["symbol"]).upper() for row in
+                  client.table("stock_tickers").select("symbol").eq("is_active", True).eq("scan_enabled", True)
+                  .order("symbol").limit(_ROWS).execute().data or []]
+        reads = (
+            client.table("emerging_winner_predictions").select("symbol, predicted_at, domains:payload->domains")
+            .in_("symbol", ranked).gte("predicted_at", (day - timedelta(days=TOTAL_DAYS)).isoformat())
+            .order("predicted_at", desc=True).limit(_ROWS).execute().data or []
+        ) if ranked else []
+    except Exception:  # noqa: BLE001 - coming forward is extra; the rotation never depends on it
+        logger.warning("the ranked companies could not be read: they wait for their turn")
+        return []
+    newest: dict[str, str] = {}
+    held: set[str] = set()
+    for row in reads:
+        symbol = str(row["symbol"]).upper()
+        newest.setdefault(symbol, str(row["predicted_at"]))
+        if _has_contract_total(row.get("domains")):
+            held.add(symbol)
+    soon = (day - timedelta(days=NO_TOTAL_DAYS)).isoformat()
+    due = [symbol for symbol in ranked if symbol not in held and newest.get(symbol, "") < soon]
+    return sorted(due, key=lambda symbol: newest.get(symbol, ""))

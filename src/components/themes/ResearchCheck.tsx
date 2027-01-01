@@ -8,7 +8,8 @@ import { SentencesText } from '@/components/Sentences';
 import { filingsWatched, type FilingQuestions } from '@/lib/theme-filings';
 import { themeEvidence } from '@/lib/theme-library';
 import moreReports from '@/lib/generated/chain-more-reports.json';
-import { isSupplyStage, stageWords, type SupplyStage } from '@/lib/findings/supply-stage';
+import { NAMED_EXAMPLES } from '@/lib/findings/supply-records';
+import { isSupplyStage, stageWords } from '@/lib/findings/supply-stage';
 
 type Check = (typeof checks)[number];
 
@@ -104,23 +105,6 @@ export function ResearchCheck({ slug, filings }: { slug: string; filings?: Filin
   );
 }
 
-// Only attach a named relationship to the exact stage described by the source.
-// Companies which merely share this stage must never inherit the relationship.
-const examples: Record<string, { source: string; supplier: string; customer: string; basis: string; limit: string; stage?: SupplyStage }> = {
-  'semi-foundries': {
-    source: 'agi-infrastructure', supplier: 'TSMC', customer: 'NVIDIA', basis: 'NVIDIA says its Vera Rubin chips use TSMC manufacturing.',
-    limit: 'A change of foundry for a later chip would break this link for that design.',
-  },
-  'agi-advanced-packaging': {
-    source: 'semiconductors', supplier: 'Amkor', customer: 'NVIDIA', stage: 'agreed', basis: 'NVIDIA reported agreements to expand advanced packaging at Amkor.',
-    limit: 'A delay at a new plant could push back deliveries.',
-  },
-  'semi-packaging-test': {
-    source: 'semiconductors', supplier: 'Amkor', customer: 'NVIDIA', stage: 'agreed', basis: 'NVIDIA reported agreements for packaging in Arizona and South Korea.',
-    limit: 'Reserved capacity can go unused if orders shift to another site.',
-  },
-};
-
 /**
  * How far the supply got when the source was written, on the closed row, so a deal and a delivery never look the same.
  * `noPeriod`: the source was read again for when the supply is due, and gives nothing. With neither, Lyra has not checked and says nothing.
@@ -164,7 +148,8 @@ export function RelationshipCheck({ id, inputs }: { id: string; inputs: string[]
   if (report && day >= report.published) {
     return <ReportRow report={report} />;
   }
-  const example = Object.hasOwn(examples, id) ? examples[id] : undefined;
+  // Only the exact stage its source describes. Companies that merely share this stage must never inherit the relationship.
+  const example = Object.hasOwn(NAMED_EXAMPLES, id) ? NAMED_EXAMPLES[id] : undefined;
   const check = checks.find((item) => item.slug === example?.source);
   if (!example || !check || (day && day < check.checked)) {
     return (
