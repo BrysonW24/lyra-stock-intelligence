@@ -726,7 +726,7 @@
         "workers/investor_filings/",
         ".github/workflows/investor-filings.yml",
         "supabase/migrations/091_investor_filings.sql",
-        "supabase/migrations/182_fund_holders.sql",
+        "supabase/migrations/183_fund_holders.sql",
         "src/lib/investor-filings.ts",
         "src/lib/research-evidence.ts",
         "src/lib/research-evidence-types.ts",
