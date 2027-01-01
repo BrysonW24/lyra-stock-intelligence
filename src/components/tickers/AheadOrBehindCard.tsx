@@ -6,6 +6,7 @@ import { Action, EmptyState, HeadlineFigure, ListCard, NOTICE_LINK, Notice, Plai
 import { MoveBars } from '@/components/ScreenKitCharts';
 import { Segmented, SpanSwitch } from '@/components/ScreenKitForms';
 import { LevelChart } from '@/components/ScreenKitLevel';
+import { useKeptChoice } from '@/components/use-kept-choice';
 import { writtenDay } from '@/lib/local-day';
 import { LEAD_SPANS, type LeadSide, type LeadSpan, type LeadView } from './ahead-or-behind';
 import { useKeptRange } from './chart-choice';
@@ -19,7 +20,9 @@ export type SectorCredit = { from: 'wikipedia'; page: string; licence: string } 
  * months one by one and each line on its own. Every figure arrives worked out; this holds only what is chosen.
  */
 export function AheadOrBehindCard({ symbol, sides, credit }: { symbol: string; sides: LeadSide[]; credit: SectorCredit | null }) {
-  const [chosen, setChosen] = useState<LeadSide['id']>(sides[0]?.id ?? 'index');
+  // The side is kept with the page's place in history, so Back finds the sector or the index as it was left. How far
+  // back is kept for the stock while the tab is open, as on its other charts.
+  const [chosen, setChosen] = useKeptChoice<LeadSide['id']>('lead.side', sides[0]?.id ?? 'index', (kept) => sides.find(({ id }) => id === kept)?.id);
   const [span, setSpan] = useKeptRange<LeadSpan>(`lead-over:${symbol}`, '6M', LEAD_SPANS);
   const [open, setOpen] = useState(false);
   const side = sides.find((candidate) => candidate.id === chosen) ?? sides[0];
