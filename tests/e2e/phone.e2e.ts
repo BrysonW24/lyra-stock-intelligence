@@ -45,6 +45,8 @@ const DYNAMIC: Record<string, string> = {
   '/themes/[slug]/[part]': '/themes/cybersecurity/where-the-money-is',
   '/themes/[slug]/[part]/all': '/themes/cybersecurity/funds/all',
   '/themes/[slug]/idea': '/themes/cybersecurity/idea',
+  '/themes/[slug]/accounts': '/themes/power-grid/accounts',
+  '/themes/[slug]/accounts/none': '/themes/power-grid/accounts/none',
   // A link of the written supply-chain research, which CI serves with no database.
   '/supply-chain/[link]': '/supply-chain/agi-transformers-switchgear',
   '/portfolio/linked/[record]': '/portfolio/linked/tsmc-to-apple',
