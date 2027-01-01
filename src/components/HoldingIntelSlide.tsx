@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import type { IntelligenceItem, Sentiment, TickerHype } from '@/lib/intelligence';
 import { SourceFavicon } from '@/components/SourceFavicon';
 import { DataMark } from '@/components/phone/DataLabel';
+import { outletWords } from '@/lib/news/outlet-name';
 import { useRelativeTime } from '@/lib/use-relative-time';
 
 /** Only a tone that leans one way, or says it does not, has a dot. Mixed and unknown have none. */
@@ -89,8 +90,8 @@ export function HoldingIntelSlide({
               </div>
               <p className="mt-1 text-xs font-medium leading-snug text-ink-title">{item.headline}</p>
               <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-3">
-                <SourceFavicon domain={item.sourceDomain} sourceName={item.sourceName} />
-                {item.sourceName}
+                <SourceFavicon domain={item.sourceDomain} sourceName={item.opensAt ?? item.sourceName} />
+                {outletWords(item)}
               </p>
             </li>
           ))}

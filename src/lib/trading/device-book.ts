@@ -23,7 +23,11 @@ const result = z.number().min(-1e12).max(1e12);
 const when = z.string().max(40);
 
 const bookShape = z.object({
-  positions: z.array(z.object({ symbol, quantity: amount, avgEntryPrice: amount, totalFees: amount, openedAt: when })),
+  positions: z.array(z.object({
+    symbol, quantity: amount, avgEntryPrice: amount, totalFees: amount, openedAt: when,
+    /** Each buy still held, with the day its price is from, so a later share split can be counted. Absent in a book from before 1 Jan 2027. */
+    buys: z.array(z.object({ quantity: amount, price: amount, at: when, priceDay: z.string().max(10).optional() })).optional(),
+  })),
   /** Newest first. */
   closed: z.array(z.object({ symbol, quantity: amount, entryPrice: amount, exitPrice: amount, realisedPnl: result, openedAt: when, closedAt: when })),
   /** What each older sale made, in the share's own currency, once there are too many to keep whole. */

@@ -287,9 +287,10 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
   const simulatedBuy = simulatePaperFill(intent, referencePrice, siteHasAccounts() ? null : DEVICE_CURRENCY);
   // An idea only ever comes from someone signed in, whose alerts are off, so there `owner` is null.
   const signedIn = siteHasAccounts() && (owner !== null || Boolean(idea));
+  const snapshotDay = intent.signalSnapshot?.priceDay;
+  const priceDay = typeof snapshotDay === 'string' ? snapshotDay : signal && priceDayOf(signal);
   if (intent.side === 'buy') {
-    const day = intent.signalSnapshot?.priceDay;
-    const placed = await placeOpenBuy({ signedIn, intent, fill: simulatedBuy, price: referencePrice, priceDay: typeof day === 'string' ? day : signal && priceDayOf(signal), idea, reason });
+    const placed = await placeOpenBuy({ signedIn, intent, fill: simulatedBuy, price: referencePrice, priceDay, idea, reason });
     if (typeof placed === 'object') return { status: 'waits_for_open', intent, report, fill: simulatedBuy, waits: placed, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };
     if (placed === 'too_many') return { status: 'error', error: `You have ${MOST_WAITING} pretend orders waiting, so cancel one first.` };
     if (placed !== 'off') return { status: 'error', error: FILL_NOT_KEPT[placed], saved: placed };
@@ -302,7 +303,7 @@ export async function executeBotRun(intent: OrderIntent, owner: string | null, i
   if (!kept && signedIn) return { status: 'error', error: FILL_NOT_KEPT.not_saved, saved: 'not_saved' };
   const fill = kept ? kept.fill : simulatedBuy;
   // With no accounts it goes in the book the reader's browser sent, which goes back to be kept there.
-  if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: round2(fill.simulatedFee + (fill.currencyCost ?? 0)) });
+  if (!kept && !siteHasAccounts()) recordPaperFill({ symbol: fill.symbol, side: fill.side, quantity: fill.quantity, fillPrice: fill.fillPrice, simulatedFee: round2(fill.simulatedFee + (fill.currencyCost ?? 0)), priceDay });
   recordFlag(owner, { kind: 'fill', symbol: fill.symbol, message: `Paper filled ${fill.side.toUpperCase()} ${fill.quantity} ${fill.symbol} @ ${moneyNamed(fill.fillPrice, fill.currency)} (notional ${moneyNamed(fill.notional, fill.currency)})` });
   return { status: 'paper_executed', intent: { ...intent, status: 'paper_executed' }, report, fill, ...(data && signal ? { price: orderPriceFrom(data, intent.symbol) } : {}) };
 }
@@ -373,11 +374,13 @@ export async function runClose(symbol: string, owner: string | null, settle?: ()
     : await persistCloseIfAuthed(...closeArgs);
   if (typeof kept === 'string') return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT[kept] };
   if (!kept && (siteHasAccounts() || request)) return { status: 'error', symbol: sym, error: CLOSE_NOT_KEPT.not_saved };
+  // What a sale made is kept for good, and with no account there is nowhere to keep one whose result is not known.
+  if (!kept && pos.splitsUnread) return { status: 'error', symbol: sym, error: 'Nothing was sold because Lyra could not read whether this share has split, so try again.' };
   const actualQuantity = (kept && kept.soldQuantity) || soldQuantity;
   // The price the account kept, which is an earlier one when this finished an earlier close.
   const fill = kept ? { ...simulated, fillPrice: kept.exitPrice, quantity: actualQuantity, notional: round2(kept.exitPrice * actualQuantity), currencyCost: kept.currencyCost } : simulated;
   // The figure comes from the reader's own saved trades; the book their browser sent only on a site with no accounts.
-  const realisedPnl = kept ? kept.realisedPnl : closePaperPosition(sym, fill.fillPrice, round2(fill.simulatedFee + (fill.currencyCost ?? 0)))?.realisedPnl;
+  const realisedPnl = kept ? kept.realisedPnl : closePaperPosition(sym, fill.fillPrice, round2(fill.simulatedFee + (fill.currencyCost ?? 0)), pos)?.realisedPnl;
   recordFlag(owner, {
     kind: 'fill',
     symbol: sym,

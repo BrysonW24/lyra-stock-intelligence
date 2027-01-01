@@ -9,6 +9,7 @@ import { newsCountsOn, newsPageHref } from '@/components/tickers/news-page-href'
 import type { TickerIntelProps } from '@/components/tickers/TickerInsightsPanel';
 import { tradingCurrency } from '@/lib/fx';
 import { companyStoriesOnce } from '@/lib/news/one-story-once';
+import { outletWords } from '@/lib/news/outlet-name';
 
 /** At most this many stories for the name, newest first, as the render draws. Older ones are on the news page. */
 const MOST = 3;
@@ -92,7 +93,7 @@ export function TickerNews({ signal, news, newsSource, newsReadAt, newsBehind, p
                 title={story.headline}
                 meta={
                   <>
-                    {story.sourceName}
+                    {outletWords(story)}
                     {when ? (
                       <>
                         {' · '}

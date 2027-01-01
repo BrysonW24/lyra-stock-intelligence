@@ -28,3 +28,11 @@ def _never_ask_yahoo_for_splits(monkeypatch):
     from workers.stock_scanner.splits import YahooSplits
 
     monkeypatch.setattr(YahooSplits, "splits", lambda self, symbol: [])
+
+
+@pytest.fixture(autouse=True)
+def _never_ask_finnhub_where_a_link_goes(monkeypatch):
+    """No answer from Finnhub's links unless a test brings its own: the news job asks about every new story."""
+    from workers.intelligence_worker import opening_outlet
+
+    monkeypatch.setattr(opening_outlet, "opening_host", lambda url: None)

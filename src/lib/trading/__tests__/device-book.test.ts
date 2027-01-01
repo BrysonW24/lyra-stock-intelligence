@@ -5,10 +5,19 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const market = vi.hoisted(() => ({ rate: 0.65 as number | null }));
+const market = vi.hoisted(() => ({
+  rate: 0.65 as number | null,
+  /** NWRB's price, and the day it is from. */
+  price: 100,
+  day: undefined as string | undefined,
+  /** Its splits. Null: they cannot be read. */
+  splits: [] as Array<{ date: string; factor: number; label: string }> | null,
+}));
+vi.mock('@/lib/market/corporate-actions', async (real) => ({ ...(await real<object>()), readActions: async () => market.splits && { splits: market.splits, splitsKnown: true } }));
+vi.mock('@/lib/retired-symbols', async (real) => ({ ...(await real<object>()), isRetired: async () => false }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => null, getSessionUser: async () => null }));
 vi.mock('@/lib/data', () => ({
-  getDashboardData: async () => ({ portfolio: [], signals: [{ symbol: 'NWRB', close: 100 }, { symbol: 'NWR.AX', close: 20 }] }),
+  getDashboardData: async () => ({ portfolio: [], signals: [{ symbol: 'NWRB', close: market.price, priceDay: market.day }, { symbol: 'NWR.AX', close: 20 }] }),
 }));
 vi.mock('@/lib/cache', async (real) => ({ ...(await real<object>()), cached: async (_key: string, _for: number, read: () => unknown) => read() }));
 vi.mock('@/lib/fx', async (real) => ({
@@ -21,6 +30,7 @@ import { POST as readAlertsWith } from '@/app/api/trading/notifications/route';
 import { POST as typeCommand } from '@/app/api/trading/paper-bot/command/route';
 import { POST as pressButton } from '@/app/api/trading/paper-bot/route';
 import { DEVICE_BOOK_HEADER } from '@/lib/practice-on-device';
+import { resetRateLimits } from '@/lib/ratelimit';
 import { deviceBook, withDeviceBook, type DeviceBook } from '../device-book';
 import { signClaim } from '../intent-signing';
 import { buildPaperOrderIntent } from '../order-intent-builder';
@@ -40,7 +50,7 @@ const buy = (symbol: string, price: number, quantity: number, book?: DeviceBook)
 const account = async (book?: DeviceBook) => (await send(readAccountWith, 'paper-account', { book })).answer as unknown as PaperAccountSummary;
 
 beforeEach(() => {
-  market.rate = 0.65;
+  Object.assign(market, { rate: 0.65, price: 100, day: undefined, splits: [] });
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
   vi.stubEnv('SUPABASE_URL', '');
 });
@@ -143,5 +153,76 @@ describe('the worth of a practice account on a site with no accounts', () => {
     expect(answer).toMatchObject({ closedTrades: 310, wins: 300, losses: 10, realisedPnl: 200, equity: 5200 });
     // The book it leaves can be read again, and is well inside what a request may carry.
     expect(await account(book)).toMatchObject({ closedTrades: 310, realisedPnl: 200 });
+  });
+});
+
+describe('a share that splits after a practice buy on a site with no accounts', () => {
+  const TEN_FOR_ONE = { date: '2027-02-01', factor: 10, label: '10 for 1' };
+  const close = async (book: DeviceBook) => (await send(typeCommand, 'paper-bot/command', { line: 'close NWRB', book })).answer;
+  let orders = 0;
+  /** An order's id is made from the clock and is used once, so no two are made in the same second. */
+  const on = (day: string) => {
+    vi.setSystemTime(Date.parse(`${day}T17:00:00Z`) + 1000 * ++orders);
+    // The tries counted so far were at another time.
+    resetRateLimits();
+  };
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => void vi.useRealTimers());
+  /** 7 bought at about US$100, then a 10 for 1 split, and a price of US$12. */
+  const afterSplit = async () => {
+    on('2026-12-30');
+    market.day = '2026-12-30';
+    const book = (await buy('NWRB', 100, 7)).answer.book!;
+    on('2027-02-10');
+    Object.assign(market, { day: '2027-02-10', price: 12, splits: [TEN_FOR_ONE] });
+    return book;
+  };
+
+  it('is a gain of a fifth and not a loss of 88%', async () => {
+    const read = await account(await afterSplit());
+    expect(read.positions).toMatchObject([{ symbol: 'NWRB', quantity: 70, currentPrice: 12, marketValue: 840 }]);
+    expect(read.positions[0]!.avgEntryPrice).toBeCloseTo(10, 1);
+    expect(read.positions[0]!.unrealisedPnlPct).toBeGreaterThan(18);
+    expect(read.positions[0]).not.toHaveProperty('buys');
+  });
+
+  it('keeps the true result when it is sold', async () => {
+    const answer = await close(await afterSplit());
+    expect(answer).toMatchObject({ ok: true, kind: 'closed' });
+    expect(answer.book!.closed).toMatchObject([{ quantity: 70, entryPrice: 10.01 }]);
+    expect((await account(answer.book)).realisedPnl).toBeGreaterThan(125);
+  });
+
+  it('counts only the buy from before it when more is bought after', async () => {
+    const both = (await buy('NWRB', 12, 30, await afterSplit())).answer.book!;
+    const [held] = (await account(both)).positions;
+    expect(held!.quantity).toBe(100);
+    // 70 at about US$10 and 30 at about US$12.
+    expect(held!.avgEntryPrice).toBeCloseTo(10.6, 1);
+  });
+
+  it('says so, and sells nothing, when its splits cannot be read', async () => {
+    const book = await afterSplit();
+    market.splits = null;
+    const read = await account(book);
+    expect(read.positions).toMatchObject([{ quantity: 7, splitsUnread: true, priceMissing: true }]);
+    expect(read.equityCurve).toEqual([read.startingEquity]);
+    const answer = await close(book);
+    expect(answer).toMatchObject({ ok: false, lines: ['Nothing was sold because Lyra could not read whether this share has split, so try again.'] });
+    expect(answer.book).toBeUndefined();
+  });
+
+  it('is counted for a book kept before each buy was, from the day it was opened', async () => {
+    const { positions: [{ buys: _kept, ...position }], ...rest } = (await afterSplit()) as DeviceBook & { positions: [DeviceBook['positions'][number]] };
+    const old = { ...rest, positions: [{ ...position, openedAt: '2026-12-30T16:00:00.000Z' }] };
+    expect((await account(old)).positions).toMatchObject([{ quantity: 70, currentPrice: 12 }]);
+  });
+
+  it('keeps buys at a price from one day as one, so a book stays small', async () => {
+    on('2026-12-30');
+    market.day = '2026-12-30';
+    const first = (await buy('NWRB', 100, 1)).answer.book!;
+    const { book } = (await buy('NWRB', 100, 2, first)).answer;
+    expect(book!.positions).toMatchObject([{ quantity: 3, buys: [{ quantity: 3, priceDay: '2026-12-30' }] }]);
   });
 });
