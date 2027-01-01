@@ -32,7 +32,7 @@ describe('Explore', () => {
 
   it('lists Set a goal under Your desk', () => {
     menu();
-    expect(desk()).toEqual(['/', '/portfolio', '/watchlist', '/plan', '/trades', '/twin', '/goal/set']);
+    expect(desk()).toEqual(['/', '/portfolio', '/watchlist', '/plan', '/trades', '/twin', '/goal/set', '/portfolio/linked']);
     const page = document.querySelector('section[aria-label="Your desk"] a[href="/goal/set"]')!;
     expect(page.textContent).toBe('Set a goal');
   });
@@ -49,7 +49,7 @@ describe('Explore', () => {
     expect(desk()).toEqual(['/', '/portfolio', '/watchlist', '/plan', '/trades', '/twin']);
     fireEvent.change(screen.getByLabelText('Search pages'), { target: { value: 'goal' } });
     expect(document.querySelector('a[href="/goal/set"]')).toBeNull();
-    expect(menuPages(true).length - menuPages(true, true).length).toBe(1);
+    expect(menuPages(true).length - menuPages(true, true).length).toBe(2);
     expect(menuPages(true, true).some((page) => page.href === GOAL_PAGE)).toBe(false);
   });
 

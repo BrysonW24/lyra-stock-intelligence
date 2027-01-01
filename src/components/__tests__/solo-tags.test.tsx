@@ -38,12 +38,13 @@ const tagged = () =>
   );
 
 describe('the Explore menu on Solo', () => {
-  it('tags the five pages that have nothing there and the five that show only an example', () => {
+  it('tags the six pages that have nothing there and the five that show only an example', () => {
     menu(true);
     expect(tagged()).toEqual({
       '/twin': 'How you trade: Not on Solo',
       '/emerging-winners': 'Rising names: Not on Solo',
       '/world': 'The world today: Not on Solo',
+      '/world/mood': 'Market mood: Not on Solo',
       '/flows': 'Insiders and expansion: Not on Solo',
       '/track-record': 'Track Record: Not on Solo',
       '/ipos': 'New listings: Example',
@@ -57,7 +58,7 @@ describe('the Explore menu on Solo', () => {
   it('keeps each tag to one line, so a tight tile never breaks it in two', () => {
     menu(true);
     const tags = [...document.querySelectorAll('section a[href] [data-solo-tag]')];
-    expect(tags.map((tag) => tag.textContent).sort()).toEqual([...Array(5).fill('Example'), ...Array(5).fill('Not on Solo')]);
+    expect(tags.map((tag) => tag.textContent).sort()).toEqual([...Array(5).fill('Example'), ...Array(6).fill('Not on Solo')]);
     // No layout runs here, so what is held is the rule that stops the break.
     for (const tag of tags) expect(tag.className).toContain('whitespace-nowrap');
   });
@@ -106,6 +107,25 @@ describe('the Explore menu on Solo', () => {
   it('tags only pages the menu lists', () => {
     const listed = menuPages(false, true).map((page) => page.href);
     for (const href of Object.keys(ON_SOLO)) expect(listed).toContain(href);
+  });
+});
+
+describe("the menu's foot", () => {
+  const foot = () => [...document.querySelectorAll('[data-menu-foot] a, [data-menu-foot] button')].map((entry) => entry.textContent);
+  const withYours = () =>
+    render(<ExploreMenu items={menuPages(false)} buckets={NAV_BUCKETS} isActive={() => false} pinned={[]} onNavigate={() => {}} onFeedback={() => {}} yourFeedback />);
+
+  it('is a list of rows on a phone, so no entry is left alone on a second line', () => {
+    wide(true);
+    withYours();
+    expect(foot()).toEqual(['Scan list', "What's new", 'Send feedback', 'Your feedback']);
+    expect(document.querySelectorAll('[data-menu-foot] li')).toHaveLength(4);
+  });
+
+  it('is one line of words on a laptop', () => {
+    withYours();
+    expect(foot()).toEqual(['Scan list', "What's new", 'Send feedback', 'Your feedback']);
+    expect(document.querySelectorAll('[data-menu-foot] li')).toHaveLength(0);
   });
 });
 

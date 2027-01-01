@@ -39,6 +39,7 @@ export const ON_SOLO: Readonly<Record<string, 'Not on Solo' | 'Example'>> = {
   '/twin': 'Not on Solo',
   '/emerging-winners': 'Not on Solo',
   '/world': 'Not on Solo',
+  '/world/mood': 'Not on Solo',
   '/flows': 'Not on Solo',
   '/track-record': 'Not on Solo',
   '/ipos': 'Example',
@@ -286,9 +287,19 @@ export function ExploreMenu({ items, buckets, isActive, pinned, onNavigate, onFe
       )}
 
       {/* The foot is not drawn while searching: the search finds its entries instead. */}
-      {!searching && (
-        // As drawn, the links are words alone. A tap on a page closes the menu, as a tile does.
-        <div className="mt-[12px] flex min-h-[44px] flex-wrap items-center justify-around gap-x-[16px]" onClick={closeOnLink}>
+      {/* Rows on a phone, where four words in a line wrapped and left the last one alone under the rest. */}
+      {!searching && phone && (
+        <div className="mt-[12px]" data-menu-foot onClick={closeOnLink}>
+          <ListCard>
+            {foot.map(({ label, icon, href }) =>
+              href ? <PlainRow key={label} name={label} icon={icon} href={href} picked={isActive(href)} chevron /> : <PlainRow key={label} name={label} icon={icon} onClick={onFeedback} chevron />,
+            )}
+          </ListCard>
+        </div>
+      )}
+      {!searching && !phone && (
+        // Wider, the links are words alone, as drawn. A tap on a page closes the menu, as a tile does.
+        <div data-menu-foot className="mt-[12px] flex min-h-[44px] flex-wrap items-center justify-around gap-x-[16px]" onClick={closeOnLink}>
           {foot.map(({ label, href }) => (href ? <TextAction key={label} label={label} href={href} /> : <TextAction key={label} label={label} onClick={onFeedback} />))}
         </div>
       )}
