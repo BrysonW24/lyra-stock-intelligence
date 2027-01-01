@@ -39,6 +39,7 @@ export const ON_SOLO: Readonly<Record<string, 'Not on Solo' | 'Example'>> = {
   '/twin': 'Not on Solo',
   '/emerging-winners': 'Not on Solo',
   '/world': 'Not on Solo',
+  '/world/mood': 'Not on Solo',
   '/flows': 'Not on Solo',
   '/track-record': 'Not on Solo',
   '/ipos': 'Example',

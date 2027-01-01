@@ -27,7 +27,7 @@ import { AppShellClient } from '@/components/AppShellClient';
 import { matchesPage } from '@/components/ExploreMenu';
 import { TickerQuickSearch } from '@/components/TickerQuickSearch';
 import { ASK_HERE_EVENT, OPEN_LAUNCHER_EVENT } from '@/lib/launcher-events';
-import { GOAL_PAGE, menuPages, pagesFor, searchPages } from '@/lib/nav-pages';
+import { GOAL_PAGE, menuPageAt, menuPages, pagesFor, searchPages } from '@/lib/nav-pages';
 import type { DashboardData } from '@/types/scanner';
 
 const PAGES = searchPages(true);
@@ -95,6 +95,23 @@ describe('the pages a search offers', () => {
     expect(hrefs('SmCaps')).toEqual(['/small-caps']);
     // Whole only: half a bar name is not a page.
     expect(hrefs('smcap')).toEqual([]);
+  });
+});
+
+describe('Market mood in Explore', () => {
+  it('is in Research, and is found by its name and by the words people type for it', () => {
+    expect(menuPages(false).find((page) => page.href === '/world/mood')).toMatchObject({ label: 'Market mood', bucket: 'research' });
+    expect(hrefs('mood')).toEqual(['/world/mood']);
+    expect(hrefs('fear')).toEqual(['/world/mood']);
+  });
+
+  it('is the one page marked as open there, and The world today is on its own pages', () => {
+    const open = (path: string) => menuPageAt(menuPages(false), path);
+    expect(open('/world/mood')).toBe('/world/mood');
+    expect(open('/world')).toBe('/world');
+    expect(open('/world/links')).toBe('/world');
+    expect(open('/')).toBe('/');
+    expect(open('/nowhere')).toBeUndefined();
   });
 });
 

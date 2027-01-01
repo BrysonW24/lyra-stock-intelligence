@@ -1,4 +1,5 @@
 import {
+  Activity,
   Banknote,
   BarChart3,
   Bookmark,
@@ -95,6 +96,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/supply-chain', label: 'Supply chains', was: 'Who supplies whom', short: 'Chain', icon: Workflow, bucket: 'research' },
   { href: '/comparison', label: 'Compare names', was: 'Comparison Lab', short: 'Compare', icon: GitCompare, bucket: 'research', find: 'versus vs side by side' },
   { href: '/world', label: 'The world today', short: 'World', icon: LayoutGrid, bucket: 'research', find: 'markets shares currencies bonds' },
+  { href: '/world/mood', label: 'Market mood', short: 'Mood', icon: Activity, bucket: 'research', find: 'fear greed nervous confident sentiment' },
   { href: '/charts', label: 'Charts', short: 'Charts', icon: PieChart, bucket: 'research', find: 'graphs series inflation unemployment' },
   { href: '/graph', label: 'Connections map', was: 'Investigation Graph', short: 'Graph', icon: Network, bucket: 'research' },
   { href: '/awards', label: 'Government contracts', was: 'Gov Awards', short: 'Awards', icon: ScrollText, bucket: 'research' },
@@ -170,6 +172,14 @@ export function pagesFor<T extends ExploreItem>(pages: readonly T[], typed: stri
     .sort((a, b) => a.at - b.at || a.order - b.order)
     .slice(0, limit)
     .map(({ page }) => page);
+}
+
+/** The listed page closest to the address, so Explore marks one page: on Market mood, not The world today above it. */
+export function menuPageAt(pages: readonly ExploreItem[], pathname: string): string | undefined {
+  return pages
+    .map((page) => page.href)
+    .filter((href) => pathname === href || (href !== '/' && pathname.startsWith(`${href}/`)))
+    .sort((a, b) => b.length - a.length)[0];
 }
 
 /** The menu's groups, each with its pages in menu order. */

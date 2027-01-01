@@ -1,0 +1,8 @@
+{
+  "title": "Market mood is in the Explore menu",
+  "highlights": [
+    "Explore now lists Market mood, under Research. It opens the same page as the Market mood rows on Home and The world today.",
+    "You can search for it too, by its name or by words like fear, greed or sentiment."
+  ],
+  "bump": "patch"
+}

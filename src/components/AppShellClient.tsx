@@ -40,7 +40,7 @@ import { SIGN_IN, keepSignInReturn } from '@/lib/auth/sign-in-return';
 import { NavCustomizer } from '@/components/NavCustomizer';
 import { getPrimaryHrefs, setPrimaryHrefs, clearPrimaryHrefs, sanitizePrimaries } from '@/lib/nav-prefs';
 import { ExploreMenu } from '@/components/ExploreMenu';
-import { GOAL_PAGE, menuPages, NAV_BUCKETS, NAV_ITEMS, searchPages, type NavItem } from '@/lib/nav-pages';
+import { GOAL_PAGE, menuPageAt, menuPages, NAV_BUCKETS, NAV_ITEMS, searchPages, type NavItem } from '@/lib/nav-pages';
 import { DEFAULT_VIEW_MODE, SHORT_NAV_HREFS, SHORT_NAV_NAMES, SIMPLE_NAV_HREFS, SIMPLE_NAV_NAMES, type ViewMode } from '@/lib/view-mode';
 import type { LookingAround } from '@/lib/looking-around';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
@@ -523,7 +523,7 @@ export function AppShellClient({ data, children, viewMode = DEFAULT_VIEW_MODE, s
                 <ExploreMenu
                   items={menuItems}
                   buckets={NAV_BUCKETS}
-                  isActive={isActive}
+                  isActive={(href) => href === menuPageAt(menuItems, pathname)}
                   pinned={isSimple ? [] : primaryHrefs}
                   onNavigate={closeExplore}
                   solo={soloMode}
