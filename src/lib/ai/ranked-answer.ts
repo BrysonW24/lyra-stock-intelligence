@@ -339,6 +339,18 @@ function companyBlock(company: CompanyFactors, horizons: readonly RankHorizon[],
   ].join('\n');
 }
 
+/**
+ * A company named after the first two: its place in each view asked for, on one line, without the factors behind it.
+ * Three companies asked about get three places. Only "to keep the answer short" was said of the third before.
+ */
+function placeLine(symbol: string, horizons: readonly RankHorizon[], ranked: Record<RankHorizon, Ranked[]>, nameOf: (symbol: string) => string): string {
+  const places = horizons.map((horizon) => {
+    const at = ranked[horizon].find((row) => row.symbol === symbol);
+    return at ? `${VIEW[horizon]} place ${at.rank} of ${ranked[horizon].length}` : `${VIEW[horizon]} not placed`;
+  });
+  return `${nameOf(symbol)}, not shown in full to keep the answer short: ${list(places)}.`;
+}
+
 /** True of a company outside the scan, of one on file with its scan switched off, and of one Lyra has stopped scanning. */
 const notScannedLine = (name: string): string => `Lyra's scan does not cover ${name}, so it has no place in this ranking.`;
 
@@ -410,7 +422,7 @@ export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactor
       text: [
         opening(rows.length),
         ...blocks,
-        ...(leftOut.length > 0 ? [`Not shown here, to keep the answer short: ${list(leftOut.map(nameOf))}.`] : []),
+        ...leftOut.map((symbol) => placeLine(symbol, horizons, ranked, nameOf)),
         ...asked.notScanned.map(notScannedLine),
         coverage(rows, horizons, ranked),
       ].join('\n\n'),

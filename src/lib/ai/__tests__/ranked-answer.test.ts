@@ -345,13 +345,22 @@ describe("one company's place", () => {
     expect(text).toContain('- Theme neighbours: 1, from the other companies in its themes moved -3.2% over the stored price window (');
   });
 
-  it('names the companies it left out when more than two are asked', () => {
+  it('gives a third company its place on one line, when more than two are asked', () => {
     const { text, suggestions } = rankedReply(taken('Rank Micron, Palantir and AMD'), ALL, SCANNED);
     expect(text).toContain('Micron Technology (MU):');
     expect(text).toContain('Palantir Technologies (PLTR):');
+    // Its place in each view, and not the factors behind it: those are one question away.
     expect(text).not.toContain('Advanced Micro Devices (AMD):');
-    expect(text).toContain('Not shown here, to keep the answer short: Advanced Micro Devices (AMD).');
+    expect(text).toMatch(/^Advanced Micro Devices \(AMD\), not shown in full to keep the answer short: Recovery view (?:place \d of \d|not placed), Six-month view (?:place \d of \d|not placed) and Three-year view (?:place \d of \d|not placed)\.$/m);
     expect(suggestions).toEqual(['Where does AMD rank?']);
+  });
+
+  it('gives that place in the one view asked for, and says so of a company not placed in it', () => {
+    const { text } = rankedReply(taken('Rank Micron, Palantir and AMD over three years'), ALL, SCANNED);
+    expect(text).toMatch(/^Advanced Micro Devices \(AMD\), not shown in full to keep the answer short: Three-year view place \d of \d\.$/m);
+    expect(text).not.toContain('Six-month view');
+    const unplaced = rankedReply(taken('Rank Micron, Palantir and ZZZ over three years'), ALL, SCANNED).text;
+    expect(unplaced).toContain('ZZZ, not shown in full to keep the answer short: Three-year view not placed.');
   });
 
   it('says so of a company with nothing measured, and of one with no factors', () => {
