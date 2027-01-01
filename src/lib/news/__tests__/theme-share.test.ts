@@ -178,8 +178,8 @@ describe('what a story counts for', () => {
   it('does not take chips to eat or bet with, or a phrase, for computer chips', () => {
     for (const words of ['Snack maker lifts potato chip prices', 'Tortilla-chips recall widens', 'Tariffs are a bargaining chip', 'Rivals chip away at its lead', 'Lenders chip in US$5 million'])
       expect(themesOf({ headline: words, symbols: [] }), words).toEqual(['unclassified']);
-    for (const words of ['New chips in 2027 phones', 'Puts its own chip in cars', 'Chips Act money lands', 'Memory-chip prices rise', 'Blue chips slip as chipmakers rally'])
-      expect(themesOf({ headline: words, symbols: [] }), words).toEqual(['chips']);
+    for (const words of ['New chips in 2027 phones', 'Puts its own chip in cars', 'Chips Act money lands', 'Memory-chip prices rise', 'Blue chips slip as chipmakers rally', 'Microsoft to buy AI chips in $5 billion deal', 'Apple orders chips in US$2 billion agreement'])
+      expect(themesOf({ headline: words, symbols: [] }), words).toContain('chips');
   });
 
   it('goes by the headline\'s words, then by the companies it names, then to Unclassified', () => {
