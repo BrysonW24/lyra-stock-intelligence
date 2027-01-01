@@ -4,6 +4,7 @@ import type { ReactNode, Ref } from 'react';
 import { ArrowUpRight } from 'lucide-react';
 import { HealthChecks } from '@/components/fundamentals/HealthChecks';
 import { changeWords, filingMargins, percent, quality, qualityWords, secFilingsUrl, usd, yearBefore, yearTo, type FiledRow } from '@/components/fundamentals/company-figures';
+import { freeCashWords, usdWords } from '@/components/fundamentals/free-cash-words';
 import { formatDay } from '@/components/LocalTime';
 import { LogoTile } from '@/components/LogoTile';
 import { SKELETON } from '@/components/phone/Figure';
@@ -17,8 +18,6 @@ import { withWeekday, writtenDay } from '@/lib/local-day';
 import { companyHealth, healthWords } from '@/lib/sec/health';
 
 const NOT_FILED = 'Not in the filing';
-/** Lyra leaves it out on purpose: loans and deposits run through a bank's cash. */
-const NOT_FOR_A_BANK = 'Not worked out for a bank';
 
 /**
  * The last finished close and its change from the close before it. A close is never called today's: its day is under it.
@@ -76,7 +75,27 @@ const MarginBar = ({ name, value, unverified }: { name: string; value: number | 
 );
 
 /** An amount on a tile. A dash alone under a debt could be read as none, so a missing one says why. */
-const amount = (label: string, value: number | null, missing = NOT_FILED) => ({ label, figure: usd(value), second: value === null ? missing : undefined });
+const amount = (label: string, value: number | null) => ({ label, figure: usd(value), second: value === null ? NOT_FILED : undefined });
+
+/** Profit and the free cash beside it, on one scale: the larger of the two fills its track. */
+function FreeCash({ figures }: FiledRow) {
+  const { netIncome: profit, freeCashFlow: free, bank } = figures;
+  const { title, note } = freeCashWords(figures);
+  const larger = Math.max(profit ?? 0, free ?? 0);
+  // Less than nought has no length of its own: its words say "minus". A missing figure has no bar at all.
+  const bar = (name: string, value: number | null, missing: string, tone: RangeFill['tone']) => (value === null
+    ? <p className="flex flex-wrap items-baseline justify-between gap-x-[12px] text-sub text-ink-2">{name} <span className="font-semibold text-ink">{missing}</span></p>
+    : <FigureBar name={name} figure={usdWords(value, Math.max(Math.abs(profit ?? 0), Math.abs(free ?? 0)))} share={larger > 0 ? Math.max(0, value) / larger : 0} tone={tone} />);
+  return (
+    <FiguresCard title={title}>
+      <div className="mt-[12px] grid gap-[12px]">
+        {bar('Profit', profit, 'Not known', 'own')}
+        {bar('Free cash', free, bank ? 'Not worked out' : 'Not known', 'third')}
+      </div>
+      <p className="mt-[12px] text-xs text-ink-3">{note}</p>
+    </FiguresCard>
+  );
+}
 
 function Revenue({ row }: { row: FiledRow }) {
   const { revenue, revenueGrowth } = row.figures;
@@ -96,7 +115,8 @@ function Revenue({ row }: { row: FiledRow }) {
 
 /**
  * One company's latest annual figures, as explore-fundamentals-v3.html frame 3 draws them: its price first, revenue
- * against the year before, what it keeps of each dollar, four key figures, the quality score, and the report itself.
+ * against the year before, what it keeps of each dollar, its free cash beside its profit (free-cash-and-price-spread-v3.html),
+ * its cash and debt, the quality score, and the report itself.
  * The five health checks came after the drawing, so they follow the drawn rows, closed. `onExplain` opens how the score
  * is worked out: the page draws that sheet, as one drawn inside a sticky column would sit under the app's bar.
  */
@@ -124,8 +144,10 @@ export function CompanyFiguresView({ row, tickers, industry, zone, onBack, onExp
           <MarginBar name="Gross margin" value={gross} unverified={figures.grossMargin !== null} />
           <MarginBar name="Operating margin" value={operating} unverified={figures.operatingMargin !== null} />
         </div>
-        <div className="mt-[16px] grid gap-[8px]">
-          <StatTiles tiles={[amount('Net income', figures.netIncome), amount('Free cash flow', figures.freeCashFlow, figures.bank ? NOT_FOR_A_BANK : NOT_FILED)]} />
+      </FiguresCard>
+      <FreeCash {...row} />
+      <FiguresCard title="Cash and long-term debt">
+        <div className="mt-[12px]">
           <StatTiles tiles={[amount('Cash', figures.cash), amount('Long-term debt', figures.longTermDebt)]} />
         </div>
         <ul className="mt-[4px]">

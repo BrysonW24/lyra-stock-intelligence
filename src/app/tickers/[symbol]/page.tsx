@@ -11,6 +11,8 @@ import { AskStock, AskStockLoading } from '@/components/tickers/AskStock';
 import { ForYourGoal, ForYourGoalLoading, GoalNotRead, SetAGoalRow } from '@/components/goal/ForYourGoal';
 import { AheadOrBehind, AheadOrBehindLoading } from '@/components/tickers/AheadOrBehind';
 import { AgainstIndustry, AgainstIndustryLoading } from '@/components/tickers/AgainstIndustry';
+import { PriceSpreadLoading, PriceSpreadOnPage } from '@/components/tickers/PriceSpreadCard';
+import { isCompared } from '@/lib/price-context-live';
 import { HowItIsDoing, HowItIsDoingLoading } from '@/components/tickers/HowItIsDoing';
 import { ScoreOverTime, ScoreOverTimeLoading } from '@/components/tickers/ScoreOverTime';
 import { NewsAgainstUsual } from '@/components/tickers/NewsAgainstUsual';
@@ -245,6 +247,14 @@ export default async function TickerPage({ params, searchParams }: TickerPagePro
             fairValueOn() && data.mode === 'supabase' && signal.sample !== true ? (
               <Suspense fallback={tradingCurrency(signal.symbol) === 'USD' ? <FairValueLoading /> : null}>
                 <FairValueOnPage symbol={signal.symbol} name={signal.companyName} signals={data.signals} />
+              </Suspense>
+            ) : undefined
+          }
+          // Only the names compared with each other have it, so nothing holds its place for any other.
+          priceSpread={
+            data.mode === 'supabase' && signal.sample !== true && isCompared(signal.symbol) ? (
+              <Suspense fallback={<PriceSpreadLoading />}>
+                <PriceSpreadOnPage symbol={signal.symbol} />
               </Suspense>
             ) : undefined
           }

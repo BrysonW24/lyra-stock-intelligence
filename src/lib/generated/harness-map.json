@@ -518,6 +518,7 @@
         "src/lib/reads",
         "src/lib/price-context.ts",
         "src/lib/price-context-live.ts",
+        "src/lib/price-spread.ts",
         "src/lib/backing-checks.ts",
         "src/lib/calendar.ts",
         "src/lib/calendar-live.ts",
