@@ -318,6 +318,33 @@ describe('a ranking question in everyday words (live walk of 1 January 2027)', (
     expect(rankingAsk(question, SCANNED)).toBeNull();
   });
 
+  it.each([
+    ['What is the evidence for and against Micron?', null, ['MU']],
+    ["What's the evidence for and against Micron? Use everything you hold.", null, ['MU']],
+    ['Give me the case for and against Palantir over three years', 'three-year', ['PLTR']],
+    ['What are the pros and cons of Micron and AMD?', null, ['MU', 'AMD']],
+    ['Is there evidence for or against MU for a recovery?', 'recovery', ['MU']],
+  ] as [string, RankHorizon | null, string[]][])('takes the evidence for and against a scanned company for its nine factors: %s', (question, horizon, symbols) => {
+    expect(mayAskForRanking(question)).toBe(true);
+    expect(rankingAsk(question, SCANNED)).toEqual({ horizon, symbols, notScanned: [] });
+  });
+
+  it.each([
+    // No scanned company named, or one Lyra does not scan beside one it does.
+    'What is the evidence for and against?',
+    'What is the evidence for and against rate cuts?',
+    'What is the evidence for and against Micron and Tesla?',
+    // A trade, or the future: those go where they went.
+    'What is the evidence for and against buying Micron?',
+    'What is the case for and against Micron going up?',
+    // It asks about one thing, or of one side only.
+    "What is the evidence for and against Micron's dividend?",
+    'What is the evidence against Micron?',
+    'What is the evidence for and against Micron in the last quarter?',
+  ])('leaves a question about evidence that asks something else: %s', (question) => {
+    expect(rankingAsk(question, SCANNED)).toBeNull();
+  });
+
   it('does not take a kind of company, or somebody else\'s ranking, for a name beside a ranked one', () => {
     expect(rankingAsk('Where does Micron rank among Australian companies?', SCANNED)).toBeNull();
     expect(rankingAsk('What is the Zacks ranking of Micron?', SCANNED)).toBeNull();

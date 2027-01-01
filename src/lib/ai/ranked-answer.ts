@@ -68,6 +68,15 @@ const COMPANIES = /\b(?:compan(?:y|ies)|stocks?|shares|names|businesses)\b/i;
  */
 const STANDS_WORDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
 const USE_ALL = /\b(?:use|using|with|from|on) (?:everything|all) (?:that )?(?:you|lyra) (?:hold|holds|have|has|know|knows)\b/i;
+/**
+ * "What is the evidence for and against Micron?": what Lyra holds for and against a scanned company is each of its
+ * nine factors, with its date and where it places the company. The live question went to a model, which used five
+ * records and none of the ranking, said Lyra held nothing against Micron under 34 insider sales, left a heading empty
+ * and brought in a company nobody had asked about (live walk of 1 January 2027).
+ */
+const FOR_AND_AGAINST = /\b(?:evidence|case|arguments?) (?:both )?for (?:and|or) against\b|\bpros and cons\b/i;
+/** The words of that question alone. The rest of it is asked of `wordsBeside`, as for how a company stands. */
+const EVIDENCE_WORDS = /\b(?:evidence|case|arguments?|both|or|pros|cons|there)\b/i;
 const HOW_IT_STANDS = /\bin (?:good|bad|poor|great|decent|better|worse|what) shape\b|\bshaping up\b|\bwell[\s-]placed\b|\b(?:well|badly|poorly) positioned\b|\bhow (?:does|do|is|are) .{0,60}\b(?:look|looks|looking|stand|stands|placed|positioned)\b/i;
 const ALL_OF_THEM = /\b(?:whole|entire|full) (?:database|universe|scan|list)\b|\bevery (?:company|stock|name)\b|\ball (?:of )?(?:the |your |lyra['\u2019]s )?(?:companies|stocks|names)\b|\brank (?:everything|them all|all of them|it all|the lot)\b/i;
 /** Another list, one of the scan's own readings, or the reader's own book: those go where they went before. */
@@ -101,7 +110,8 @@ export function rankedCompanies(signals: readonly Named[], listed: readonly (Nam
 
 /** A cheap first look, before the scan is read for its names. */
 export function mayAskForRanking(question: string): boolean {
-  return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question) || HOW_IT_STANDS.test(question)) && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
+  return (RANKS.test(question) || ASSESSES.test(question) || STANDS_OUT.test(question) || HOW_IT_STANDS.test(question) || FOR_AND_AGAINST.test(question))
+    && !ANOTHER_SUBJECT.test(question) && !HOW_IT_WORKS.test(question);
 }
 
 /** Buying and selling words. A ranking question with one of these asks which to trade. "Short term" is a view. */
@@ -180,9 +190,11 @@ export function rankingAsk(question: string, scanned: readonly Named[], known: r
   // How a company stands: only with a company named and a view said, never with a word of trading or of the future,
   // and only when the question holds nothing else. "How does Micron look?" with no view goes on as it did, to the
   // stock's own read. One word more ("revenue", "recent", "Tesla", "ago") and it asks something this answer does not give.
+  // The evidence for and against a company needs no view: with none said, every view is given, as for "Assess Micron".
   if (!ranks && !ASSESSES.test(asked) && !STANDS_OUT.test(asked)) {
-    const onlyThat = symbols.length > 0 && horizon !== null && !TRADES.test(asked) && !THE_FUTURE.test(asked)
-      && wordsBeside(without(asked, [STANDS_WORDS, USE_ALL]), named).length === 0;
+    const weighs = FOR_AND_AGAINST.test(asked);
+    const onlyThat = symbols.length > 0 && (weighs || horizon !== null) && !TRADES.test(asked) && !THE_FUTURE.test(asked)
+      && wordsBeside(without(asked, [STANDS_WORDS, USE_ALL, ...(weighs ? [EVIDENCE_WORDS] : [])]), named).length === 0;
     return onlyThat ? { horizon, symbols, notScanned: [] } : null;
   }
   const aboutCompanies = ranks
