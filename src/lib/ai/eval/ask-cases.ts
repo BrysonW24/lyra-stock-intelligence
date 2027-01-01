@@ -303,6 +303,7 @@ export function askFactors(): CompanyFactors[] {
       research: [],
       sessions: new Map(),
       news: [],
+      industries: [],
       closes: [],
     },
     ASK_NOW,

@@ -1,5 +1,0 @@
-{
-  "title": "Pages no longer wait over a minute for slow prices",
-  "highlights": ["When the price source stops answering, pages wait about 15 seconds at most, then show the last scanned price. A company's own page reads that company first."],
-  "bump": "patch"
-}

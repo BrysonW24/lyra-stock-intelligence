@@ -16,7 +16,7 @@ const scoresAt = (candle_time: string, symbols = SYMBOLS) => symbols.map((symbol
 const figureReadAt = (read_at: string | null) => [{ symbol: 'ZZZ', snapshot_date: '2026-12-30', read_at, revenue_growth_yoy: null, operating_margin: null }];
 /** Every store answered, only the scores hold anything, and the evening's figures landed at 5:16pm in New York. */
 const stored = (more: Partial<StoredFactors> = {}): StoredFactors => ({
-  symbols: SYMBOLS, scores: scoresAt('2026-12-30T20:30:00Z'), company: figureReadAt('2026-12-30T22:16:00Z'), funds: [], insiders: [], research: [], sessions: new Map(), news: [], closes: [], ...more,
+  symbols: SYMBOLS, scores: scoresAt('2026-12-30T20:30:00Z'), company: figureReadAt('2026-12-30T22:16:00Z'), funds: [], insiders: [], research: [], sessions: new Map(), news: [], industries: [], closes: [], ...more,
 });
 
 /** Reads go through `read`, never through this. */
@@ -77,8 +77,8 @@ describe('a trading day, after the scan of the closing bar', () => {
     });
     expect(isQuiet(answer)).toBe(true);
     // No correction is ever passed: the options are these two and nothing else.
-    expect(kept.calls).toEqual([{ symbols: SYMBOLS, options: { now: NOW, rulesVersion: 'factors-1 weights-1' } }]);
-    expect(RULES_VERSION).toBe('factors-1 weights-1');
+    expect(kept.calls).toEqual([{ symbols: SYMBOLS, options: { now: NOW, rulesVersion: 'factors-2 weights-1' } }]);
+    expect(RULES_VERSION).toBe('factors-2 weights-1');
     expect(HORIZONS).toEqual(['recovery', 'six-month', 'three-year']);
   });
 

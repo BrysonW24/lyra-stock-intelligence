@@ -43,6 +43,8 @@ export interface WorldInstrument {
   exchange?: string | null;
   /** Ids from the contract's `themes`. */
   themes?: readonly string[];
+  /** The same company's other tickers: a US listing of a foreign share, or its other share class. */
+  alsoListed?: readonly string[];
   /** Counted in its theme and answered about, but not on the regional board or in the tech pulse. */
   themeOnly?: boolean;
   /**

@@ -322,6 +322,130 @@ Generated from [release entries](src/lib/version.ts). See the [changelog](CHANGE
 ```text
 BUILD    DATE        FEATURE THEME
 -------  ----------  ----------------------------------------------------------------------
+0.1278.13  2027-01-01  A fault that stopped the site from building is mended
+0.1278.12  2027-01-01  Practice alerts: a fault that stopped the site from building is mended
+0.1278.11  2027-01-01  Ask gives the ABS and RBA dates the Calendar page shows
+0.1278.10  2027-01-01  Insider filings of foreign companies are read
+0.1278.9  2027-01-01  Theme evidence for nearly every company
+0.1278.8  2027-01-01  Prices stay whole at the largest text size
+0.1278.7  2027-01-01  Ask ranks companies when you ask in everyday words
+0.1278.6  2027-01-01  More ranked companies get a government contract figure
+0.1278.5  2027-01-01  Today in the market leads with the latest session
+0.1278.4  2027-01-01  A stopped scan is noticed sooner
+0.1278.3  2027-01-01  Portfolio says where a score is, and after tax can read the rates again
+0.1278.2  2027-01-01  One day's move is one figure everywhere
+0.1278.1  2027-01-01  Ask on Solo no longer says what an index did
+0.1278.0  2027-01-01  Supply records say what was supplied
+0.1277.4  2027-01-01  Share splits in practice trading
+0.1277.3  2027-01-01  Filter and sort is at the top of Today's scan
+0.1277.2  2027-01-01  Watchlist says when a score rule was last checked
+0.1277.1  2027-01-01  Watchlist names the company on an Australian share
+0.1277.0  2027-01-01  News names the outlet that opens
+0.1276.3  2027-01-01  Big government contractors get their full contract total
+0.1276.2  2027-01-01  Commodities starts to show who buys each material
+0.1276.1  2027-01-01  NOVONIX says it missed a debt payment
+0.1276.0  2027-01-01  A story sent twice shows once
+0.1275.12  2027-01-01  Ask keeps a company's own statement beside Lyra's theme note
+0.1275.11  2027-01-01  The new practice file has an owner in the skill map
+0.1275.10  2027-01-01  The count of Lyra's shared store includes Solo
+0.1275.9  2027-01-01  Ask no longer reads a lost score rule as what happened
+0.1275.8  2027-01-01  Government contracts says when every search answered
+0.1275.7  2027-01-01  Scores keep the last hour of a short trading day
+0.1275.6  2027-01-01  Your practice account starts with an amount you pick
+0.1275.5  2027-01-01  New SEC filings are watched for almost every theme company
+0.1275.4  2027-01-01  New SEC filings now raise questions about a theme
+0.1275.3  2027-01-01  Ask no longer ends an answer on half a line
+0.1275.2  2027-01-01  Ask no longer gives Lyra's own theme note to a company
+0.1275.1  2027-01-01  Ask gives a closing price to the cent
+0.1275.0  2027-01-01  Back keeps what you chose on the Connections map
+0.1274.0  2027-01-01  Back keeps what you chose on Smart Money, Well-known investors and Filings
+0.1273.0  2027-01-01  An archived question says a limit was under, and Solo names only what it keeps
+0.1272.5  2027-01-01  An edited story no longer stops a company's story count
+0.1272.4  2027-01-01  Practice trades on Solo stay on your device
+0.1272.3  2027-01-01  Updates no longer says a check failed when nothing did
+0.1272.2  2027-01-01  Solo no longer points at messages it cannot send
+0.1272.1  2027-01-01  The economy pages give the right reason for no call
+0.1272.0  2027-01-01  The score over time, on every stock's page
+0.1271.0  2027-01-01  The score over time says when prices were cut short
+0.1270.0  2027-01-01  A newer stock says why it has no past scores
+0.1269.4  2027-01-01  Chip deals count as chip news
+0.1269.3  2027-01-01  Ask offers the stop or target question only when you have one
+0.1269.2  2027-01-01  What Lyra sends: every connected place fits its row
+0.1269.1  2027-01-01  The Ask button sits neatly in its bar
+0.1269.0  2027-01-01  Chips and robotics pages say who gave each figure
+0.1268.4  2027-01-01  Computer chips, in ten parts you can open
+0.1268.3  2027-01-01  Robotics, in ten parts you can open
+0.1268.2  2027-01-01  Ask reads more ways of saying a risk is not there
+0.1268.1  2027-01-01  Lyra asks its shared store for far less
+0.1268.0  2027-01-01  A story's category fits the story
+0.1267.3  2027-01-01  Stored data says when the next scan is due
+0.1267.2  2027-01-01  Reply to an answer in Telegram to ask another question
+0.1267.1  2027-01-01  Saved prices say when a company that left has gaps
+0.1267.0  2027-01-01  Explore on Solo: a tag keeps to one line
+0.1266.0  2027-01-01  Today's scan says how past Strong setups did against the fund
+0.1265.0  2027-01-01  Home no longer waits on the Australia tape
+0.1264.0  2027-01-01  Back keeps what you chose on The world today and a sector's map
+0.1263.0  2027-01-01  Back keeps what you chose on Government contracts and Stored data
+0.1262.0  2027-01-01  Back keeps what you chose on a company's coverage and comparisons
+0.1261.0  2027-01-01  Back keeps what you chose on New listings
+0.1260.0  2027-01-01  Back keeps what you chose on the Calendar, All topics and What Lyra found
+0.1259.0  2027-01-01  Back keeps what you chose on Themes, Charts, Market and Commodities
+0.1258.0  2027-01-01  Back keeps what you chose on Portfolio's cards and Home's chart
+0.1257.0  2027-01-01  Account: one list of what Lyra sends you, and when
+0.1256.0  2027-01-01  Watchlist: ask about a name in one tap
+0.1255.0  2027-01-01  Updates: ask about a name several sources are active on
+0.1254.0  2027-01-01  Portfolio: ask about a holding in one tap
+0.1253.0  2027-01-01  Solo: the Explore menu says which pages have nothing to show there
+0.1252.0  2027-01-01  Updates, Today in the market and the Full read each say what they are
+0.1251.0  2027-01-01  Portfolio: what needs a look comes first
+0.1250.0  2027-01-01  Back keeps what you chose
+0.1249.0  2027-01-01  Ask starts from what you hold and the page you are on
+0.1248.0  2027-01-01  Bars keep clear of their words
+0.1247.0  2027-01-01  Larger text in Setup
+0.1246.1  2027-01-01  Ask no longer takes a denial for the other side of a read
+0.1246.0  2027-01-01  Larger text on Charts, What's new and Shares you sold
+0.1245.2  2027-01-01  Ask answers plainly when it cannot see your holdings
+0.1245.1  2027-01-01  A company's figures give SEC a rest after it refuses
+0.1245.0  2027-01-01  Larger text on Plan a trade
+0.1244.0  2027-01-01  Larger text on Market and How Lyra's AI works
+0.1243.0  2027-01-01  Maps stay readable with larger text
+0.1242.1  2027-01-01  Ask reads a comparison by company name, not only by ticker
+0.1242.0  2027-01-01  Larger text on a company's More page
+0.1241.0  2027-01-01  Larger text on World
+0.1240.0  2027-01-01  Larger text on Calculators and Guides
+0.1239.0  2027-01-01  Larger text on Goal
+0.1238.0  2027-01-01  Larger text on signing in
+0.1237.0  2027-01-01  Larger text on New listings, Calendar and Small caps
+0.1236.0  2027-01-01  Larger text on Economy and Commodities
+0.1235.0  2027-01-01  Larger text on a company's own pages
+0.1234.6  2027-01-01  Ask, with no AI model: more questions answered plainly
+0.1234.5  2027-01-01  Practice says what its results leave out
+0.1234.4  2027-01-01  A model that fails its test stops ordering companies
+0.1234.3  2027-01-01  A day sent twice keeps its own volume and low
+0.1234.2  2027-01-01  Holdings a fund reports later are counted
+0.1234.1  2027-01-01  Company figures gives SEC a rest too
+0.1234.0  2027-01-01  One search for companies, pages and questions
+0.1233.18  2027-01-01  Lyra gives SEC a rest when it says no
+0.1233.17  2027-01-01  Lyra gets ready to keep each day's news themes
+0.1233.16  2027-01-01  MYR Group and Linde rest on 2026 sources
+0.1233.15  2027-01-01  Eight more theme companies rest on late 2026 sources
+0.1233.14  2027-01-01  Pages stop waiting for a database that does not answer
+0.1233.13  2027-01-01  More about a late company leaves out its old score
+0.1233.12  2027-01-01  A corrected price keeps the first one
+0.1233.11  2027-01-01  Pages no longer wait over a minute for slow prices
+0.1233.10  2027-01-01  The company ranking now has a challenger
+0.1233.9  2027-01-01  Practice buys wait for the market to open
+0.1233.8  2027-01-01  Learn says how free cash flow is worked out
+0.1233.7  2027-01-01  Groundwork: two stories with one headline
+0.1233.6  2027-01-01  Clearer marks on materials and new evidence
+0.1233.5  2027-01-01  Connections map says when only some prices are missing
+0.1233.4  2027-01-01  Company facts come only from a reply that names the company
+0.1233.3  2027-01-01  Tidier stock page on a phone
+0.1233.2  2027-01-01  Contracts with nothing committed are counted
+0.1233.1  2027-01-01  Contract lists say how many they left out
+0.1233.0  2027-01-01  See what a government contract could be worth, and the payments on its record
+0.1232.12  2027-01-01  CNBC and Benzinga stories show the right time
+0.1232.11  2027-01-01  A level you just moved is heard in the same hour
 0.1232.10  2027-01-01  Nine more theme companies rest on 2026 sources
 0.1232.9  2027-01-01  33 theme roles on 2026 sources
 0.1232.8  2027-01-01  Type a question to Lyra in Telegram
@@ -2580,7 +2704,7 @@ BUILD    DATE        FEATURE THEME
 0.2.0    2026-06-12  Thematic intelligence + research platform
 0.1.0    2026-06-08  Initial release
 
-(2257 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
+(2381 builds - full per-build highlights in CHANGELOG.md and in-app /whats-new)
 ```
 <!-- BUILD-HISTORY:END -->
 

@@ -594,6 +594,19 @@ html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min
 html[data-larger-text] [data-follows-text] [data-name-row='first'] > :first-child { min-width: min-content; }
 html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; max-width: 100%; }
 html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
+/* A row with its reasons under it (Radar): on a phone the three columns left the price less room than it needs, and it broke
+   in two ("US$312" then ".80"). There the figure keeps its own width: beside the symbol where both fit, and on the next line,
+   at the right, where they do not. The company goes under both, as it already does on a phone. */
+@media (max-width: 639px) {
+  html[data-larger-text] [data-follows-text] [data-head-row] { display: flex; flex-wrap: wrap; }
+  html[data-larger-text] [data-follows-text] [data-head-row] > :nth-child(2) { flex: 1 1 0%; min-width: min-content; }
+  html[data-larger-text] [data-follows-text] [data-head-row] > [data-company] { order: 1; flex-basis: 100%; }
+  html[data-larger-text] [data-follows-text] [data-head-row] > :last-child { flex: 0 0 auto; margin-left: auto; max-width: 100%; }
+}
+/* The line beside a score is one height at the usual size, so nothing under it moves. At a larger one it is as tall as its
+   words: in 44px, three lines of them ran into what is above and out of the card below. */
+html[data-larger-text] [data-follows-text] [data-score-label],
+html[data-larger-text] [data-follows-text] [data-score-label] > a { height: auto; min-height: 44px; }
 /* The title of Setup's detailed steps is a set size on a laptop, which would leave it smaller than the words under it. */
 :where(html[data-larger-text] [data-follows-text]) h1[data-setup-title] { font-size: calc(1.125rem * min(var(--lyra-text), 1.7)); }
 @media (min-width: 768px) {

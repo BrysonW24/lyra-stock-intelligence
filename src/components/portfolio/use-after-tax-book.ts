@@ -8,7 +8,7 @@ import { localDayIso } from '@/lib/local-day';
 import { loadLocalHoldings, PORTFOLIO_CHANGED_EVENT, type LocalHolding } from '@/lib/local-portfolio';
 import { isPriced, splitUnresolved } from '@/lib/portfolio-totals';
 import { holdingsKey, requestHoldingActions } from '@/lib/request-holding-actions';
-import { requestPortfolioFrame } from '@/lib/request-portfolio-frame';
+import { forgetPortfolioFrame, requestPortfolioFrame } from '@/lib/request-portfolio-frame';
 import { useSoloPricesReading } from '@/lib/solo-prices-reading';
 import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { deviceTimezone } from '@/lib/timezone';
@@ -84,11 +84,14 @@ export function useAfterTaxBook(data: DashboardData): { read: AfterTaxBook | nul
     };
   }, [local, held, salesKept, account, tries]);
 
+  const ratesRead = Boolean(other?.rates);
   const again = useCallback(() => {
+    // A reply that came without the rates is kept for five minutes, so it is dropped or this would read it again.
+    if (!ratesRead) forgetPortfolioFrame();
     setTries((count) => count + 1);
     if (onDevice) readPricesAgain();
     else router.refresh();
-  }, [onDevice, router]);
+  }, [onDevice, router, ratesRead]);
 
   const unpriced = holdings.length > 0 && holdings.every((holding) => !isPriced(holding)) && holdings.some((holding) => !holding.retired && !splitUnresolved(holding));
   // The device's price read writes an entry for every name it holds when it ends, priced or not.

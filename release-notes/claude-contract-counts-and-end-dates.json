@@ -1,8 +1,0 @@
-{
-  "title": "Contract lists say how many they left out",
-  "highlights": [
-    "Where a company has more than three contracts, Lyra now says how many it found, such as \"3 largest of 48 contracts\", in place of a warning that some may be missing.",
-    "A contract whose record gives no end date is no longer set against a year of sales."
-  ],
-  "bump": "patch"
-}
