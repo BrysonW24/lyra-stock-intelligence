@@ -173,7 +173,7 @@ export function TradingViewChart({
   };
 
   const intervalButtons = (
-    <div className="flex gap-1">
+    <div data-segments className="flex gap-1">
       {INTERVALS.map((iv) => (
         <button
           key={iv.code}
@@ -197,8 +197,8 @@ export function TradingViewChart({
   if (compact) {
     return (
       <div className="overflow-hidden rounded-cell border border-line bg-panel-deep">
-        <div className="flex items-center justify-between gap-2 border-b border-line px-2 py-1.5">
-          <p className="truncate font-mono text-xs uppercase tracking-[0.14em] text-ink-3">
+        <div data-name-row className="flex items-center justify-between gap-2 border-b border-line px-2 py-1.5">
+          <p data-whole-line className="truncate font-mono text-xs uppercase tracking-[0.14em] text-ink-3">
             {tvSymbol} · {studyLabel} · delayed
           </p>
           {intervalButtons}
