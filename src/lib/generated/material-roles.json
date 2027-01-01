@@ -661,5 +661,52 @@
       "by": "lyra-reader-1",
       "on": "2027-01-01"
     }
+  },
+  {
+    "symbol": "MP",
+    "name": "MP Materials",
+    "material": "Rare earths",
+    "makes": true,
+    "hedge": "floor",
+    "says": "A US government deal sets a lowest price of US$110 a kilogram for its main product",
+    "source": {
+      "kind": "release",
+      "day": "2026-02-26",
+      "covers": "Year to 31 Dec 2025",
+      "url": "https://investors.mpmaterials.com/investor-news/news-details/2026/MP-Materials-Reports-Fourth-Quarter-and-Full-Year-2025-Results/default.aspx"
+    },
+    "read": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
+  },
+  {
+    "symbol": "GM",
+    "name": "GM",
+    "material": "Lithium",
+    "buys": true,
+    "filedBy": "Lithium Americas",
+    "deal": {
+      "step": "signed",
+      "when": "February 2023"
+    },
+    "says": "Signed to buy lithium from the Thacker Pass mine project in Nevada",
+    "source": {
+      "kind": "release",
+      "day": "2024-10-16",
+      "url": "https://lithiumamericas.com/news/news-details/2024/Unlocking-Thacker-Pass-General-Motors-to-Contribute-Combined-625-Million-in-Cash-and-Letters-of-Credit-to-New-Joint-Venture-with-Lithium-Americas/default.aspx"
+    },
+    "read": {
+      "by": "lyra-wave7-a",
+      "on": "2027-01-01"
+    },
+    "openedAgain": {
+      "by": "lyra-reader-1",
+      "on": "2027-01-01"
+    }
   }
 ]
