@@ -18,6 +18,8 @@ export const HORIZON: Record<Horizon, { choice: string; name: string; under: str
   'three-year': { choice: '3 years', name: 'Three years', under: 'for three years' },
 };
 
+// News with none says no number of days: one read covers 7, and some names have never been read. Lyra can be sent
+// stories for a company and not be sure they are about it, so "no headlines" would not be true either.
 const KIND: Record<Factor, { name: string; source: string; none: string; unfit: string }> = {
   technical: { name: 'Price setup', source: "Lyra's recovery score", none: 'Lyra has no score for it', unfit: 'Does not fit this company' },
   financial: { name: 'Company figures', source: 'Finnhub', none: 'Sales growth or margin not held', unfit: 'Does not fit this company' },
@@ -26,7 +28,7 @@ const KIND: Record<Factor, { name: string; source: string; none: string; unfit: 
   awards: { name: 'US contracts', source: 'USAspending.gov', none: 'No match in US contract records', unfit: 'Does not fit this company' },
   chain: { name: 'Supply chain', source: 'Closes of linked companies', none: 'Not read yet: no link held, or too few prices', unfit: 'Does not fit this company' },
   theme: { name: 'Theme', source: 'Closes of its theme or industry', none: 'Too few companies in its industry to compare', unfit: 'Does not fit this company' },
-  news: { name: 'News', source: 'Headlines, 10 days', none: 'No headlines in 10 days', unfit: 'Does not fit this company' },
+  news: { name: 'News', source: 'Headlines, 10 days', none: 'No story Lyra is sure is about it', unfit: 'Does not fit this company' },
   downside: { name: 'Biggest fall', source: 'Closing prices, 180 days', none: 'No closing prices held', unfit: 'Less than 180 days of prices' },
 };
 export const kindName = (factor: Factor) => KIND[factor].name;

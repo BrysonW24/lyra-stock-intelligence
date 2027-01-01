@@ -12,12 +12,13 @@ const openable = <T extends HeadlineLink>(links: readonly T[] | undefined): T[] 
   return !target.username && !target.password;
 });
 
-function OutletLinks({ links, zone }: { links: DisputedReport[]; zone?: string }) {
+/** `zoneWords` names the clock, where the page does not use the reader's own. */
+function OutletLinks({ links, zone, zoneWords }: { links: DisputedReport[]; zone?: string; zoneWords?: string }) {
   return (
     <>
       {links.map(({ name, url, publishedAt, symbols }) => (
         <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center break-words text-blue-info underline underline-offset-2">
-          <span className="min-w-0">{symbols?.length ? `${symbols.join(', ')} · ` : ''}{name} · {formatInZone(publishedAt, validTimezone(zone) ?? DEFAULT_DAY_ZONE)}</span>
+          <span className="min-w-0">{symbols?.length ? `${symbols.join(', ')} · ` : ''}{name} · {formatInZone(publishedAt, validTimezone(zone) ?? DEFAULT_DAY_ZONE)}{zoneWords ? ` ${zoneWords}` : ''}</span>
         </a>
       ))}
     </>
@@ -26,27 +27,27 @@ function OutletLinks({ links, zone }: { links: DisputedReport[]; zone?: string }
 
 /** Keep the original headline a one-tap link. Other outlets stay outside
  * that anchor and outside Market Story's independent source counts. */
-export function HeadlineLinks({ links, zone }: { links?: HeadlineLink[]; zone?: string }) {
+export function HeadlineLinks({ links, zone, zoneWords }: { links?: HeadlineLink[]; zone?: string; zoneWords?: string }) {
   const safe = openable(links);
   if (!safe.length) return null;
   return (
     <details className="min-w-0 pb-2 text-small text-ink-2">
       <summary className="min-h-[44px] cursor-pointer py-3 font-medium">Same headline elsewhere</summary>
       <p className="text-ink-3">These outlets may share the same report.</p>
-      <OutletLinks links={safe} zone={zone} />
+      <OutletLinks links={safe} zone={zone} zoneWords={zoneWords} />
     </details>
   );
 }
 
 /** Two versions of a report with one time, one of them marked as a correction. Neither is shown, so the page says so. */
-export function DisputedReports({ reports = [], zone }: { reports?: DisputedReport[]; zone?: string }) {
+export function DisputedReports({ reports = [], zone, zoneWords }: { reports?: DisputedReport[]; zone?: string; zoneWords?: string }) {
   const each = reports.filter((report, place) => reports.findIndex((other) => other.url === report.url) === place);
   if (!each.length) return null;
   return (
     <div data-disputed-reports className="min-w-0 text-small text-ink-2">
       <p>{each.length === 1 ? 'A report is left out here' : `${each.length} reports are left out here`}: a correction and what it corrects carry the same time.</p>
       <p>Lyra cannot tell which is right, so check with the publisher.</p>
-      <OutletLinks links={openable(each)} zone={zone} />
+      <OutletLinks links={openable(each)} zone={zone} zoneWords={zoneWords} />
     </div>
   );
 }
