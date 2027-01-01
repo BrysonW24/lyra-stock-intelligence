@@ -70,6 +70,37 @@ describe('which side is the other one', () => {
       .toContain("Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
   });
 
+  describe('an answer that denies it', () => {
+    const fell = sides(scan('-9'), ...accounts(sound));
+    const themed = sides(...accounts(sound), ...theme);
+    const SALES = 'The other side: HLDN: Sales rose 8%';
+    const WEAKEN = "The other side: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.";
+
+    it('counts the other side an answer gave in its own words', () => {
+      expect(withBothSides('HLDN scores 40, down 9. Its sales grew 8% last year.', ASKED, fell).text).not.toContain(SALES);
+      expect(withBothSides('HLDN scores 82. The main risk is that orders for new sites slow.', ASKED, themed).text).not.toContain(WEAKEN);
+    });
+
+    it.each(['Its sales did not grow last year.', "Its sales didn't grow.", 'Its sales didn\u2019t grow.', 'Revenue never rose in the year.', 'There was no growth in sales.'])(
+      'does not take a denial for sales having risen: %s', (denial) => {
+        expect(withBothSides(`HLDN scores 40, down 9. ${denial}`, ASKED, fell).text).toContain(SALES);
+      });
+
+    it.each(['HLDN does not face a real risk.', 'Nothing here is a threat, nor is anything likely to weaken it.', "It isn't at risk.", 'It is without any threat.', 'There is little risk here.'])(
+      'does not take a denial for the weak point having been given: %s', (denial) => {
+        expect(withBothSides(`HLDN scores 82. ${denial}`, ASKED, themed).text).toContain(WEAKEN);
+      });
+
+    it('does not take it for a compared company either, in the sentence after its name', () => {
+      const compared = sidesOf([{ symbol: 'HLDN', lines: [scan('-9'), ...accounts(sound)] }, { symbol: 'THRD', lines: [...companyLines('THRD', Date.parse('2026-12-19T01:00:00Z'), { accounts: { symbol: 'THRD', name: 'THRD', state: 'ok', figures: sound } } as unknown as CompanyFacts), ...theme] }]);
+      const { text } = withBothSides('HLDN scores 40. Its sales did not grow. THRD scores 61. It does not face a real risk.', 'Compare HLDN and THRD', compared);
+      expect(text).toContain('- HLDN: Sales rose 8%');
+      expect(text).toContain("- THRD: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+      const given = withBothSides('HLDN scores 40. Its sales grew 8%. THRD scores 61. Its main risk is that orders for new sites slow.', 'Compare HLDN and THRD', compared);
+      expect(given.added).not.toContain('other_side');
+    });
+  });
+
   it('is nothing when Lyra holds nothing, and it never says so as good news', () => {
     expect(sides(...accounts(sound))).toBeNull();
     // A score change with nothing against it is kept for the opening, and is never an other side.

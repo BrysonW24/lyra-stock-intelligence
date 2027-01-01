@@ -61,6 +61,13 @@ export function sidesOf(research: CompanyResearch[]): Sides | null {
   return compared.some(({ side }) => side?.against) ? { compared } : null;
 }
 
+/**
+ * A sentence that says the thing is not so: "does not face a real risk", "its sales did not grow". It has the words
+ * of the other side in it and says the opposite, so it never counts as that side having been given. An answer that
+ * gives the side and happens to hold one of these words gets the stored line as well: said twice, never left out.
+ */
+const DENIES = /\b(?:not|never|nor|neither|no|without)\b|n['\u2019]t\b/i;
+
 /** One company's two sides. Null when Lyra holds neither its score change nor anything that goes the other way. */
 function sideOf(entry: CompanyResearch): Side | null {
   const { symbol, lines } = entry;
@@ -82,7 +89,7 @@ function sideOf(entry: CompanyResearch): Side | null {
       symbol, fact, opens, next: nextAccounts('its sales still growing'),
       against: {
         text: `${symbol}: ${sales.change} Source: ${sales.source}.`,
-        given: (sentences) => sentences.some((one) => /\b(?:sales|revenue)\b/i.test(one) && /\b(?:rose|grew|grow(?:s|ing|th)?|up|increased?|higher)\b/i.test(one)),
+        given: (sentences) => sentences.some((one) => /\b(?:sales|revenue)\b/i.test(one) && /\b(?:rose|grew|grow(?:s|ing|th)?|up|increased?|higher)\b/i.test(one) && !DENIES.test(one)),
       },
     };
   }
@@ -103,7 +110,7 @@ function sideOf(entry: CompanyResearch): Side | null {
     symbol, fact, opens, next: `Whether ${symbol}'s score holds at the next scan.`,
     against: {
       text: `Lyra's theme notes of ${notes} say what could weaken it: ${theme.detail}`,
-      given: (sentences) => sentences.some((one) => /\b(?:risks?|weaken|threat|could (?:hurt|slow|stall|fall))\b/i.test(one) && !/\b(?:no|little|low|without)\b/i.test(one)),
+      given: (sentences) => sentences.some((one) => /\b(?:risks?|weaken|threat|could (?:hurt|slow|stall|fall))\b/i.test(one) && !DENIES.test(one) && !/\b(?:little|low)\b/i.test(one)),
     },
   };
 }
