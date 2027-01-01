@@ -66,6 +66,24 @@ export async function saveReason(client: SupabaseClient, userId: string, orderId
   return first ? { saved: true, kept: reasonOf(first) } : failure(undefined);
 }
 
+/** Which of these orders became a trade that has no reason kept with it. None when that could not be read. */
+export async function ordersWithNoReason(client: SupabaseClient, userId: string, orderIds: string[]): Promise<Set<string>> {
+  if (orderIds.length === 0) return new Set();
+  try {
+    const { data: trades, error } = await client.from('paper_trades').select('id, source_order_id').eq('user_id', userId).in('source_order_id', orderIds);
+    const made = (trades ?? []) as Array<{ id: string; source_order_id: string }>;
+    if (error || made.length === 0) return new Set();
+    const { data: kept, error: unread } = await client.from(REASONS).select('paper_trade_id').eq('user_id', userId).in('paper_trade_id', made.map((trade) => trade.id));
+    if (unread) return new Set();
+    const withOne = new Set((kept as Array<{ paper_trade_id: string }> | null)?.map((reason) => reason.paper_trade_id));
+    // An order sold in parts has a trade for each, and its reason is with one of them.
+    const done = new Set(made.filter((trade) => withOne.has(trade.id)).map((trade) => trade.source_order_id));
+    return new Set(made.map((trade) => trade.source_order_id).filter((id) => !done.has(id)));
+  } catch {
+    return new Set();
+  }
+}
+
 export async function saveReview(client: SupabaseClient, userId: string, tradeId: string, given: ReviewGiven): Promise<NoteSaved<KeptReview>> {
   const { data, error } = await client.from('paper_trades').select('id').eq('user_id', userId).eq('id', tradeId).limit(1);
   if (error) return failure(undefined);
