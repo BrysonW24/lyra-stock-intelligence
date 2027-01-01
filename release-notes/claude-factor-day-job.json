@@ -1,8 +1,0 @@
-{
-  "title": "A daily job to keep the ranking's factors",
-  "highlights": [
-    "Behind the scenes, a daily job can now keep each company's nine ranking factors after the US close. Nothing in the app changes, and it stays off until it is switched on.",
-    "Nothing is kept from a scan that failed or covered only some companies, and a day once kept is never changed."
-  ],
-  "bump": "patch"
-}

@@ -1,7 +1,0 @@
-{
-  "title": "No alert just because the scoring rules changed",
-  "highlights": [
-    "When Lyra changes how it scores, the first scan after that sends no score alert and calls no setup weaker or broken because of the change.",
-    "Nothing changes today, as there has only been one set of rules."
-  ]
-}

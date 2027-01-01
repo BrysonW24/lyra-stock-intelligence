@@ -1,9 +1,0 @@
-{
-  "title": "Companies with no new price leave the ranking",
-  "highlights": [
-    "Today's scan says how many companies are up to date, and lists the rest under the ranking with the day of their last price.",
-    "Home counts them in a row of their own, not in a score band.",
-    "They come back by themselves when their prices arrive."
-  ],
-  "bump": "patch"
-}

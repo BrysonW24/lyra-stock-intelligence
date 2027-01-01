@@ -1,7 +1,0 @@
-{
-  "title": "See what changed in a company's report from its stock page",
-  "highlights": [
-    "What is new on a stock page now links to what changed in the company's newest yearly or quarterly report, when Lyra has compared it with the one a year before."
-  ],
-  "bump": "patch"
-}

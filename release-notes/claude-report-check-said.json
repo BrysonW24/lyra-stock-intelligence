@@ -1,7 +1,0 @@
-{
-  "title": "A stock page says when a report check failed",
-  "highlights": [
-    "What is new now says Lyra could not check what changed in a company's reports, even when nothing else is new."
-  ],
-  "bump": "patch"
-}

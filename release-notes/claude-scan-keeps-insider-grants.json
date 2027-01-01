@@ -1,8 +1,0 @@
-{
-  "title": "Share grants named for more companies",
-  "highlights": [
-    "Insider filings now name share grants, option exercises and tax withholding for the companies Lyra scans each night.",
-    "None of them is counted as a purchase or a sale."
-  ],
-  "bump": "patch"
-}
