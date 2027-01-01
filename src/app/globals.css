@@ -571,7 +571,7 @@ pre[class*='font-mono'] {
 
 /*
  * Larger text (src/lib/text-size.ts). When the reader's phone or browser asks for larger text, <html> says so and how much,
- * and a page marked `data-follows-text` grows its words with it. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
+ * and a page marked `data-follows-text` grows its words with it. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Radar, Portfolio, the watchlist, Ask as a page, Saved, Updates,
  * Account with every page under it, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages and the briefing sign-up with every page under them, and Portfolio's After tax and Index fund or stocks are marked so far, and so are the shared sheet and side panel, over any page; the bars and every other page keep their size. Nothing here applies at the usual size. Big figures and titles grow less, as
  * Apple's do, so an amount still fits a phone. A drawn chart keeps its own labels: its figures are also in words.
  */
