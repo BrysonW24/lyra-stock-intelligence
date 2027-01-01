@@ -53,6 +53,9 @@ describe("Lyra's own theme note", () => {
     // The company's own record, in the company's name: not the note's words.
     'Investor relations reported third quarter results on 17 Nov 2026.',
     'The company said sales rose 12% in the year.',
+    // A company's own true statement that shares four or five words in a row with the note is not a use of it.
+    'The company reported a sustained cut in costs over the year.',
+    'Management said efficiency gains that flatten demand will lift margins next year.',
     PUT,
   ])('is left alone: %s', (said) => {
     expect(guardOwnNoteCredit(said, system)).toEqual({ text: said, corrected: false });

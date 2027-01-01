@@ -30,6 +30,8 @@ export interface IntelligenceItem {
   sourceType: 'earnings' | 'press_release' | 'analyst' | 'news' | 'sec_filing' | 'industry' | 'macro';
   sourceName: string;
   sourceDomain: string;
+  /** The outlet its link really opens at, where that is not `sourceName` (outlet-name.ts). For showing only: stories are matched by `sourceName`. */
+  opensAt?: string;
   /** The stored address of the article, when the source gave one. Never invented. */
   sourceUrl?: string;
   /** When Lyra last read it (ISO). */

@@ -23,6 +23,7 @@ from workers.finnhub_http import skip_without_key
 from workers.intelligence_worker.company_names import MESSAGE_NAMES, SAME_COMPANY, Names, companies_from
 from workers.intelligence_worker.hype_engine import build_hype_map, compute_hype_per_ticker
 from workers.intelligence_worker.news_provider import NewsCutShort, create_news_provider
+from workers.intelligence_worker.opening_outlet import name_openings
 from workers.intelligence_worker.outlet_clocks import put_right
 from workers.intelligence_worker.relevance_engine import map_news_to_tickers
 from workers.intelligence_worker.sentiment_engine import score_sentiment
@@ -153,6 +154,8 @@ def run_intelligence_worker(settings: Settings, repo: SupabaseRepository, *, by_
             else:
                 # The messages read the snapshot whole, so it holds the names they may take news about and no others.
                 to_save = [item for item in scored_items if item["ticker"] in MESSAGE_NAMES] if snapshot_enabled else scored_items
+                if repo.enabled and repo.client:
+                    to_save = name_openings(to_save, repo.client)
                 persisted_count = _persist_news_to_supabase(repo, to_save, save_failures, snapshot=snapshot_enabled, held=held, by_address=by_address)
             # A count must not date a partial read as complete, and one company's clash must not stop the others' counts.
             whole = held.whole(answered, save_failures)

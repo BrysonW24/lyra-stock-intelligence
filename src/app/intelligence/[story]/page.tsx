@@ -11,6 +11,7 @@ import { demoDashboardData } from '@/lib/demo-data';
 import { getIntelligenceLive } from '@/lib/intelligence-live';
 import { DEFAULT_DAY_ZONE, localDayIso } from '@/lib/local-day';
 import { savedZone } from '@/lib/local-day-server';
+import { outletWords } from '@/lib/news/outlet-name';
 import { readStoredStory } from '@/lib/news/stored-story';
 import { readScanLines } from '@/lib/watch-lines';
 
@@ -54,7 +55,7 @@ export default async function IntelligenceStoryPage({
   const failed = intel.source === 'unavailable' || kept?.status === 'unavailable';
   const time = item ? timeOf(item.publishedAt, zone) : '';
   const sub = item
-    ? `${item.sourceName} · ${dayName(localDayIso(new Date(item.publishedAt), zone))}${time ? `, ${time}` : ''}`
+    ? `${outletWords(item)} · ${dayName(localDayIso(new Date(item.publishedAt), zone))}${time ? `, ${time}` : ''}`
     : failed ? 'Could not load' : 'Not in the latest read';
 
   // The rows on screen only: their closes are the ones the scan was scored from, and the page does not wait for them.
