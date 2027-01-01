@@ -95,11 +95,20 @@ function miscounts(part: string, truth: number): string | null {
  * The claim joined to a count, when it runs to the end of the sentence with nothing else in between: "and HLDN leads
  * them at 82.5". A clause that goes on past a comma or a colon may be a list of the wrong count's names, so it is not
  * kept, and the sentence is the count alone as it was before.
+ *
+ * Neither is a clause that counts setups itself, which would leave the answer with two counts ("and five strong
+ * setups" after the scan's own strong count), nor one that opens by leaning on the wrong count ("and both are
+ * uranium names", "and all four rose"). A reader's finding, 1 January 2027.
  */
+const COUNTS_SETUPS = /\bsetups?\b/i;
+const LEANS_ON_THE_COUNT = /^(?:and|but|so|while)\s+(?:both|all|each|every|either|neither|none|the (?:two|three|four|five|six|seven|eight|nine|ten|\d+))\b/i;
+
 function joined(after: string, rest: string): string {
   const from = after.search(/\b(?:and|but|so|while)\b/i);
   const end = /^((?:\.\d+)?)[.!?]*\s*$/.exec(rest);
-  return from < 0 || !end ? '' : (after.slice(from) + end[1]).trim();
+  if (from < 0 || !end) return '';
+  const clause = (after.slice(from) + end[1]).trim();
+  return COUNTS_SETUPS.test(clause) || LEANS_ON_THE_COUNT.test(clause) ? '' : clause;
 }
 
 export function guardWatchlistSetupClaims(text: string, system: string): { text: string; corrected: boolean } {

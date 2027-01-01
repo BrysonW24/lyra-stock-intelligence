@@ -63,6 +63,11 @@ describe('the count of watchlist setups', () => {
     ['There are four watchlist setups today so the list is short.', 'The scan has 3 watchlist setups so the list is short.'],
     // A clause that goes on past a colon may list the wrong count's names, so the sentence is the count alone.
     ['The scan has four watchlist setups and they are: ARMT, HRWU, SLTP, QBLX.', 'The scan has 3 watchlist setups.'],
+    // A clause that counts setups itself would leave two counts, so it is not kept.
+    ['There are four watchlist setups and five strong setups.', 'The scan has 2 strong setups (HLDN, CNDL) and 3 watchlist setups.'],
+    // Neither is one that opens by leaning on the wrong count.
+    ['The scan has two watchlist setups and both are uranium names.', 'The scan has 3 watchlist setups.'],
+    ['There are four watchlist setups and all four rose today.', 'The scan has 3 watchlist setups.'],
   ])('rewrites the count alone, and keeps what is joined to it: %s', (said, put) => {
     expect(guardWatchlistSetupClaims(said, rendered.system)).toEqual({ text: put, corrected: true });
   });
