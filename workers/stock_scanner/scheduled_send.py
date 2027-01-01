@@ -56,8 +56,11 @@ def reserve_destination(
             "p_token": token,
         }).execute()
         answer = result.data
-    except Exception:  # Reservation might have succeeded. Do not send without proof.
+    except Exception:
+        # The reservation may have committed before its reply was lost. We have
+        # not contacted Telegram, so giving back only our own token is safe.
         LOGGER.warning("Scheduled Telegram reservation could not be read")
+        release_destination(client, token)
         return None
     if answer is None and on_taken:
         on_taken()

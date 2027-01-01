@@ -6,6 +6,14 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.20] - 2027-01-01
+
+A worker can recover after losing a database reservation reply.
+
+### Changed
+
+- If the worker gets no reply while booking the Telegram slot, it sends nothing and tries to give back its own reservation so the next firing can check the slot again.
+
 ## [0.1278.19] - 2027-01-01
 
 Briefing dates and goal totals use one clear reference.
@@ -23112,7 +23120,8 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.19...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.20...HEAD
+[0.1278.20]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.19...v0.1278.20
 [0.1278.19]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.18...v0.1278.19
 [0.1278.18]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.17...v0.1278.18
 [0.1278.17]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.16...v0.1278.17

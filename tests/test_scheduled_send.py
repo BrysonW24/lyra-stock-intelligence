@@ -106,6 +106,29 @@ def test_missing_reservation_is_a_visible_failure_and_never_sends(sender, monkey
     assert sender.calls == []
 
 
+def test_a_lost_reservation_reply_sends_nothing_and_returns_its_own_token(sender, monkeypatch):
+    rpc = sender.client.rpc
+
+    def interrupted(name, params):
+        command = rpc(name, params)
+        if name != "reserve_circle_destination_slot":
+            return command
+
+        def execute():
+            command.execute()  # The database kept it but its reply did not arrive.
+            raise TimeoutError("database response lost")
+
+        return SimpleNamespace(execute=execute)
+
+    with monkeypatch.context() as temporary:
+        temporary.setattr(sender.client, "rpc", interrupted)
+        assert sender.go().sent_status == "failed"
+    assert sender.calls == []
+    assert not sender.db["destination_slots"]
+    assert sender.go().sent_status == "sent"
+    assert sender.calls == ["first"]
+
+
 @pytest.mark.parametrize("prefs,proof", [
     ({"mute_all": True}, True),
     ({"telegram_enabled": False}, True),

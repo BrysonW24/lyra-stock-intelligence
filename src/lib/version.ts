@@ -23,6 +23,14 @@ export interface Release {
 /** Newest first. The first entry is the current build; APP_VERSION + APP_VERSION_DATE derive from it. */
 export const RELEASES: Release[] = [
   {
+    version: '0.1278.20',
+    date: '2027-01-01',
+    title: 'A worker can recover after losing a database reservation reply',
+    highlights: [
+      'If the worker gets no reply while booking the Telegram slot, it sends nothing and tries to give back its own reservation so the next firing can check the slot again.',
+    ],
+  },
+  {
     version: '0.1278.19',
     date: '2027-01-01',
     title: 'Briefing dates and goal totals use one clear reference',
