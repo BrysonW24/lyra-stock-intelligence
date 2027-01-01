@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { BarChart3, ChevronRight, CircleDollarSign, Droplet, Landmark, Percent, type LucideIcon } from 'lucide-react';
 import { HeadlineRow, ICON, IconTile, ListCard, Notice, type TileGroup } from '@/components/ScreenKit';
 import { PageHeader, Segmented } from '@/components/ScreenKitForms';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import type { Counted, Kind, Route, Step } from '@/lib/world-links/routes';
 import { ENOUGH, NOT_READ, TABS, monthLabel, type Tab } from '@/lib/world-links/words';
 
@@ -24,11 +24,14 @@ const Tabs = ({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void }) => 
   </div>
 );
 
+const keptTab = oneOf(TABS.map(({ value }) => value));
+
 const timesWords = (n: number | null) => (n === null ? 'Not read' : n >= ENOUGH ? `${n} times` : `${n}: too few`);
 
 /** The routes, as daily-charts/index.html draws them (9a, 9d): each named, with its steps as tiles and how many past cases stand behind it. */
 export function RoutesList({ routes }: { routes: Route[] }) {
-  const [tab, setTab] = useState<Tab>('week');
+  // Kept with the page's place in history, so Back from a route finds how far ahead as it was left.
+  const [tab, setTab] = useKeptChoice<Tab>('world.then.tab', 'week', keptTab);
   const kinds = (Object.keys(KIND) as Kind[]).filter((kind) => routes.some((route) => route.kind === kind || route.steps.some((step) => step.kind === kind)));
   return (
     <>
@@ -128,7 +131,8 @@ function Cases({ name, cases }: Pick<Route['long'], 'name' | 'cases'>) {
 
 /** One route opened, as drawn in 9b, 9c and 9e: its steps down a phone and across a laptop. */
 export function RoutePage({ route, start }: { route: Route; start: Tab }) {
-  const [tab, setTab] = useState<Tab>(start);
+  // Kept with the page's place in history. A link that names how far ahead is a new entry, and opens on it.
+  const [tab, setTab] = useKeptChoice<Tab>('world.route.tab', start, keptTab);
   const { long } = route;
   const marked = tab !== 'long' && route.steps.some(({ ahead }) => !['too_few', 'unread'].includes(ahead[tab].verdict));
   return (
