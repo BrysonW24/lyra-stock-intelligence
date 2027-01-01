@@ -11,9 +11,14 @@ export interface SupplyRecord {
   /** The link of a chain the record sits at. */
   link: string;
   supplier: string;
+  /** The ticker behind each name, or null when Lyra ties it to none. */
+  supplierSymbol: string | null;
   customer: string;
+  customerSymbol: string | null;
   /** What was supplied, in the record's own words. */
   product: string;
+  /** The same in a word or two, for a small card. */
+  short: string;
   /** Left out where the source does not say how far the supply got. */
   stage?: SupplyStage;
   period?: string;
@@ -28,17 +33,17 @@ export interface SupplyRecord {
 }
 
 /** Three supplies whose source is a theme's own dated check, each tied to the one link that source describes. */
-export const NAMED_EXAMPLES: Record<string, { source: string; supplier: string; customer: string; product: string; basis: string; limit: string; stage?: SupplyStage }> = {
+export const NAMED_EXAMPLES: Record<string, { source: string; supplier: string; customer: string; product: string; short: string; basis: string; limit: string; stage?: SupplyStage }> = {
   'semi-foundries': {
-    source: 'agi-infrastructure', supplier: 'TSMC', customer: 'NVIDIA', product: 'Vera Rubin chips', basis: 'NVIDIA says its Vera Rubin chips use TSMC manufacturing.',
+    source: 'agi-infrastructure', supplier: 'TSMC', customer: 'NVIDIA', product: 'Vera Rubin chips', short: 'Chips', basis: 'NVIDIA says its Vera Rubin chips use TSMC manufacturing.',
     limit: 'A change of foundry for a later chip would break this link for that design.',
   },
   'agi-advanced-packaging': {
-    source: 'semiconductors', supplier: 'Amkor', customer: 'NVIDIA', product: 'Advanced packaging', stage: 'agreed', basis: 'NVIDIA reported agreements to expand advanced packaging at Amkor.',
+    source: 'semiconductors', supplier: 'Amkor', customer: 'NVIDIA', product: 'Advanced packaging', short: 'Packaging', stage: 'agreed', basis: 'NVIDIA reported agreements to expand advanced packaging at Amkor.',
     limit: 'A delay at a new plant could push back deliveries.',
   },
   'semi-packaging-test': {
-    source: 'semiconductors', supplier: 'Amkor', customer: 'NVIDIA', product: 'Packaging', stage: 'agreed', basis: 'NVIDIA reported agreements for packaging in Arizona and South Korea.',
+    source: 'semiconductors', supplier: 'Amkor', customer: 'NVIDIA', product: 'Packaging', short: 'Packaging', stage: 'agreed', basis: 'NVIDIA reported agreements for packaging in Arizona and South Korea.',
     limit: 'Reserved capacity can go unused if orders shift to another site.',
   },
 };
@@ -62,20 +67,24 @@ export function supplySymbol(name: string): string | null {
   return Object.hasOwn(SYMBOL_OF, name) ? SYMBOL_OF[name]! : null;
 }
 
-type Report = { id: string; supplier?: string; customer?: string; product?: string; stage?: string; period?: string; noPeriod?: boolean; publisher: string; published: string; url: string; finding: string; limit: string };
+type Report = { id: string; supplier?: string; customer?: string; product?: string; short?: string; stage?: string; period?: string; noPeriod?: boolean; publisher: string; published: string; url: string; finding: string; limit: string };
+
+function between(supplier: string, customer: string) {
+  return { supplier, supplierSymbol: supplySymbol(supplier), customer, customerSymbol: supplySymbol(customer) };
+}
 
 function fromReport(report: Report): SupplyRecord[] {
-  const { id, supplier, customer, product, stage, period, noPeriod, publisher, published, url, finding, limit } = report;
+  const { id, supplier, customer, product, short, stage, period, noPeriod, publisher, published, url, finding, limit } = report;
   // A partnership with no sale, or a contract whose source names no buyer, is not a supply from one company to another.
-  if (!supplier || !customer || !product) return [];
-  return [{ link: id, supplier, customer, product, ...(isSupplyStage(stage) ? { stage } : {}), ...(period ? { period } : {}), ...(noPeriod ? { noPeriod } : {}), publisher, published, url, finding, limit }];
+  if (!supplier || !customer || !product || !short) return [];
+  return [{ link: id, ...between(supplier, customer), product, short, ...(isSupplyStage(stage) ? { stage } : {}), ...(period ? { period } : {}), ...(noPeriod ? { noPeriod } : {}), publisher, published, url, finding, limit }];
 }
 
 function fromExamples(day: string): SupplyRecord[] {
-  return Object.entries(NAMED_EXAMPLES).flatMap(([link, { source, supplier, customer, product, basis, limit, stage }]) => {
+  return Object.entries(NAMED_EXAMPLES).flatMap(([link, { source, supplier, customer, product, short, basis, limit, stage }]) => {
     const check = checks.find((item) => item.slug === source);
     if (!check || day < check.checked) return [];
-    return [{ link, supplier, customer, product, ...(stage ? { stage } : {}), publisher: check.publisher, published: check.published, url: check.url, finding: basis, limit }];
+    return [{ link, ...between(supplier, customer), product, short, ...(stage ? { stage } : {}), publisher: check.publisher, published: check.published, url: check.url, finding: basis, limit }];
   });
 }
 
@@ -101,30 +110,47 @@ export function companySupply(symbol: string, day: string): { supplies: SupplyRe
   const asked = symbol.toUpperCase();
   const records = once(supplyRecords(day));
   return {
-    supplies: records.filter(({ supplier }) => supplySymbol(supplier) === asked),
-    suppliedBy: records.filter(({ customer }) => supplySymbol(customer) === asked),
+    supplies: records.filter(({ supplierSymbol }) => supplierSymbol === asked),
+    suppliedBy: records.filter(({ customerSymbol }) => customerSymbol === asked),
   };
 }
 
-/** Supplier to company, then company to customer: two records, each with its own source. */
+/**
+ * Supplier to company, then company to customer, each step with its own record. A step with no record is null, and at
+ * least one step always has one.
+ */
 export interface TwoSteps {
-  first: SupplyRecord;
-  second: SupplyRecord;
+  /** Named with no first record only where the second record itself says whose part is inside what was sold. */
+  supplier: string | null;
+  company: string;
+  /** Null when Lyra holds no record of who buys next. */
+  customer: string | null;
+  first: SupplyRecord | null;
+  second: SupplyRecord | null;
 }
 
+/** Whose part a record says is inside what was sold, by the page it came from. It is not a sale by that company. */
+const HOLDS = new Map(([...leadReports, ...moreReports] as (Report & { holds?: string })[]).flatMap(({ url, holds }) => (holds ? [[url, holds] as const] : [])));
+
 /**
- * Two supplies that meet at one company, for the link of a chain either sits at. They meet on the same written name, so
- * a part and its parent are never joined. It says nothing of the first supply reaching the last customer.
+ * The supplies at one link of a chain, each followed one step further where a second record meets it. Two records meet on
+ * the same written name, so a part and its parent are never joined. It says nothing of the first supply reaching the
+ * last customer. Those with both records come first.
  */
 export function twoStepsThrough(link: string, day: string): TwoSteps[] {
   const records = supplyRecords(day);
-  const seen = new Set<string>();
-  return records.flatMap((first) =>
+  const at = (record: SupplyRecord) => record.link === link;
+  const both = records.flatMap((first) =>
     records
-      .filter((second) => second.supplier === first.customer && second.customer !== first.supplier && (first.link === link || second.link === link))
-      .map((second) => ({ first, second })),
-  ).filter(({ first, second }) => {
-    const key = `${first.supplier}|${first.url}|${second.customer}|${second.url}`;
-    return seen.has(key) ? false : Boolean(seen.add(key));
+      .filter((second) => second.supplier === first.customer && second.customer !== first.supplier && (at(first) || at(second)))
+      .map((second) => ({ supplier: first.supplier, company: first.customer, customer: second.customer, first, second })),
+  );
+  const joined = new Set(both.flatMap(({ first, second }) => [first, second]));
+  const alone = records.filter((record) => at(record) && !joined.has(record)).map((record): TwoSteps => {
+    const inside = HOLDS.get(record.url);
+    return inside
+      ? { supplier: inside, company: record.supplier, customer: record.customer, first: null, second: record }
+      : { supplier: record.supplier, company: record.customer, customer: null, first: record, second: null };
   });
+  return [...both, ...alone];
 }

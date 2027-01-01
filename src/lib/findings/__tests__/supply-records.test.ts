@@ -5,7 +5,7 @@ import { companySupply, NAMED_EXAMPLES, supplyRecords, supplySymbol, twoStepsThr
 
 const DAY = '2026-12-31';
 const pair = ({ supplier, customer }: SupplyRecord) => `${supplier} > ${customer}`;
-const steps = (link: string, day = DAY) => twoStepsThrough(link, day).map(({ first, second }) => `${first.supplier} > ${second.supplier} > ${second.customer}`);
+const steps = (link: string, day = DAY) => twoStepsThrough(link, day).map(({ supplier, company, customer }) => `${supplier} > ${company} > ${customer}`);
 
 describe('what was supplied', () => {
   const named = [...leadReports, ...moreReports].filter((report) => 'supplier' in report && report.supplier);
@@ -15,16 +15,24 @@ describe('what was supplied', () => {
     expect(leadReports.filter((report) => !('product' in report)).map(({ id }) => id)).toEqual(['q-enablers']);
   });
 
+  it('has a form short enough for a small card, in the same words', () => {
+    for (const report of named) {
+      const short = 'short' in report ? report.short! : '';
+      expect(short).toBeTruthy();
+      expect(short.length).toBeLessThanOrEqual(18);
+    }
+  });
+
   it('uses only words and numbers the record itself gives', () => {
     const plain = (words: string) => words.toLowerCase().replace(/[‘’']/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     const stem = (word: string) => word.replace(/(es|s|ing)$/, '');
     const extra = named.flatMap((report) => {
       const given = new Set(plain(`${report.finding} ${report.kind}`).map(stem));
-      const words = plain('product' in report ? report.product! : '').filter((word) => /\d/.test(word) || word.length > 3);
+      const words = plain('product' in report ? `${report.product!} ${report.short!}` : '').filter((word) => /\d/.test(word) || word.length > 3);
       return words.filter((word) => !given.has(stem(word))).map((word) => `${'supplier' in report ? report.supplier : ''}: ${word}`);
     });
     // Amazon's page says "AWS technologies", and names its own Trainium and Graviton chips. The record quotes only the sum.
-    expect(extra).toEqual(['Amazon Web Services: technology', 'Amazon Web Services: including', 'Amazon Web Services: chips']);
+    expect(extra).toEqual(['Amazon Web Services: technology', 'Amazon Web Services: including', 'Amazon Web Services: chips', 'Amazon Web Services: technology']);
   });
 });
 
@@ -68,25 +76,44 @@ describe('a company’s own records', () => {
 describe('two steps through a link', () => {
   it('joins two records that meet at one company, each with its own source', () => {
     const [only] = twoStepsThrough('space-rocket-engines', DAY);
-    expect(only!.first).toMatchObject({ supplier: 'Blue Origin', customer: 'United Launch Alliance', product: 'BE-4 engines', stage: 'delivered', published: '2022-10-31' });
-    expect(only!.second).toMatchObject({ supplier: 'United Launch Alliance', customer: 'Amazon', product: '38 launches', stage: 'agreed', published: '2022-04-05' });
-    expect(only!.first.url).not.toBe(only!.second.url);
+    expect(only!.first!).toMatchObject({ supplier: 'Blue Origin', customer: 'United Launch Alliance', product: 'BE-4 engines', stage: 'delivered', published: '2022-10-31' });
+    expect(only!.second!).toMatchObject({ supplier: 'United Launch Alliance', customer: 'Amazon', product: '38 launches', stage: 'agreed', published: '2022-04-05' });
+    expect(only!.first!.url).not.toBe(only!.second!.url);
   });
 
   it('shows from the link at either end', () => {
     expect(steps('space-rocket-engines')).toEqual(['Blue Origin > United Launch Alliance > Amazon']);
-    expect(steps('space-launch-providers')).toEqual(['Blue Origin > United Launch Alliance > Amazon']);
+    expect(steps('space-launch-providers')[0]).toBe('Blue Origin > United Launch Alliance > Amazon');
     expect(steps('min-processing-refining').sort()).toEqual(['Aurubis > Prysmian > Eastern Green Link 2', 'Viscaria > Aurubis > Prysmian']);
   });
 
   it('never joins a part to its parent', () => {
     // Synopsys sells to Amazon and Amazon Web Services sells to Anthropic: two names, so no record joins them.
-    expect(steps('semi-eda-ip')).toEqual([]);
+    expect(steps('semi-eda-ip')).toEqual(['Synopsys > Amazon > null']);
     expect(steps('agi-hyperscalers')).toEqual(['Marvell > Amazon Web Services > Anthropic']);
   });
 
-  it('is empty where no second record is held', () => {
-    expect(steps('nuc-uranium-miners')).toEqual([]);
+  it('keeps a step with no record as null, so a screen can say it is not known', () => {
+    expect(twoStepsThrough('nuc-uranium-miners', DAY)).toEqual([expect.objectContaining({ supplier: 'Cameco', company: 'Bruce Power', customer: null, second: null })]);
+    expect(twoStepsThrough('nuc-uranium-miners', DAY)[0]!.first).toMatchObject({ supplierSymbol: 'CCJ', customerSymbol: null, short: 'Uranium' });
+  });
+
+  it('names a maker with no sale record only where the record says its part is inside', () => {
+    const [only] = twoStepsThrough('agi-neoclouds', DAY);
+    expect(only).toMatchObject({ supplier: 'NVIDIA', company: 'Dell', customer: 'CoreWeave', first: null });
+    expect(only!.second!.finding).toContain('NVIDIA');
+    // It is not a sale by NVIDIA, so it is never listed as one.
+    expect(companySupply('NVDA', DAY).supplies).toEqual([]);
+    const named = [...leadReports, ...moreReports].filter((report) => 'holds' in report);
+    for (const report of named) expect(report.finding).toContain('holds' in report ? report.holds : '');
+  });
+
+  it('lists every supply at a link, those with both records first', () => {
+    expect(steps('space-launch-providers').slice(1).sort()).toEqual(['Blue Origin > Amazon > null', 'Rocket Lab > Synspective > null', 'SpaceX > Planet > null']);
+  });
+
+  it('is empty at a link with no record', () => {
+    expect(steps('cyber-platforms')).toEqual([]);
   });
 });
 
