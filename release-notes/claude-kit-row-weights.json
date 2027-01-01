@@ -1,0 +1,9 @@
+{
+  "title": "Your account's rows are easier to read",
+  "highlights": [
+    "In Data and privacy, Clear this device and Delete my account are bolder.",
+    "In AI, Off now lines up with the middle of its row.",
+    "On Account, your goal's amount does too."
+  ],
+  "bump": "patch"
+}

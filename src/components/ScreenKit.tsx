@@ -294,13 +294,15 @@ export function PlainRow({
   const big = tiled || tall;
   const out = external ? safeSourceUrl(href) : null;
   const figure = `font-mono tabular-nums ${strong ? 'text-[16px] font-semibold leading-6' : 'text-sm'} ${strong && tone === 'flat' ? 'text-ink' : TONE[tone]}`;
-  // With a note or a picture the value is its own column at the right, and the second line stays under the name.
-  const column = Boolean(mark) || (Boolean(value) && Boolean(valueNote));
+  // Between a tile and an arrow, both mid-row, the value is mid-row too, as account-ai-v3.html draws "Off".
+  const level = Boolean(mark) || (tiled && chevron && !tag);
+  // With a note, a picture or that middle place, the value is its own column at the right, and the second line stays under the name.
+  const column = Boolean(mark) || (Boolean(value) && (Boolean(valueNote) || (level && Boolean(second))));
   const under = second ? <SecondLine slot={slot} look={`mt-0.5 text-xs ${secondStrong ? 'font-semibold text-ink' : 'text-ink-3'}`}>{second}</SecondLine> : null;
   const text = (
     <>
       {column ? (
-        <span data-value-column className={`flex justify-between gap-3 ${mark ? 'items-center' : 'items-baseline'}`}>
+        <span data-value-column className={`flex justify-between gap-3 ${level ? 'items-center' : 'items-baseline'}`}>
           <span className="min-w-0">
             <span className={`block break-words font-semibold text-ink ${big ? 'text-[16px] leading-6' : 'text-sm'}`}>{name}</span>
             {under}
