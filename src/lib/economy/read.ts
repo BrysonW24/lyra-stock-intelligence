@@ -78,6 +78,11 @@ function live(i: EconomyIndicator | undefined): i is EconomyIndicator {
   return !!i && i.provenance === 'live' && isNum(i.value);
 }
 
+/** A figure the page shows but that feeds no verdict: a saved reading, or the RBA's copy. It loaded, so no answer may say it did not. */
+function shownNotFresh(...list: (EconomyIndicator | undefined)[]): boolean {
+  return list.some((i) => !!i && i.provenance === 'kept' && isNum(i.value));
+}
+
 function present(list: (EconomyIndicator | undefined)[]): EconomyIndicator[] {
   return list.filter((i): i is EconomyIndicator => !!i);
 }
@@ -108,7 +113,9 @@ function readGrowth(all: EconomyIndicator[]): EconomyQuestion {
   if (!live(gdp) || !isNum(gdpA) || !live(pc) || !isNum(pcA)) {
     return {
       ...base,
-      answer: 'The national accounts could not be loaded just now, so Lyra will not guess at growth.',
+      answer: shownNotFresh(gdp, pc)
+        ? 'The national accounts here did not come fresh from the ABS, so Lyra makes no call on growth.'
+        : 'The national accounts could not be loaded just now, so Lyra will not guess at growth.',
       verdict: 'unknown',
       because: [],
       wouldChange: '',
@@ -218,7 +225,9 @@ function readLiving(all: EconomyIndicator[]): EconomyQuestion {
   if (signals.length < 2) {
     return {
       ...base,
-      answer: 'Too few of the living-standards figures loaded to say whether people are better off. Lyra will not read it from one number.',
+      answer: shownNotFresh(income, realWages, productivity)
+        ? 'Too few of these figures came fresh from the ABS, so Lyra makes no call on whether people are better off.'
+        : 'Too few of the living-standards figures loaded to say whether people are better off. Lyra will not read it from one number.',
       verdict: 'unknown',
       because: signals.map((s) => s.id),
       wouldChange: '',
@@ -301,7 +310,10 @@ function readJobs(all: EconomyIndicator[]): EconomyQuestion {
     indicators,
   };
   if (!live(unemp)) {
-    return { ...base, answer: 'The labour force figures could not be loaded just now.', verdict: 'unknown', because: [], wouldChange: '' };
+    const answer = shownNotFresh(unemp)
+      ? 'The unemployment rate here did not come fresh from the ABS, so Lyra makes no call on jobs.'
+      : 'The labour force figures could not be loaded just now.';
+    return { ...base, answer, verdict: 'unknown', because: [], wouldChange: '' };
   }
 
   const recent = unemp.history.map((o) => o.value);
@@ -369,7 +381,10 @@ function readPrices(all: EconomyIndicator[]): EconomyQuestion {
   // The RBA targets underlying inflation; the headline is shown alongside, never instead.
   const core = live(trimmed) ? trimmed : live(cpi) ? cpi : undefined;
   if (!core) {
-    return { ...base, answer: 'The inflation figures could not be loaded just now.', verdict: 'unknown', because: [], wouldChange: '' };
+    const answer = shownNotFresh(trimmed, cpi)
+      ? 'The inflation figure here did not come fresh from the ABS, so Lyra makes no call on inflation.'
+      : 'The inflation figures could not be loaded just now.';
+    return { ...base, answer, verdict: 'unknown', because: [], wouldChange: '' };
   }
 
   const inBand = core.value >= THRESHOLDS.targetLow && core.value <= THRESHOLDS.targetHigh;
@@ -436,6 +451,7 @@ function buildHeadline(all: EconomyIndicator[], growth: EconomyQuestion, living:
   const realWages = pick(all, 'realWages');
   const income = pick(all, 'incomePerCapita');
   if (growth.verdict === 'unknown') {
+    if (shownNotFresh(gdp, pc)) return 'The national accounts below did not come fresh from the ABS, so Lyra is not making a call on the economy.';
     return 'The national accounts did not load just now, so Lyra is not making a call on the economy - the figures that did load are below.';
   }
   const gdpA = gdp!.annual;
