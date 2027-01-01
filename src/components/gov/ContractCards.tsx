@@ -178,7 +178,7 @@ export function EveryContract({ awards, count, names, signed, order, onOrder, th
 
 /** One company's contracts as dots on their days, over its price: "AMSC's contracts". The row opens its stock page where it has one. */
 export function CompanyContractsCard({ winner, names, prices, readAt, hasStockPage }: { winner: Winner; names: AwardNames; prices: RowClosesRead; readAt?: string; hasStockPage: boolean }) {
-  const { symbol, awards, total } = winner;
+  const { symbol, awards, total, empty = 0 } = winner;
   const row = prices.rows[symbol];
   const line = lineOf(row);
   const title = `${symbol}'s contracts`;
@@ -186,6 +186,7 @@ export function CompanyContractsCard({ winner, names, prices, readAt, hasStockPa
     <section aria-label={title} className={CARD}>
       <h2 className={CARD_TITLE}>{title}</h2>
       <p className="px-[16px] pb-[4px] text-xs text-ink-3">{[contractsSaid(winner), total === null ? '' : `${usd(total)} in reported award amounts`, line ? 'line shows 30 days' : ''].filter(Boolean).join(' · ')}</p>
+      {empty > 0 ? <p className="px-[16px] pb-[4px] text-xs text-ink-3">{countOf(empty, 'more contract')} {empty === 1 ? 'has' : 'have'} nothing committed on record.</p> : null}
       <div className="px-[16px]"><ContractDates awards={awards} readAt={readAt} /></div>
       <ul className="px-[16px]">
         <TickerRow

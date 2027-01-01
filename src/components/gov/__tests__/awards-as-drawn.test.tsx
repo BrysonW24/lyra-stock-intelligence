@@ -308,6 +308,19 @@ describe('the figures', () => {
     expect(screen.getByRole('region', { name: "AMSC's contracts" }).textContent).toContain('2 largest of 48 contracts · US$5.0M in reported award amounts');
   });
 
+  it('says on an opened company how many more contracts have nothing committed, and nothing where there are none', () => {
+    show({ emptyCounts: { AMSC: 1, FEIM: 2 } });
+    expect(document.body.textContent).not.toContain('nothing committed');
+    const row = (symbol: string) => [...document.querySelectorAll<HTMLElement>('[data-winners] li > button')].find((each) => each.textContent!.includes(symbol))!;
+    fireEvent.click(row('AMSC'));
+    const card = screen.getByRole('region', { name: "AMSC's contracts" });
+    expect(card.textContent).toContain('1 more contract has nothing committed on record.');
+    expect(card.textContent).toContain('2 contracts · US$5.0M in reported award amounts');
+    cleanup();
+    show({ emptyCounts: { FEIM: 2 } });
+    expect(document.body.textContent).not.toContain('nothing committed');
+  });
+
   it('adds up what has an amount, and says nothing where nothing has', () => {
     const none = award('x', 'AMSC', 0, '2026-01-01', { amountUsd: null });
     expect(totalOf([AWARDS[0]!, none])).toBe(4_600_000);

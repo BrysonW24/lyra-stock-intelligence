@@ -96,6 +96,22 @@ describe('contracts from a slow source', () => {
     }
   });
 
+  it('counts the contracts with nothing committed, once a record, and none for a search cut short or a disputed amount', async () => {
+    const link = (id: string) => ({ 'Award ID': id, generated_internal_id: `CONT_AWD_${id}` });
+    const of = (cut: boolean): FetchImpl => async (_url, init) => ({
+      ok: true, status: 200,
+      json: async () => ({ page_metadata: { hasNext: cut }, results: nameIn(init) !== all[0]!.recipient ? [] : [
+        { ...link('PAID'), 'Award Amount': 500 }, { ...link('ARGUED'), 'Award Amount': 400 }, { ...link('ARGUED'), 'Award Amount': 0 },
+        { ...link('NONE'), 'Award Amount': 0 }, { ...link('NONE'), 'Award Amount': 0 }, { ...link('BACK'), 'Award Amount': -20 }, { ...link('ABSENT') },
+      ].map((row) => ({ ...row, 'Recipient Name': nameIn(init) })) }),
+    });
+    expect((await resolveGovAwards({ fetchImpl: of(true) })).emptyCounts).toBeUndefined();
+    for (const whole of [await resolveGovAwards({ fetchImpl: of(false) }), (await waited(of(false))).result]) {
+      expect(whole.emptyCounts).toEqual({ [all[0]!.symbol]: 2 });
+      expect(whole.awards.every(({ amountUsd }) => amountUsd === null || amountUsd! > 0)).toBe(true);
+    }
+  });
+
   it('with nothing kept and no answer, says the read failed after eight seconds, never that there are none', async () => {
     const { result, ms } = await waited(silent);
     expect(ms).toBe(8_000);
