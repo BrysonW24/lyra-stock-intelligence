@@ -8,6 +8,8 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FundamentalsRead } from '@/lib/fundamentals-live';
 import type { InsiderFilingsRead } from '@/lib/emerging-winner/insider-filings';
+import { ofWords } from '@/components/tickers/where-it-sits';
+import { figuresAt } from '@/lib/sec/company-value';
 import MorePage from './page';
 
 const series = { currency: 'USD', points: Array.from({ length: 60 }, (_, i) => ({ date: new Date(Date.UTC(2026, 9, 13 + i)).toISOString().slice(0, 10), value: 100 + i })) };
@@ -29,6 +31,8 @@ vi.mock('@/lib/market/quote', () => ({ lookupMarketQuote: mocks.quote }));
 const listed = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/market/listed-company', () => ({ listedByNameOnly: listed }));
 vi.mock('@/lib/fundamentals-live', () => ({ getTickerFundamentals: mocks.figures }));
+const values = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/sec/company-value', async (load) => ({ ...(await load<typeof import('@/lib/sec/company-value')>()), readCompanyValues: values }));
 vi.mock('@/lib/emerging-winner/insider-filings', () => ({ getInsiderFilings: mocks.insider, getInsiderFilingsKept: mocks.insiderKept }));
 vi.mock('@/components/AppShell', () => ({ AppShell: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('@/components/ScanCoverageLine', () => ({ ScanCoverageLine: () => <p>scan coverage line</p> }));
@@ -44,7 +48,7 @@ vi.mock('@/components/tickers/TickerMonthPrice', () => ({ TickerMonthPrice: () =
 const OK_FIGURES: FundamentalsRead = {
   status: 'ok',
   fundamentals: {
-    symbol: 'AMD', snapshotDate: '2026-12-11', marketCapBillions: 4450, revenueGrowthPct: null, grossMarginPct: null, operatingMarginPct: null,
+    symbol: 'AMD', snapshotDate: '2026-12-11', revenueGrowthPct: null, grossMarginPct: null, operatingMarginPct: null,
     epsGrowthPct: null, pe: 52.31, forwardPe: null, priceToSales: null, evToEbitda: null, source: null,
   },
 };
@@ -73,6 +77,7 @@ beforeEach(() => {
   mocks.insiderKept.mockResolvedValue(TWO_SALES);
   mocks.insider.mockResolvedValue(TWO_SALES);
   mocks.quote.mockResolvedValue(null);
+  values.mockResolvedValue({});
   listed.mockResolvedValue(null);
   mocks.retired.mockResolvedValue(false);
 });
@@ -125,11 +130,25 @@ describe('More about a name', () => {
 
   it('names what each company row holds while it is shut, and never asks SEC for a shut row', async () => {
     await open();
-    expect(row('figures').textContent).toContain('Market cap $4.45T · P/E 52.3x · stored 11 Dec 2026');
+    expect(row('figures').textContent).toContain('P/E 52.3x · stored 11 Dec 2026');
+    // A made-up copy has no size of its own, and the supplier's is never shown.
+    expect(row('figures').textContent).not.toContain('Market cap');
     expect(row('insider').textContent).toContain('2 sales in the 90 days to 12 Dec 2026');
     expect(mocks.figures).toHaveBeenCalledOnce();
     expect(mocks.insiderKept).toHaveBeenCalledWith('AMD');
     expect(mocks.insider).not.toHaveBeenCalled();
+  });
+
+  it('gives one size, the stock page\u2019s own, on the shut row and inside it', async () => {
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const filed = { symbol: 'AMD', read_at: yesterday, price_at_read: 100, profit_usd: null, profit_from: null, profit_to: null, no_profit_reason: null, diluted_shares: null, cover_shares: 32e9, cover_on: yesterday, no_value_reason: null };
+    mocks.data.mode = 'supabase';
+    mocks.data.amd = { sample: undefined, close: 100 };
+    values.mockResolvedValue({ AMD: filed });
+    await open({ open: 'figures' });
+    expect(row('figures').textContent).toContain('Market cap US$3.2tn by its SEC share count · P/E 52.3x · stored 11 Dec 2026');
+    expect(within(row('figures')).getByTestId('ticker-fundamentals').textContent).toContain('US$3.2tn');
+    expect(ofWords(({ place: 1, of: 6, withoutSize: 0, industry: 'Semiconductors', sharesOn: yesterday, pricesOn: null, usd: figuresAt(100, filed, Date.now()).companyValue.value! }))).toContain('worth US$3.2tn');
   });
 
   it('reads the trades in full once their row is open, and draws the figures panel from the same one read', async () => {
