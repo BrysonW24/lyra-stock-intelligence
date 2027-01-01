@@ -41,10 +41,10 @@ describe('Learn, as learn-home-v3.html draws it', () => {
     expect(container.textContent).not.toContain('Your learning path');
   });
 
-  it('puts today\'s lesson first: the label, the title, its track, its picture and the one gradient button', async () => {
+  it('puts today\'s lesson under the guides: the label, the title, its track, its picture and the one gradient button', async () => {
     const { container } = await open();
     const today = screen.getByRole('region', { name: "Today's lesson" });
-    expect(container.querySelector('section')).toBe(today);
+    expect([...container.querySelectorAll('section')].indexOf(today)).toBe(1);
     expect(within(today).getByText(`Today · ${TRACKS[0]!.lessons[0]!.minutes} minutes`)).toBeTruthy();
     expect(within(today).getByRole('heading', { level: 2 }).textContent).toBe('What a share is');
     expect(within(today).getByText('Lyra itself · lesson 1 of 6')).toBeTruthy();
@@ -72,7 +72,7 @@ describe('Learn, as learn-home-v3.html draws it', () => {
     expect(within(today).getByText('A made-up week of MACD bars')).toBeTruthy();
     expect(within(today).queryByRole('img')).toBeNull();
     expect(within(today).getByRole('link', { name: "Start today's lesson" }).getAttribute('href')).toBe('/education/lesson/lyra-itself/4');
-    expect(screen.getAllByRole('region').map((card) => card.getAttribute('aria-label'))).toEqual(["Today's lesson", 'This week', 'Tracks', 'Look something up']);
+    expect(screen.getAllByRole('region').map((card) => card.getAttribute('aria-label'))).toEqual(['Ways to invest and borrow', "Today's lesson", 'This week', 'Tracks', 'Look something up']);
   });
 
   it("draws a lesson's place in its track when it has no picture of its own", async () => {
@@ -112,7 +112,7 @@ describe('Learn, as learn-home-v3.html draws it', () => {
     expect(page.querySelectorAll('[data-skeleton]').length).toBeGreaterThan(0);
     expect(within(page).getByRole('status').textContent).toBe('Reading your progress on this device');
     // The cards are there for their height only: a screen reader finds none of them, and the reference rows are open.
-    expect(within(page).getAllByRole('region').map((card) => card.getAttribute('aria-label'))).toEqual(['Look something up']);
+    expect(within(page).getAllByRole('region').map((card) => card.getAttribute('aria-label'))).toEqual(['Ways to invest and borrow', 'Look something up']);
     expect(within(page).queryByRole('link', { name: /lesson/ })).toBeNull();
     page.remove();
   });

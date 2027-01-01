@@ -68,7 +68,7 @@ describe('the pages a search offers', () => {
     expect(hrefs('log')).toContain('/trades');
     expect(hrefs('rade')).toEqual([]);
     expect(hrefs('ca')).toEqual([]);
-    expect(hrefs('cal')).toEqual(['/calendar', '/calculators']);
+    expect(hrefs('cal')).toEqual(['/calendar', '/calculators', '/education/ways/calls']);
   });
 
   it('offers three at most, in menu order', () => {
@@ -90,7 +90,8 @@ describe('the pages a search offers', () => {
   it('finds a page by the name it has on the bar, typed whole', () => {
     // "IPOs" and "Funds" are on the bar: typed, they found no page, and Return made a symbol of them.
     expect(hrefs('ipos')).toEqual(['/ipos']);
-    expect(hrefs('funds')).toEqual(['/investors']);
+    // The ETFs guide is about funds too, and comes after the page with that name on the bar.
+    expect(hrefs('funds')).toEqual(['/investors', '/education/ways/etfs']);
     expect(hrefs('simulate')).toEqual(['/simulation']);
     expect(hrefs('SmCaps')).toEqual(['/small-caps']);
     // Whole only: half a bar name is not a page.
@@ -171,7 +172,7 @@ describe('the box at the top of every page', () => {
   it('lists the pages the words name under the companies, and a press opens one', () => {
     at.found = [{ symbol: 'CAL', name: 'Caleres' }];
     type('cal');
-    expect(pageRows().map((row) => row.textContent)).toEqual(['Calendar', 'Calculators']);
+    expect(pageRows().map((row) => row.textContent)).toEqual(['Calendar', 'Calculators', 'Calls']);
     expect(document.querySelector('[data-search-pages]')!.textContent).toContain('Pages');
     fireEvent.mouseDown(pageRows()[1]);
     expect(push).toHaveBeenCalledWith('/calculators');
@@ -261,7 +262,7 @@ describe('the box at the top of every page', () => {
     at.found = six((n) => `Calm Company ${n}`);
     type('cal');
     expect(companyRows()).toHaveLength(3);
-    expect(pageRows()).toHaveLength(2);
+    expect(pageRows()).toHaveLength(3);
     // The arrow keys walk what is listed: the fourth row is the first page.
     for (let press = 0; press < 4; press += 1) fireEvent.keyDown(box(), { key: 'ArrowDown' });
     fireEvent.keyDown(box(), { key: 'Enter' });

@@ -71,7 +71,7 @@ export const WAYS: readonly Way[] = [
       ['Ask the broker for options access', 'They check you know the risks first.'],
       ['Choose the share, strike and end date', 'The strike is the set price.'],
       ['Pay the premium', 'Priced per share. One ASX or US contract is usually 100 shares.'],
-      ['Sell it, use it or let it end', 'Most are sold before the last day.'],
+      ['It ends one of three ways', 'Sold on, used, or left to run out. Most are sold on.'],
     ],
     look: [
       ['Break-even', 'The strike plus the premium for a call, minus it for a put.'],
@@ -97,7 +97,7 @@ export const WAYS: readonly Way[] = [
       ['Pick a strike', 'Nearer today’s price costs more and needs a smaller move.'],
       ['Pick an end date', 'More time costs more.'],
       ['Buy to open', '$3 a share for 100 shares is $300.'],
-      ['Sell to close, or use it', 'Using it means finding $5,000 for the shares.'],
+      ['Close it or use it', 'Using it means finding $5,000 for the shares.'],
     ],
     look: [
       ['Break-even: $53', 'Under that on the last day, it lost money.'],
@@ -123,7 +123,7 @@ export const WAYS: readonly Way[] = [
       ['Decide what it is for', 'Cover for shares you hold, or a view on a fall.'],
       ['Pick a strike', 'Lower is cheaper, and covers less.'],
       ['Buy to open', '$3 a share for 100 shares is $300.'],
-      ['Sell to close, or use it', 'Using it sells your shares at $50.'],
+      ['Close it or use it', 'Using it sells your shares at $50.'],
     ],
     look: [
       ['Break-even: $47', 'Above that on the last day, it lost money.'],
@@ -141,14 +141,14 @@ export const WAYS: readonly Way[] = [
   {
     id: 'shorts',
     name: 'Shorts',
-    short: 'Sell first, buy back later',
+    short: 'Gains when a price falls',
     facts: [['You pay', 'Borrow fee'], ['Most to gain', '$5,000'], ['Most to lose', 'No limit']],
-    what: 'You borrow shares, sell them, and buy them back later to return. If the price fell, you keep the difference. If it rose, you pay it. Here it is 100 shares sold at $50.',
+    what: 'Borrowed shares are sold now, then bought back later and returned. If the price fell, you keep the difference. If it rose, you pay it. Here it is 100 shares sold at $50.',
     picture: 'short',
     how: [
       ['Open an account that allows it', 'Not every Australian broker does.'],
       ['The broker finds shares to borrow', 'If there are none, there is no trade.'],
-      ['Sell them and leave a deposit', 'The broker holds it in case the price rises.'],
+      ['The shares are sold, and you leave a deposit', 'The broker holds it in case the price rises.'],
       ['Buy them back and return them', 'You choose when, unless the lender calls them in.'],
     ],
     look: [
@@ -228,8 +228,8 @@ export const WAYS: readonly Way[] = [
     how: [
       ['List what you own', 'Large, often-traded shares count for more.'],
       ['Ask what they will lend', 'Each lender sets a limit on each share.'],
-      ['Sign the shares over as security', 'You still own them. You cannot freely sell them.'],
-      ['Take the cash and pay interest', 'Repay it, or sell some shares to clear it.'],
+      ['Sign the shares over as security', 'You still own them, but the lender can stop a sale.'],
+      ['Take the cash and pay interest', 'Interest runs until the loan is repaid.'],
     ],
     look: [
       ['The gap to the limit', 'Here the loan is 30%, and the limit is 50%.'],

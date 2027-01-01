@@ -132,7 +132,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/education/ways/options', label: 'Options', short: 'Options', icon: Split, bucket: 'learn', gloss: 'A choice, with a deadline', find: 'premium strike expiry derivatives' },
   { href: '/education/ways/calls', label: 'Calls', short: 'Calls', icon: ArrowUpRight, bucket: 'learn', gloss: 'The right to buy', find: 'call option' },
   { href: '/education/ways/puts', label: 'Puts', short: 'Puts', icon: ArrowDownRight, bucket: 'learn', gloss: 'The right to sell', find: 'put option insurance' },
-  { href: '/education/ways/shorts', label: 'Shorts', short: 'Shorts', icon: ArrowLeftRight, bucket: 'learn', gloss: 'Sell first, buy back later', find: 'short selling shorting squeeze borrow' },
+  { href: '/education/ways/shorts', label: 'Shorts', short: 'Shorts', icon: ArrowLeftRight, bucket: 'learn', gloss: 'Gains when a price falls', find: 'short selling shorting squeeze borrow' },
   { href: '/education/ways/futures', label: 'Futures', short: 'Futures', icon: CalendarClock, bucket: 'learn', gloss: 'A deal for a set day', find: 'contracts derivatives' },
   { href: '/education/ways/margin-loans', label: 'Margin loans', short: 'Margin', icon: Layers, bucket: 'learn', gloss: 'Borrow to buy more', find: 'leverage gearing margin call lending' },
   { href: '/education/ways/borrow-on-shares', label: 'Borrow on shares', short: 'Borrow', icon: KeyRound, bucket: 'learn', gloss: 'Cash without selling', find: 'loan financing security collateral' },
