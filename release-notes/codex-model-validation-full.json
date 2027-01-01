@@ -3,7 +3,7 @@
   "highlights": [
     "The monthly model check now measures development results without repeatedly treating the historical confirmation period as a fresh test.",
     "Model Lab now says its small-company filter covers only available names with a sourced market cap, not every small company.",
-    "The model review can independently replay archived cohort results and explicitly flags a published challenger whose matching row scores were not archived."
+    "The model review can independently replay archived cohort results, headline precision and selection thresholds, and explicitly flags a published challenger whose matching row scores were not archived."
   ],
   "bump": "patch"
 }

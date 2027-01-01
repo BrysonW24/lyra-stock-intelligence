@@ -11,6 +11,7 @@ import argparse
 import json
 import math
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,11 @@ def rows_from(path: Path) -> tuple[dict, list[dict]]:
     if len(keys) != len(set(keys)) or any(not symbol or not day for symbol, day in keys):
         raise ValueError("duplicate or missing symbol/date in score archive")
     for row in rows:
+        try:
+            if date.fromisoformat(row["t"]).isoformat() != row["t"]:
+                raise ValueError("invalid score date")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("invalid score date") from exc
         if type(row.get("y")) is not int or row["y"] not in (0, 1):
             raise ValueError("outcome must be a measured binary label")
         for col in COLUMNS.values():
@@ -69,8 +75,24 @@ def verify(report: dict, meta: dict, rows: list[dict], covered_only: bool = Fals
         quarter = f"{day[:4]}Q{(int(day[5:7]) - 1) // 3 + 1}"
         groups[quarter].append(row)
     checked = 0
+    headline_checks = 0
     for model, column in COLUMNS.items():
         block = report["models"][model]["random_sample"]
+        base = round(sum(row["y"] for row in rows) / len(rows), 4)
+        symbols = {row["symbol"] for row in rows}
+        positive_symbols = {row["symbol"] for row in rows if row["y"] == 1}
+        value, k = precision(rows, column)
+        if (len(rows), len(symbols), len(positive_symbols), base, value, k) != (
+            block["n"], block["n_symbols"], block["n_positive_symbols"],
+            block["base_rate"], block["precision_at_k"], block["k"]
+        ):
+            raise ValueError(f"{model}: published headline sample or precision differs")
+        headline_checks += 1
+        for fraction, expected_scan in block["k_scan"].items():
+            scan_value, scan_k = precision(rows, column, float(fraction))
+            if (scan_value, scan_k) != (expected_scan["precision"], expected_scan["k"]):
+                raise ValueError(f"{model}: published {fraction} selection scan differs")
+            headline_checks += 1
         expected = block["by_cohort"]["per_cohort"]
         if set(groups) != {item["cohort"] for item in expected}:
             raise ValueError(f"{model}: cohort set differs")
@@ -84,7 +106,8 @@ def verify(report: dict, meta: dict, rows: list[dict], covered_only: bool = Fals
     missing = sorted(set(report["models"]) - set(COLUMNS))
     if missing and not covered_only:
         raise ValueError(f"published models lack matching per-row archive columns: {', '.join(missing)}")
-    return {"cohort_rows_reproduced": checked, "models_reproduced": sorted(COLUMNS), "unreplayed_models": missing}
+    return {"cohort_rows_reproduced": checked, "headline_checks_reproduced": headline_checks,
+            "models_reproduced": sorted(COLUMNS), "unreplayed_models": missing}
 
 
 def main() -> None:
