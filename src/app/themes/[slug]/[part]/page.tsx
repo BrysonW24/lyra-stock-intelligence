@@ -1,5 +1,8 @@
 import { PartPage, partParams, partTitle, type PartParams } from '../theme-page';
 
+/** Room to finish reading SEC after the page has answered. */
+export const maxDuration = 60;
+
 export const generateStaticParams = () => partParams({ all: false });
 export const generateMetadata = partTitle;
 

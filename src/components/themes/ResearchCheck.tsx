@@ -49,7 +49,7 @@ function Evidence({ check, day }: { check: Check; day: string }) {
 function FilingLink({ filings, asked }: { filings?: FilingQuestions | null; asked: { symbol: string; openQuestion?: string } }) {
   const filing = filings?.bySymbol[asked.symbol];
   if (!filing || filing.question !== asked.openQuestion) return null;
-  return <a className="inline-flex min-h-[44px] items-center text-blue-info underline underline-offset-2" href={filing.url} target="_blank" rel="noopener noreferrer">Open the filing</a>;
+  return <a className="inline-flex min-h-[44px] items-center text-blue-info underline underline-offset-2" href={filing.url} target="_blank" rel="noopener noreferrer">Open the filing<span className="sr-only">, opens in a new tab</span></a>;
 }
 
 /** Where the companies' places in this theme come from: what is new this week, what is old, and what is still open. */
