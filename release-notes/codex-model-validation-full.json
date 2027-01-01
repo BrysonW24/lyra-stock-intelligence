@@ -1,7 +1,8 @@
 {
   "title": "Model checks preserve an independent test",
   "highlights": [
-    "The monthly model check now measures development results without repeatedly treating the historical confirmation period as a fresh test."
+    "The monthly model check now measures development results without repeatedly treating the historical confirmation period as a fresh test.",
+    "Model Lab now says its small-company filter covers only available names with a sourced market cap, not every small company."
   ],
   "bump": "patch"
 }
