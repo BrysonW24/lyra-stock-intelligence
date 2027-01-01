@@ -12,8 +12,21 @@ const labels: Record<ScanHealth['status'], [string, string]> = {
   sample: ['Sample', 'Solo uses daily prices and labelled examples.'],
 };
 
+const HOUR = 3_600_000;
+/** A bar is scored about 25 minutes after it closes. Of 197 timed to 1 January 2027, 196 took under 30. */
+const CATCH_UP = HOUR / 2;
+
+/** A new bar has closed since the last scan finished, and the next scan still has time to score it. */
+function isDue({ status, barAt, expectedBarAt, completedAt, checkedAt }: ScanHealth): boolean {
+  if (status !== 'delayed' || !expectedBarAt || !completedAt || barAt === expectedBarAt) return false;
+  const closed = Date.parse(expectedBarAt) + HOUR;
+  return Date.parse(completedAt) < closed && Date.parse(checkedAt) < closed + CATCH_UP;
+}
+
 export function ScanHealthPanel({ scan }: { scan: ScanHealth }) {
-  const [label, said] = labels[scan.status];
+  const [label, said] = isDue(scan)
+    ? ['Next scan due', 'A new hourly bar has closed. The next scan will score it, usually within half an hour.']
+    : labels[scan.status];
   const tooNew = scan.tooNew ?? 0;
   const message = scan.status === 'current' && tooNew
     ? 'Every US name with enough history has a score for the latest completed hourly bar.' : said;
