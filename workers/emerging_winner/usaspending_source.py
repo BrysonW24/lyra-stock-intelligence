@@ -103,14 +103,14 @@ _MIN_SINGLE_TOKEN_LEN = 8
 # parent record has no address, the businesses under it are Oracle's. A name alone is not enough: SNAP, INC (Chantilly,
 # Virginia, US$412M) is not Snap of Santa Monica, and DROPBOX INCORPORATED (Wurtland, Kentucky) is not Dropbox.
 # Left out as not certain: GitLab (an address not known to be its own), Vertiv and Arm (each record names another
-# company as its parent). To add one, read its record first.
+# company as its parent), and Intel: its contracts are won by INTEL FEDERAL LLC, whose record is its own parent, so
+# Intel's ID alone would read a nought that is not true. To add one, read its record and look for such a business first.
 CHECKED_RECIPIENTS: dict[int, str] = {
     320193: "HJAKCN4NEU95",   # AAPL, 1 Apple Park Way, Cupertino
     796343: "SGQ3ZSBJ4P77",   # ADBE, 345 Park Ave, San Jose
     1467623: "HAULH3E9MTU3",  # DBX, 1800 Owens St, San Francisco
     1561550: "L8UFWSCC3JF5",  # DDOG, 45th floor, New York
     1404655: "QMVEND4LYWT5",  # HUBS, 25 First St, Cambridge, Massachusetts
-    50863: "NKSNLH2RMHT3",    # INTC, 2200 Mission College Blvd, Santa Clara
     896878: "RG4TM6RGNXH6",   # INTU, 2700 Coast Ave, Mountain View
     319201: "MDYMRNJZ36U3",   # KLAC, 1 Technology Drive, Milpitas
     1441816: "WLEGNSKC3L73",  # MDB, 38th floor, New York
