@@ -303,7 +303,9 @@ async function ending(now: Date): Promise<Ending | null | 'open'> {
   for (const held of positions) {
     const intent = { side: 'sell', symbol: held.symbol, quantity: held.quantity, id: '' } as Parameters<typeof simulatePaperFill>[0];
     const sold = simulatePaperFill(intent, held.currentPrice, currency);
-    worth += (sold.notional - sold.simulatedFee - (sold.currencyCost ?? 0)) * (perUnit(held.symbol) ?? 0);
+    const rate = perUnit(held.symbol);
+    if (rate === null || !Number.isFinite(rate) || rate <= 0) return null;
+    worth += (sold.notional - sold.simulatedFee - (sold.currencyCost ?? 0)) * rate;
   }
   const closing: Ending['shorts'] = [];
   for (const short of shorts) {
@@ -313,7 +315,9 @@ async function ending(now: Date): Promise<Ending | null | 'open'> {
     if (!row || row === 'unread') return null;
     const { sale, became } = await workOut(row, account as PaperAccount, now);
     if (became === null) return null;
-    const made = round2(-lossOf(sale, buyBackAt(short.currentPrice)).lost * (perUnit(short.symbol) ?? 0));
+    const rate = perUnit(short.symbol);
+    if (rate === null || !Number.isFinite(rate) || rate <= 0) return null;
+    const made = round2(-lossOf(sale, buyBackAt(short.currentPrice)).lost * rate);
     closing.push({ id: short.id, symbol: short.symbol, made });
     worth += made;
   }
@@ -371,7 +375,8 @@ export async function startAgain(input: { account: string; owner: string | null;
     if (status !== 'closed' && status !== 'no_position') return stopped;
   }
   const after = await getPaperAccountSummaryAuthAware();
-  if (!after || after.positions.length || after.shorts?.length) return stopped;
+  if (!after || after.positions.length || after.shorts?.length || after.standingUnread ||
+      after.notCounted?.length || after.splitsUnread?.length || !Number.isFinite(after.equity)) return stopped;
   // What it ended at is kept with it: a later exchange rate would tell it differently.
   const { error: worthNotKept } = await supabase.from('paper_accounts').update({ current_cash: after.equity, updated_at: now.toISOString() }).eq('id', account.id).eq('user_id', userId);
   if (worthNotKept) return stopped;

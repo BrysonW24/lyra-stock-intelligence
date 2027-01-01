@@ -75,19 +75,21 @@ export function investorFromFiling(roster: Investor, filing: FilingRow): Investo
       .map((o) => `${o.kind} options over shares worth ${o.pct_of_shares_book!.toFixed(1)}% of its share book`);
     // A name with no shares left but options still reported is not "exited": the book holds calls or puts on it.
     const kinds = [...new Set(optionFor(p.cusip).map((o) => o.kind))];
-    const changePct = p.action === 'increase' || p.action === 'reduce' ? shareChangePct(p.shares, p.prev_shares) : null;
+    // When the split check fails, the shares are still reported but their change is unknown.
+    const unverified = p.comparison_verified === false && (p.action === 'increase' || p.action === 'reduce');
+    const changePct = !unverified && (p.action === 'increase' || p.action === 'reduce') ? shareChangePct(p.shares, p.prev_shares) : null;
     const soldButOptions = p.action === 'options_only' || (p.action === 'exit' && kinds.length > 0);
     return {
       symbol: p.symbol ?? '',
       name: p.name,
-      action: soldButOptions ? 'sold_options' : (ACTIONS[p.action] ?? 'listed'),
+      action: unverified ? 'listed' : soldButOptions ? 'sold_options' : (ACTIONS[p.action] ?? 'listed'),
       ...(soldButOptions && kinds.length ? { optionsHeld: kinds.map((k) => `${k}s`).join(' and ') } : {}),
       ...(p.share_class ? { shareClass: p.share_class } : {}),
       ...laterOf(p),
       ...(p.weight_pct != null ? { weightPct: Math.round(p.weight_pct * 1000) / 1000 } : {}),
       ...(changePct != null ? { changePct } : {}),
       ...(p.shares != null ? { shares: p.shares } : {}),
-      ...(p.prev_shares != null ? { sharesBefore: p.prev_shares } : {}),
+      ...(!unverified && p.prev_shares != null ? { sharesBefore: p.prev_shares } : {}),
       ...(beside.length ? { note: `Also reports ${beside.join(' and ')}. That is the value of the shares the options cover, not what the options cost, and it is not counted in the weight.` } : {}),
     };
   });
