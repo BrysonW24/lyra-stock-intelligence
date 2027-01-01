@@ -262,7 +262,7 @@ async function owedDeposit(client: SupabaseLike, reader: GoalReader, date: strin
 }
 
 /** Kept for their message history, and so that no later message shows the same company. Only after it arrived. */
-async function keep(io: GoalSendIo, reader: GoalReader, date: string, html: string, note: { idea: string | null; keys: string[] }, nowMs: number): Promise<boolean> {
+async function keep(io: GoalSendIo, reader: GoalReader, date: string, html: string, note: { idea: string | null; keys: string[] }, nowMs: number, messageId?: string): Promise<boolean> {
   const { data, error } = (await io.client
     .from('notification_events')
     .insert({
@@ -284,7 +284,7 @@ async function keep(io: GoalSendIo, reader: GoalReader, date: string, html: stri
     .select('id')
     .single()) as { data: { id?: string } | null; error: unknown };
   if (error || !data?.id) return false;
-  const delivery = await io.client.from('notification_deliveries').insert({ event_id: data.id, user_id: reader.userId, channel: 'telegram', status: 'sent', idempotency_key: `${data.id}:telegram`, delivered_at: new Date(nowMs).toISOString() });
+  const delivery = await io.client.from('notification_deliveries').insert({ event_id: data.id, user_id: reader.userId, channel: 'telegram', status: 'sent', ...(messageId ? { provider_message_id: messageId } : {}), idempotency_key: `${data.id}:telegram`, delivered_at: new Date(nowMs).toISOString() });
   return !delivery.error;
 }
 
@@ -425,21 +425,21 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
     result.recipients += 1;
     // From here the message may have arrived, whatever goes wrong next.
     const claimed = unsent.splice(0);
-    const photo = png ? await io.sendPhoto!(chatId, png, under!, { parseMode: 'HTML', replyMarkup, timeoutMs: PHOTO_WITHIN_MS }).catch((): PhotoOutcome => ({ status: 'unknown', errorMessage: 'telegram sendPhoto failed' })) : null;
+    const photo = png ? await io.sendPhoto!(chatId, png, under!, { parseMode: 'HTML', replyMarkup, timeoutMs: PHOTO_WITHIN_MS, requireMessageId: true }).catch((): PhotoOutcome => ({ status: 'unknown', errorMessage: 'telegram sendPhoto failed' })) : null;
     // A picture Telegram refused did not arrive, so the whole message goes as words. One with no clear answer may
     // have arrived, so nothing is sent after it.
     if (photo?.status === 'refused' && !(await canSend())) return;
-    const sent: Pick<DeliveryRecord, 'status' | 'errorMessage' | 'failureKind'> =
-      photo?.status === 'sent' ? { status: 'sent' }
+    const sent: Pick<DeliveryRecord, 'status' | 'errorMessage' | 'failureKind' | 'providerMessageId'> =
+      photo?.status === 'sent' ? { status: 'sent', providerMessageId: photo.messageId }
       : photo?.status === 'unknown' ? { status: 'failed', failureKind: 'unknown', errorMessage: photo.errorMessage }
-      : await io.send(chatId, html, `goal-message:${date}:${userId}${rehearsal ? `:${nowMs}` : ''}`, { userId, parseMode: 'HTML', replyMarkup });
+      : await io.send(chatId, html, `goal-message:${date}:${userId}${rehearsal ? `:${nowMs}` : ''}`, { userId, parseMode: 'HTML', replyMarkup, requireMessageId: true, beforeFallback: canSend });
     if (sent.status === 'sent') {
       result.delivered += 1;
       if (note.idea) result.ideas += 1;
       if (photo?.status === 'sent') result.pictures += 1;
       if (!rehearsal) {
         await io.count?.('accepted');
-        if (!(await keep(io, reader, date, html, note, nowMs).catch(() => false))) {
+        if (!(await keep(io, reader, date, html, note, nowMs, sent.providerMessageId).catch(() => false))) {
           result.unrecorded += 1;
           console.warn(JSON.stringify({ at: 'goal_message', event: 'history_not_saved' }));
         }
@@ -453,7 +453,8 @@ export async function sendGoalMessages(nowMs: number, io: GoalSendIo, options: {
       if (!rehearsal) await io.count?.('switched_off');
     } else {
       result.failed += 1;
-      const retry = canRetryScheduledRead(sent);
+      const retry = sent.providerMessageId == null && canRetryScheduledRead(sent) &&
+        await stillDue(io.client, userId, chatId, date, now, rehearsal, note.idea);
       if (retry) result.retryable += 1;
       else if (sent.failureKind === 'refused_final') result.refused += 1;
       else result.uncertain += 1;

@@ -58,7 +58,7 @@ export async function pageOnce(key: string, client: SupabaseLike | null, limitMs
 }
 
 /**
- * The body of the 503. A rehearsal and a forced re-send are started by hand (a forced one is what
+ * The body of the 503. A rehearsal and a forced rebuild are started by hand (a forced one is what
  * someone tries after the first page): each always says so, and never uses up the read's one page.
  */
 export async function storeAwayAnswer(request: AwayRequest, sydneyDay: string, client: SupabaseLike | null, limitMs: number = PAGE_LIMIT_MS): Promise<{ ok: false; reason: 'store_unreachable'; page: boolean }> {

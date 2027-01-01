@@ -51,3 +51,11 @@ it('fails closed for absent storage and malformed inputs', async () => {
   expect(await slots.reserve(' ', '2026-12-30', 'morning')).toBeNull();
   expect(await slots.reserve('123', '2026-02-30', 'morning')).toBeNull();
 });
+
+it('allows a configured group to take its own slot without sharing a private chat claim', async () => {
+  process.env.CIRCLE_DESTINATION_SLOT_KEY = 'fictional-secret-for-local-slot-tests-123';
+  const slots = destinationSlots(fake() as never);
+  expect(await slots.reserve('123', '2026-12-30', 'morning')).toBeTruthy();
+  expect(await slots.reserve('-123', '2026-12-30', 'morning')).toBeTruthy();
+  expect(await slots.reserve(' -123 ', '2026-12-30', 'morning')).toBeNull();
+});

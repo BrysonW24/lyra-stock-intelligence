@@ -487,7 +487,7 @@ async function sendFirst(io: IO, startedAt: number, eventId: string, pairing: Pa
     return { status: 'failed', failureKind: 'refused_retry', errorMessage: 'not sent: the read ran out of time' };
   }
   const sent = await attempt(io.send, chat, edition.messages[0]!, eventId + (retry ? ':telegram:retry1' : ':telegram'), {
-    userId: user, eventId, parseMode: 'HTML', ...buttonsOn(edition, 0, replyMarkup), ...(retry ? { attempt: 2 } : {}), timeoutMs,
+    userId: user, eventId, parseMode: 'HTML', requireMessageId: true, beforeFallback: async () => Boolean(await due()), ...buttonsOn(edition, 0, replyMarkup), ...(retry ? { attempt: 2 } : {}), timeoutMs,
   });
   if (sent.status === 'failed' && sent.failureKind === 'refused_retry' && sent.providerMessageId == null && await due()) {
     await io.destinationSlots.release(token);
@@ -521,7 +521,7 @@ async function sendRest(io: IO, startedAt: number, eventId: string, pairing: Pai
     const sent: Attempt =
       timeoutMs < TOO_LATE_MS
         ? { status: 'failed', failureKind: 'refused_retry', errorMessage: 'not sent: the read ran out of time' }
-        : await attempt(io.send, chat, edition.messages[part]!, `${eventId}:${key}`, { userId: user, eventId, parseMode: 'HTML', ...buttonsOn(edition, part, replyMarkup), timeoutMs });
+        : await attempt(io.send, chat, edition.messages[part]!, `${eventId}:${key}`, { userId: user, eventId, parseMode: 'HTML', requireMessageId: true, beforeFallback: async () => Boolean(await stillDue(io, startedAt, pairing, retry ? eventId : undefined)), ...buttonsOn(edition, part, replyMarkup), timeoutMs });
     const failure = failureReason(sent);
     const kind = sent.failureKind ?? 'unknown';
     if (failure === null || kind === 'unknown') {

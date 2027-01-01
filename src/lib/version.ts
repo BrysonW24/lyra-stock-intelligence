@@ -23,6 +23,15 @@ export interface Release {
 /** Newest first. The first entry is the current build; APP_VERSION + APP_VERSION_DATE derive from it. */
 export const RELEASES: Release[] = [
   {
+    version: '0.1278.18',
+    date: '2027-01-01',
+    title: 'Circle rebuilds keep the same Telegram send limits',
+    highlights: [
+      'A Circle rebuild still uses the same send window and delivery reservation for both private and group copies.',
+      'Scheduled account reads and goal messages keep the Telegram message number when Telegram confirms acceptance.',
+    ],
+  },
+  {
     version: '0.1278.17',
     date: '2027-01-01',
     title: 'Reader guides and digests share the Telegram delivery reservation',

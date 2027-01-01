@@ -7,6 +7,7 @@ import { fakeTelegram } from '@/lib/notifications/__tests__/fake-telegram';
 import { sendTelegramMessage } from '@/lib/notifications/telegram';
 import { disconnectChat } from '@/lib/notifications/telegram-pairing';
 import { visibleText } from '@/lib/notifications/telegram-templates';
+import { destinationSlots } from '../destination-slot';
 import { currentEdition, type Inputs, type Scan } from '../briefing-edition';
 import { NOTE_CHARS } from '../morning-note';
 import { firstPairingCheck, pairingMark } from '../first-pairing';
@@ -228,6 +229,45 @@ describe('through the real sender', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it('keeps nine distinct slots over three consecutive Sydney days on one build', async () => {
+    const { tables, io } = setup();
+    const telegram = fakeTelegram();
+    const reserved = new Map<string, string>();
+    const rpc = async (name: string, params: Record<string, unknown>) => {
+      expect(name).toBe('reserve_circle_destination_slot');
+      const key = [params.p_destination_hash, params.p_day, params.p_slot].join('/');
+      if (reserved.has(key)) return { data: null, error: null };
+      const token = String(params.p_token);
+      reserved.set(key, token);
+      return { data: token, error: null };
+    };
+    const client = { ...io.client, rpc };
+    vi.stubGlobal('fetch', telegram.fetch);
+    vi.stubEnv('TELEGRAM_BOT_TOKEN', '123456:test-token-never-real');
+    vi.stubEnv('CIRCLE_DESTINATION_SLOT_KEY', 'fictional-private-key-for-slot-replay');
+    vi.stubEnv('DELIVERY_RECOVERY', 'off');
+    const expected = [];
+    for (let day = 0; day < 3; day += 1) {
+      for (const base of [morning, noon, night]) {
+        const at = base + day * 86_400_000;
+        const edition = currentEdition(at)!;
+        expected.push(`sydney-read/${edition.date}/${edition.slot}`);
+        const firing = { ...io, client, now: () => at, send: sendTelegramMessage, destinationSlots: destinationSlots(client) };
+        expect((await Promise.all([sendEdition(firing), sendEdition(firing)])).sort()).toEqual(['already_claimed', 'sent']);
+        const seen = telegram.delivered.length;
+        expect(await sendEdition({ ...firing, now: () => at + 600_000 })).toBe('already_claimed');
+        expect(telegram.delivered).toHaveLength(seen);
+      }
+    }
+    expect(reserved.size).toBe(9);
+    expect(tables.notification_events!.map((row) => row.dedupe_key)).toEqual(expected);
+    const receipts = tables.notification_deliveries!;
+    expect(receipts).toHaveLength(telegram.delivered.length);
+    expect(receipts.map((row) => row.provider_message_id)).toEqual(telegram.delivered.map((_, index) => String(index + 1)));
+    expect(new Set(receipts.map((row) => row.event_id)).size).toBe(9);
+    expect(telegram.bodies).toHaveLength(telegram.delivered.length);
   });
 
   it.each([

@@ -16,7 +16,7 @@ type SlotClient = SupabaseLike & {
 };
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const SLOTS = new Set(['morning', 'noon', 'evening']);
-const CHAT = /^[1-9][0-9]*$/;
+const CHAT = /^-?[1-9][0-9]{0,19}$/;
 const RPC_TIMEOUT_MS = 5_000;
 const bounded = async <T>(call: () => PromiseLike<T>): Promise<T | null> => {
   let timer: ReturnType<typeof setTimeout> | undefined;

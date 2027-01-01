@@ -193,7 +193,7 @@ Parsing lives in `parseMessage` in the webhook route. Commands map to the closed
 | Send timeout (8s for each try) | `failed` DeliveryRecord, request aborted | `sendTelegramMessage` |
 | Formatted text over 4,096 visible characters | `failed` DeliveryRecord before anything is sent; formatted text is never cut | `sendTelegramMessage` |
 | Telegram refuses the formatting | Sent once more as plain text with the tags taken out, on its own 8s timer | `sendTelegramMessage` |
-| A daily read fails | It is not sent again, in case it arrived; `notification_deliveries.error_message` says why | `sendEdition` |
+| A daily read fails | An uncertain response keeps the slot. A confirmed temporary refusal may be retried within the original window. `notification_deliveries.error_message` records the reason | `sendEdition` |
 | Duplicate idempotency key | `suppressed` DeliveryRecord, no second send | `sendTelegramMessage` |
 
 The sender never throws - callers branch on `DeliveryRecord.status` (`src/lib/notifications/types.ts`).
@@ -201,8 +201,20 @@ The sender never throws - callers branch on `DeliveryRecord.status` (`src/lib/no
 ## 12. Replay and idempotency
 
 - Replies are keyed `tg:webhook:<update_id>`. If Telegram redelivers the same update (it retries when it does not get a 2xx fast enough), the duplicate reply is suppressed by the sender's in-memory dedupe.
-- The dedupe set is per-instance with a 24h TTL and a 5,000-key cap - best-effort on serverless. Exactly-once delivery needs the persistent delivery log (a `DeliveryRecord` table) checked before send; that is the production path, not yet built.
+- The reply dedupe set is per-instance with a 24h TTL and a 5,000-key cap. Scheduled briefings use the database reservation instead.
 - The route answers 200 immediately after handling, which keeps Telegram's retry queue empty in the normal case.
+
+### Scheduled briefing delivery
+
+The personal editions, Circle and account reads, routed worker digests, and direct operator and subscriber copies reserve one slot per Telegram destination and Sydney day. The router and workers must use the same `CIRCLE_DESTINATION_SLOT_KEY` and the same database. A missing key or missing migration 165 fails closed. Keep every sender on the same release for a trial, including the worker jobs. Turn a manual Circle rebuild into a rehearsal if the goal is to preview the wording after a slot has been used.
+
+A scheduled copy keeps its reservation if Telegram may have received any part. A confirmed temporary refusal can reopen the slot within its send window only when none of the copy was accepted. Rehearsals use separate owner-only paths. Goal messages have their own schedule and claim.
+
+#### Three-day delivery trial
+
+Use three consecutive Sydney dates on one deployed build. Track morning (08:00), midday (12:00 weekdays), and evening (18:00) on each date. Record the build, Sydney date and slot, whether the slot was enabled, permitted send window, expected parts, Telegram acceptance IDs, and the receipt time observed independently on the owner device. Account for disabled slots in the same record. Keep reader-specific details outside the public repository.
+
+Match the scheduled route and delivery rows to the observed device messages. A Telegram message ID shows that Telegram accepted a part. The device receipt establishes arrival. Review the actual phone copy for wrapping, clipped lines, and repeated dates. For a goal message, compare each displayed amount and change with the saved account and dated source figures used to make it. A trial passes with zero duplicates, unexplained missed deliveries, or quiet-hour violations across all nine slots.
 
 ## 13. Local development
 
@@ -317,8 +329,9 @@ alert's buttons, and any command the circle does not know go to the bot's own fl
 2. Codes - set `CIRCLE_INVITE_CODE` and `CIRCLE_OWNER_CODE` (12+ characters each, letters, digits,
    `-` or `_`; `openssl rand -hex 12` makes one) on Vercel Production, and `UPDATES_PUBLISH_SECRET`
    (32+ characters) on Vercel Production and as an Actions secret. Apply migration 165, then set
-   `CIRCLE_DESTINATION_SLOT_KEY` (32+ characters, `openssl rand -hex 32`) on Vercel Production. Without
-   both, no scheduled private read is sent and the job fails with "skipped, not sent".
+   `CIRCLE_DESTINATION_SLOT_KEY` (32+ characters, `openssl rand -hex 32`) to the same value on
+   Vercel Production and in GitHub Actions. Without both the key and migration 165, scheduled reads
+   cannot reserve a slot and are held.
 3. Redeploy, then re-register the webhook so button taps arrive: `npm run telegram:webhook`
    (`--check` reads the registration without changing it; `allowed_updates` must include
    `callback_query`).

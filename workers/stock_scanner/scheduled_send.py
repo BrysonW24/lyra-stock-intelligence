@@ -45,7 +45,7 @@ def reserve_destination(
     """
     key = os.getenv("CIRCLE_DESTINATION_SLOT_KEY", "")
     chat = chat_id.strip()
-    if len(key) < 32 or not re.fullmatch(r"[1-9][0-9]*", chat) or slot not in {"morning", "noon", "evening"}:
+    if len(key) < 32 or not re.fullmatch(r"-?[1-9][0-9]{0,19}", chat) or slot not in {"morning", "noon", "evening"}:
         return None
     token = str(uuid4())
     try:

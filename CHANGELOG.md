@@ -6,6 +6,15 @@ All notable changes to Lyra are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1278.18] - 2027-01-01
+
+Circle rebuilds keep the same Telegram send limits.
+
+### Changed
+
+- A Circle rebuild still uses the same send window and delivery reservation for both private and group copies.
+- Scheduled account reads and goal messages keep the Telegram message number when Telegram confirms acceptance.
+
 ## [0.1278.17] - 2027-01-01
 
 Reader guides and digests share the Telegram delivery reservation.
@@ -23094,7 +23103,8 @@ technology stocks. Runs on built-in demo data with zero setup.
 
 - Research software, not financial advice. See [`DISCLAIMER.md`](DISCLAIMER.md).
 
-[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.17...HEAD
+[Unreleased]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.18...HEAD
+[0.1278.18]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.17...v0.1278.18
 [0.1278.17]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.16...v0.1278.17
 [0.1278.16]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.15...v0.1278.16
 [0.1278.15]: https://github.com/BrysonW24/vai-lyra-stock-tracker/compare/v0.1278.14...v0.1278.15
