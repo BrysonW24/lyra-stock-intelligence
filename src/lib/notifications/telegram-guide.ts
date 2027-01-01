@@ -50,6 +50,7 @@ export function guideReply(page: GuidePage, base: string, account: 'unpaired' | 
         ...(paired ? ['/level  Your price levels', '/week  Crossings this week'] : ['/connect  Link a Lyra account']),
         '/alerts  Delivery settings',
         '',
+        ...(paired ? ['Or type a question about a market or a company.'] : []),
         'Send STOP to disconnect and end delivery.',
       ], 'commands', paired ? 'notifications' : 'setup');
     case 'status':
