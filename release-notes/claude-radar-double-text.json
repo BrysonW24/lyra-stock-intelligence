@@ -1,0 +1,8 @@
+{
+  "title": "Radar stays readable at the largest text",
+  "highlights": [
+    "With your phone's text set very large, a price on Today's scan now goes under its name whole. It used to break in two.",
+    "The line that links a score to its track record now makes room for its own words at a large size, and no longer runs into the words above it."
+  ],
+  "bump": "patch"
+}

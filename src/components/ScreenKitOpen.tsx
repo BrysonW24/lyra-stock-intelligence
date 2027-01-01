@@ -59,7 +59,7 @@ export function RowOpener({
     <>
       <RowButton label={label} expanded={open} controls={id} onClick={() => setOpen((was) => !was)} />
       {/* As the renders' .open: 10px under the row, 12px in, the ground colour, 14px words, 6px apart. */}
-      <div id={id} hidden={!open} className={`relative z-10 mt-[10px] ${open ? 'grid' : 'hidden'} gap-[6px] rounded-control bg-ground p-[12px] text-sub text-ink ${className}`}>
+      <div id={id} data-row-under hidden={!open} className={`relative z-10 mt-[10px] ${open ? 'grid' : 'hidden'} gap-[6px] rounded-control bg-ground p-[12px] text-sub text-ink ${className}`}>
         <RowOpen.Provider value={open}>{children}</RowOpen.Provider>
       </div>
     </>

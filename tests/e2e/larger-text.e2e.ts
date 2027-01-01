@@ -56,6 +56,34 @@ for (const width of [320, 375, 430, 1280]) {
   }
 }
 
+for (const width of [320, 375]) {
+  test(`Radar keeps each price whole, and its words apart, at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await asReturningVisitor(page);
+    await page.goto('/radar');
+    const prices = page.locator('[data-price-row] [data-row-figure] .text-body');
+    await expect(prices.first()).toBeVisible();
+    // Each price is drawn on one line: a price broken in two has two.
+    const lines = await prices.evaluateAll((all) => all.map((one) => {
+      const words = document.createRange();
+      words.selectNodeContents(one);
+      return new Set([...words.getClientRects()].map((box) => Math.round(box.top))).size;
+    }));
+    expect(lines).toEqual(lines.map(() => 1));
+    // The words of the line to the record start under the last word of the bar's key.
+    const key = page.getByRole('list', { name: 'Parts of the bar' });
+    if (await key.count()) {
+      const end = await key.evaluate((list) => list.getBoundingClientRect().bottom);
+      const start = await page.locator('[data-score-label] a').first().evaluate((link) => {
+        const words = document.createRange();
+        words.selectNodeContents(link);
+        return words.getBoundingClientRect().top;
+      });
+      expect(start).toBeGreaterThanOrEqual(end);
+    }
+  });
+}
+
 /** A reader who holds and watches the same three names. */
 const withNames = (page: Page) => page.addInitScript(() => {
   const names = ['NVDA', 'AMD', 'MSFT'];

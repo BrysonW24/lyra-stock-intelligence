@@ -594,6 +594,14 @@ html[data-larger-text] [data-follows-text] [data-name-row] > :nth-child(2) { min
 html[data-larger-text] [data-follows-text] [data-name-row='first'] > :first-child { min-width: min-content; }
 html[data-larger-text] [data-follows-text] [data-name-row] > :last-child { margin-left: auto; max-width: 100%; }
 html[data-larger-text] [data-follows-text] [data-whole-line] { white-space: normal; }
+/* The same for a row of a name, its price and words under both (Radar's): where the price does not fit beside the name it goes under
+   it whole, and is never broken in two. What is under them keeps the row's width. */
+html[data-larger-text] [data-follows-text] [data-price-row] { display: flex; flex-wrap: wrap; row-gap: 4px; }
+html[data-larger-text] [data-follows-text] [data-price-row] > :nth-child(2) { flex: 1 1 auto; }
+html[data-larger-text] [data-follows-text] [data-price-row] > [data-row-figure] { margin-left: auto; max-width: 100%; }
+html[data-larger-text] [data-follows-text] [data-price-row] > [data-row-under] { order: 1; flex: 0 0 100%; }
+/* The line that links a score to its record is 44px tall at the usual size. Larger, its words take more lines, and it grows with them. */
+html[data-larger-text] [data-follows-text] :is([data-score-label], [data-score-label] > a) { height: auto; }
 /* The title of Setup's detailed steps is a set size on a laptop, which would leave it smaller than the words under it. */
 :where(html[data-larger-text] [data-follows-text]) h1[data-setup-title] { font-size: calc(1.125rem * min(var(--lyra-text), 1.7)); }
 @media (min-width: 768px) {

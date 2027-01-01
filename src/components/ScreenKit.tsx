@@ -1079,7 +1079,7 @@ export function TickerRow({
     // What spans the row takes its width from it and never widens the symbol's column.
     const across = 'col-span-full w-0 min-w-full';
     return (
-      <li data-picked={picked || undefined} className={`relative grid min-w-0 ${columns} items-center gap-x-[12px] border-b border-line py-[12px] last:border-b-0${picked ? PICKED : ''}`}>
+      <li data-picked={picked || undefined} data-price-row className={`relative grid min-w-0 ${columns} items-center gap-x-[12px] border-b border-line py-[12px] last:border-b-0${picked ? PICKED : ''}`}>
         <span className={`col-start-1 row-start-1 flex ${both}`}>
           <LogoTile symbol={symbol} name={company} />
         </span>
@@ -1098,7 +1098,7 @@ export function TickerRow({
           )}
         </span>
         {lined ? (
-          <span data-company className={`${across} row-start-2 mt-[4px] flex min-h-[24px] items-center gap-[12px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
+          <span data-company data-row-under className={`${across} row-start-2 mt-[4px] flex min-h-[24px] items-center gap-[12px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
             <span className="min-w-0 flex-1">
               {company ? <span className="block break-words text-xs text-ink-3">{company}</span> : null}
               {note}
@@ -1106,19 +1106,19 @@ export function TickerRow({
             {spark}
           </span>
         ) : named ? (
-          <span data-company className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
+          <span data-company data-row-under className={beside ? 'col-start-2 row-start-2 min-w-0 self-start' : `${across} row-start-2 mt-[4px] sm:col-span-1 sm:col-start-2 sm:mt-0 sm:w-auto sm:min-w-0 sm:self-start`}>
             {company ? <SecondLine slot={slot} look="break-words text-xs text-ink-3">{company}</SecondLine> : null}
             {note}
           </span>
         ) : null}
-        {score === undefined ? <span className={corner}>{figure}</span> : null}
+        {score === undefined ? <span data-row-figure className={corner}>{figure}</span> : null}
         {facts?.length || factsTag ? (
-          <div className={`${across} row-start-3 mt-[8px]`}>
+          <div data-row-under className={`${across} row-start-3 mt-[8px]`}>
             <FactLine facts={facts ?? []} join={factsJoin} end={factsTag} />
           </div>
         ) : null}
         {why.length || below ? (
-          <div className={`${across} row-start-4`}>
+          <div data-row-under className={`${across} row-start-4`}>
             {/* Under the row's own button, so a tap on a reason opens the row as a tap on its name does. */}
             {why.length ? (
               <span data-reasons className={`mt-[6px] ${REASONS}`}>
@@ -1128,7 +1128,7 @@ export function TickerRow({
             {below}
           </div>
         ) : null}
-        {score !== undefined ? <span className={corner}>{figure}</span> : null}
+        {score !== undefined ? <span data-row-figure className={corner}>{figure}</span> : null}
         {bell ? <span className={`relative z-10 col-start-4 row-start-1 -my-[4px] -ml-[4px] -mr-[12px] flex ${both}`}>{bell}</span> : null}
         {opened !== undefined ? (
           <RowOpener label={openLabel ?? `${symbol} details`} className={`${across} row-start-5`}>
@@ -1170,13 +1170,13 @@ export function TickerRow({
   const body = twoLines ? (
     <>
       {/* The symbol keeps its whole width: where both do not fit, the day of the move goes to a second line. */}
-      <span className="grid min-w-0 grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)] items-center gap-x-[12px] gap-y-[4px] py-1.5 sm:gap-y-0">
+      <span data-price-row className="grid min-w-0 grid-cols-[auto_minmax(min-content,1fr)_minmax(0,auto)] items-center gap-x-[12px] gap-y-[4px] py-1.5 sm:gap-y-0">
         <span className="flex sm:row-span-2">
           <LogoTile symbol={symbol} name={company} />
         </span>
         <span className="col-start-2 row-start-1 min-w-0 truncate text-body font-semibold text-ink">{symbol}</span>
         {company || note || (spark && score === undefined) ? (
-          <span data-company className="col-span-full row-start-2 flex min-h-[24px] min-w-0 items-center gap-[12px] sm:col-span-1 sm:col-start-2">
+          <span data-company data-row-under className="col-span-full row-start-2 flex min-h-[24px] min-w-0 items-center gap-[12px] sm:col-span-1 sm:col-start-2">
             <span className="min-w-0 flex-1 text-xs text-ink-3">
               {company ? <SecondLine slot={slot} look="break-words">{company}</SecondLine> : null}
               {note}
@@ -1184,7 +1184,7 @@ export function TickerRow({
             {score === undefined ? spark : null}
           </span>
         ) : null}
-        <span className="col-start-3 row-start-1 min-w-0 text-right sm:row-span-2">{figure}</span>
+        <span data-row-figure className="col-start-3 row-start-1 min-w-0 text-right sm:row-span-2">{figure}</span>
       </span>
       {why.length > 0 ? (
         <span data-reasons className={REASONS}>
