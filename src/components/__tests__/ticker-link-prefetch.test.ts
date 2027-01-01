@@ -139,6 +139,8 @@ const PUBLIC: Record<string, number> = {
   // Open on a stored row's company: the page reads the same newest rows for everyone, with no account.
   'components/data/StoredRowView.tsx': 1,
   'components/education/EducationHub.tsx': 1,
+  // Open on a fund from a list that is the same for everyone.
+  'components/education/EtfList.tsx': 1,
   'components/models/lab/ResultsView.tsx': 1,
   'components/strategy/StrategyLab.tsx': 2,
   // The gallery's example link chips, the same for everyone.

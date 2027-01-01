@@ -1,5 +1,8 @@
 import {
   Activity,
+  ArrowDownRight,
+  ArrowLeftRight,
+  ArrowUpRight,
   Banknote,
   BarChart3,
   Bookmark,
@@ -8,6 +11,7 @@ import {
   BriefcaseBusiness,
   Building2,
   Calculator,
+  CalendarClock,
   CalendarDays,
   Coins,
   Compass,
@@ -21,7 +25,9 @@ import {
   Globe,
   GraduationCap,
   HeartPulse,
+  KeyRound,
   Landmark,
+  Layers,
   LayoutGrid,
   Link2,
   Microscope,
@@ -37,8 +43,10 @@ import {
   ScrollText,
   Search,
   ShieldCheck,
+  ShoppingBasket,
   SlidersHorizontal,
   Sparkles,
+  Split,
   Star,
   Sunrise,
   Target,
@@ -119,12 +127,24 @@ export const NAV_ITEMS: NavItem[] = [
   // Live trading is the real-money desk, switched off, so it does not sit under "no real money" (audit V4-034, V4-046).
   { href: '/trading', label: 'Live trading (switched off)', short: 'Live (off)', icon: ShieldCheck, bucket: 'learn', menu: false },
   { href: '/education', label: 'Guides', was: 'Education', short: 'Learn', icon: GraduationCap, bucket: 'learn', find: 'learn lessons' },
+  // The full guides, each one tap from Explore (Bryson, 1 Jan 2027). Their names and words are in ways-to-invest.ts.
+  { href: '/education/ways/etfs', label: 'ETFs', short: 'ETFs', icon: ShoppingBasket, bucket: 'learn', gloss: 'A basket in one unit', find: 'funds exchange traded fund index dividend growth managed' },
+  { href: '/education/ways/options', label: 'Options', short: 'Options', icon: Split, bucket: 'learn', gloss: 'A choice, with a deadline', find: 'premium strike expiry derivatives' },
+  { href: '/education/ways/calls', label: 'Calls', short: 'Calls', icon: ArrowUpRight, bucket: 'learn', gloss: 'The right to buy', find: 'call option' },
+  { href: '/education/ways/puts', label: 'Puts', short: 'Puts', icon: ArrowDownRight, bucket: 'learn', gloss: 'The right to sell', find: 'put option insurance' },
+  { href: '/education/ways/shorts', label: 'Shorts', short: 'Shorts', icon: ArrowLeftRight, bucket: 'learn', gloss: 'Gains when a price falls', find: 'short selling shorting squeeze borrow' },
+  { href: '/education/ways/futures', label: 'Futures', short: 'Futures', icon: CalendarClock, bucket: 'learn', gloss: 'A deal for a set day', find: 'contracts derivatives' },
+  { href: '/education/ways/margin-loans', label: 'Margin loans', short: 'Margin', icon: Layers, bucket: 'learn', gloss: 'Borrow to buy more', find: 'leverage gearing margin call lending' },
+  { href: '/education/ways/borrow-on-shares', label: 'Borrow on shares', short: 'Borrow', icon: KeyRound, bucket: 'learn', gloss: 'Cash without selling', find: 'loan financing security collateral' },
   { href: '/settings', label: 'Scan list', was: 'Settings', short: 'Scan list', icon: SlidersHorizontal, bucket: 'learn', gloss: 'The names Lyra scans', menu: false },
   { href: '/account/appearance', label: 'Appearance', short: 'Appearance', icon: Palette, bucket: 'learn', gloss: 'Theme, Simple or Full view, and the short menu', menu: false, find: 'dark light mode' },
   { href: '/saved', label: 'Saved', short: 'Saved', icon: Bookmark, bucket: 'learn', find: 'bookmarks' },
   { href: '/whats-new', label: "What's New", short: 'New', icon: Sparkles, bucket: 'learn', menu: false, find: 'changelog releases versions' },
   { href: '/models', label: 'AI models', was: 'Model Lab', short: 'Models', icon: BrainCircuit, bucket: 'learn' },
 ];
+
+/** The full guides, which Guides shows as tiles too. */
+export const WAY_PAGES: NavItem[] = NAV_ITEMS.filter((item) => item.href.startsWith('/education/ways/'));
 
 // The menu's groups. Each has its own tint (ExploreMenu) so the eye learns the group by colour.
 export type NavBucket = ExploreBucket & { blurb: string; color: string };
