@@ -113,7 +113,8 @@ it('bounds edits by the article read at source precision, falling back to feed t
   }), [], feed).map(e => e.kind);
   expect(kinds(later, read)).toEqual(['Report']);
   expect(kinds(later, undefined, read)).toEqual(['Report']);
-  expect(kinds(read, read, '2026-11-11T19:15:00Z')).toEqual(['Report', 'Publisher update', 'Edit observed']);
+  // Both are at the exact read instant. The existing timeline breaks ties by entry ID.
+  expect(kinds(read, read, '2026-11-11T19:15:00Z')).toEqual(['Report', 'Edit observed', 'Publisher update']);
   expect(kinds('2026-11-12', read)).toEqual(['Report']);
   expect(kinds('2026-11-11', read)).toEqual(['Report', 'Publisher update']);
 });
