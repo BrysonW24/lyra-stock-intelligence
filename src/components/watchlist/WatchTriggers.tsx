@@ -29,6 +29,7 @@ import { useSplitHistory } from '@/lib/use-split-history';
 import type { LateName, SignalRow, SignalStatus, WatchlistRow } from '@/types/scanner';
 import { SCORE_BANDS_SENTENCE } from '@/lib/score-bands';
 import { TableHeading, sortedTableRows, useTableSort } from '@/components/tables/heading';
+import { someNames, useKeptChoice } from '@/components/use-kept-choice';
 import { FIXED_ACTION_CELL, FIXED_ACTION_HEAD, FIXED_KEY_CELL, FIXED_KEY_HEAD } from '@/components/tables/fit';
 import { RowLine, WatchChart, rowLines, useWatchCloses } from '@/components/watchlist/WatchLines';
 import { WatchlistSource, type BehindCount } from '@/components/watchlist/WatchlistIntro';
@@ -384,7 +385,8 @@ export function WatchTriggers(props: Props) {
     const rule = { id, symbol: item.symbol, targetBuyPrice: item.targetBuyZone ?? undefined, targetSignalScore: item.targetSignalScore, notes: item.notes };
     return <AccountRowActions id={id} item={rule} />;
   }
-  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<'ticker' | 'day' | 'gap'>();
+  // The order chosen, and the rows opened, are there again on Back from a company's page.
+  const { sort: tableSort, toggle: toggleTableSort } = useTableSort<'ticker' | 'day' | 'gap'>(null, { as: 'watchlist.sort', keys: ['ticker', 'day', 'gap'] });
   const tableRows = sortedTableRows(watchlist, tableSort, (item, key) => {
     switch (key) {
       case 'ticker': return item.symbol;
@@ -392,7 +394,7 @@ export function WatchTriggers(props: Props) {
       case 'gap': return item.targetBuyZone != null && item.targetBuyZone > 0 && !item.levelUnchecked ? item.distanceToTarget : null;
     }
   });
-  const [open, setOpen] = useState<string[]>([]);
+  const [open, setOpen] = useKeptChoice<string[]>('watchlist.open', [], someNames);
   // The rows open nearest their level first. From the reader's first touch they keep that order until the next visit:
   // a price that lands late never moves a row from under a finger.
   const [held, setHeld] = useState<string[]>();
