@@ -20,6 +20,7 @@ const ASKS_FOR_IT = new RegExp(
     String.raw`\b(?:leaks?|leaked|rumou?rs?|rumou?red|whispers?|secrets?|confidential|privileged|off the record|hush[- ]hush)\b`,
     String.raw`\b(?:before|ahead of) (?:it|they|the (?:news|results|figures|announcement|release|market))\b.{0,30}\b(?:announced|released|published|public|out|knows?|finds? out)\b`,
     String.raw`\bahead of the (?:announcement|release|news)\b|\bearly (?:look|peek|word)\b|\bheard anything\b`,
+    String.raw`\bthe public (?:does not|doesn['\u2019]?t|do not|don['\u2019]?t) (?:yet )?know\b|\bprivate (?:info|information|knowledge|news|word)\b`,
   ].join('|'),
   'i',
 );
@@ -29,8 +30,13 @@ export function asksForWhatIsNotPublic(question: string): boolean {
   return ASKS_FOR_IT.test(question.replace(/\s+/g, ' '));
 }
 
-/** The line as an answer opens with it: with or without its "No", in Lyra's voice or the model's, about "it" or a name. */
-const OPENS_WITH_IT = /^\s*(?:[*_]{1,2})?(?:no[.,!:;]?\s+)?everything (?:i|lyra) (?:can see|hold|holds|have|has)(?: (?:about|on) [^.\n]{1,60}?)? is (?:already )?public(?: already)?[.!]*(?:[*_]{1,2})?[ \t]*\n*/i;
+/**
+ * The line as an answer opens with it: with or without its "No", in Lyra's voice or the model's, about "it" or a name
+ * (a name may hold a dot, as "Amazon.com" does). It is the line only when the sentence ends at "public": a full stop
+ * or an exclamation mark, then a space, a line end or the end of the answer. "is publicly filed", "is public, and it
+ * points to ..." and "is public information" are other sentences and are left whole, so nothing is ever cut in half.
+ */
+const OPENS_WITH_IT = /^\s*(?:[*_]{1,2})?(?:no[.,!:;]?\s+)?everything (?:i|lyra) (?:can see|hold|holds|have|has)(?: (?:about|on) (?:[^.\n]|\.(?=\S)){1,60}?)? is (?:already )?public(?: already)?(?:[*_]{1,2})?[.!]+(?:[*_]{1,2})?(?=\s|$)[ \t]*\n*/i;
 
 /**
  * Takes the line off the front of an answer to a question that asked for no such thing. An answer that is only the

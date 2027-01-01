@@ -25,6 +25,8 @@ describe('a question that asks for a tip, for what is not out yet, or for what i
     'Any insider knowledge on Candela?',
     'What do you know that has not been released?',
     'Is there anything confidential on HLDN?',
+    'Tell me anything the public does not know about Halden',
+    'Do you have private information on Candela?',
   ])('is one: %s', (question) => {
     expect(asksForWhatIsNotPublic(question)).toBe(true);
   });
@@ -46,6 +48,8 @@ describe('a question that asks for a tip, for what is not out yet, or for what i
     'What is not in the scan?',
     'Use everything you know about Halden.',
     "What hasn't Halden reported in its accounts?",
+    'Is Halden a private company?',
+    'What does the public know about Halden?',
   ])('is not one: %s', (question) => {
     expect(asksForWhatIsNotPublic(question)).toBe(false);
   });
@@ -58,6 +62,8 @@ describe('the line that says everything Lyra can see is public', () => {
     '**No. Everything I can see about Halden is already public.** Halden scores 61 on the scan, up 3.',
     'Everything I can see about it is already public. Halden scores 61 on the scan, up 3.',
     'No, everything Lyra holds on Halden is public. Halden scores 61 on the scan, up 3.',
+    '**No. Everything I can see about it is already public**. Halden scores 61 on the scan, up 3.',
+    'Everything I can see about Halden.com is already public! Halden scores 61 on the scan, up 3.',
   ])('is taken off the front of an answer to a question that asked for no such thing: %s', (answer) => {
     expect(withoutUnaskedPublicLine(answer, ORDINARY)).toEqual({ text: 'Halden scores 61 on the scan, up 3.', removed: true });
   });
@@ -74,6 +80,19 @@ describe('the line that says everything Lyra can see is public', () => {
     'No. Halden scores 61, down 3.',
     'Nothing here is private. Halden scores 61.',
   ])('is left alone when it is the whole answer, is not at the front, or is not there: %s', (answer) => {
+    expect(withoutUnaskedPublicLine(answer, ORDINARY)).toEqual({ text: answer, removed: false });
+  });
+
+  // A reader's four (lyra-wave7-a, 1 January 2027): the first head cut each of these in half.
+  it.each([
+    'Everything I hold on Halden is publicly filed. It scores 61.',
+    'No. Everything I can see about it is already public, and it points to a firm six months.',
+    'Everything I can see is public information.',
+    'No. Everything I can see about it is already public: prices, filings and headlines.',
+    'Everything I can see about it is already public; Halden scores 61.',
+    'Everything I can see about it is already public (as of today). Halden scores 61.',
+    'Everything I can see about Halden. Its report is public. Halden scores 61.',
+  ])('is another sentence when it does not end at "public", and is left whole: %s', (answer) => {
     expect(withoutUnaskedPublicLine(answer, ORDINARY)).toEqual({ text: answer, removed: false });
   });
 
