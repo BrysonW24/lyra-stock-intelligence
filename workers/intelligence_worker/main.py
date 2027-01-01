@@ -40,11 +40,11 @@ class HeldBack:
     """Companies with a story this read could not store as it was sent. `failures` holds those of the run's failures that
     are only about such stories, so the other companies' reads are whole and can still be counted. `edited` is the stories
     the source reworded or retimed after they were stored, with every company they name tagged already. Nothing is saved
-    for them: the stored copy stays as it is, and is still the story."""
+    over them: the stored copy stays as it is, and is still the story. Each goes with the link it is stored under."""
 
     companies: set[str] = field(default_factory=set)
     failures: list[str] = field(default_factory=list)
-    edited: set[tuple] = field(default_factory=set)
+    edited: dict[tuple, str] = field(default_factory=dict)
 
     def add(self, tickers: Iterable[str]) -> None:
         self.companies.update(SAME_COMPANY.get(ticker, ticker) for ticker in tickers)
@@ -548,7 +548,7 @@ def _verified_articles(
     """
     pending = {_article_key(row, by_address): row for row in records if _article_key(row, by_address) not in inserted}
     mismatches: dict[tuple, str] = {}
-    same_link: set[tuple] = set()
+    same_link: dict[tuple, str] = {}
     times = list(dict.fromkeys(row["published_at"] for row in pending.values()))
     for start in range(0, len(times), 60):
         try:
@@ -561,7 +561,7 @@ def _verified_articles(
                 if not expected:
                     continue
                 if _address(row["url"]) and _address(row["url"]) == _address(expected["url"]):
-                    same_link.add(key)
+                    same_link[key] = row["url"]
                 if row.get("summary") != expected["summary"]:
                     mismatches[key] = "summaries"
                 elif _address(row["url"]) != _address(expected["url"]):
@@ -589,7 +589,7 @@ def _verified_articles(
                 for key in keys:
                     row = by_key.get(key)
                     if row and _address(row.get("url")) and _address(row.get("url")) == _address(pending[key]["url"]):
-                        same_link.add(key)
+                        same_link[key] = row["url"]
                     if row is None:
                         mismatches[key] = "not_returned"
                     elif row.get("summary") != pending[key]["summary"]:
@@ -608,9 +608,9 @@ def _verified_articles(
         # Same headline, outlet and link: the source has edited a story that is already here, not sent another.
         edits = {key for key in pending if key in same_link and mismatches.get(key) in ("summaries", "times")}
         if held and named and edits:
-            held.edited = _tagged_edits(client, edits, named, by_address=by_address)
+            held.edited = {key: same_link[key] for key in _tagged_edits(client, edits, named, by_address=by_address)}
             logger.info(f"{len(held.edited)} stories were edited by their source after they were stored. The stored copies stay as they are")
-        unmatched = pending.keys() - (held.edited if held else set())
+        unmatched = pending.keys() - (held.edited.keys() if held else set())
         if unmatched:
             reasons = Counter(mismatches.get(key, "not_returned") for key in unmatched)
             failures.append("news_items: the database accepted the stories but does not have them "
@@ -619,6 +619,22 @@ def _verified_articles(
             if held and reasons.keys() <= ONE_STORY_REASONS:
                 held.failures.append(failures[-1])
     return {_article_key(row, by_address) for row in records} - pending.keys()
+
+
+def _note_edits(client: Any, edited: dict[tuple, str], sent: dict[tuple, dict]) -> None:
+    """Note on each edited story when Lyra first saw the edit, and the time its source gives it now. The source says that a
+    story changed by sending it changed, never when, so `seen_at` is Lyra's own time and not the outlet's.
+
+    Only the empty `payload` is filled, once: the words and the time a reader sees are not touched, and a later night does
+    not move the note. A note that fails is tried again the next night, as the story will still differ from its stored copy.
+    """
+    seen_at = datetime.now(timezone.utc).isoformat()
+    for key, url in edited.items():
+        note = {"edited": {"seen_at": seen_at, "published_at": sent[key]["published_at"]}}
+        try:
+            client.table("news_items").update({"payload": note}).eq("headline", key[0]).eq("source", key[1]).eq("url", url).is_("payload", "null").execute()
+        except Exception as error:  # noqa: BLE001 - the story is stored and counted either way
+            logger.warning(f"an edit was not noted ({type(error).__name__})")
 
 
 def _persist_news_to_supabase(
@@ -709,7 +725,8 @@ def _persist_news_to_supabase(
                 named.setdefault(_article_key(item, by_address), set()).add(item["ticker"])
             verified = _verified_articles(client, accepted, inserted, failures, held, by_address=by_address, named=named)
             if held:
-                held.add(item["ticker"] for item in scored_items if _article_key(item, by_address) not in verified | held.edited)
+                held.add(item["ticker"] for item in scored_items if _article_key(item, by_address) not in verified | held.edited.keys())
+                _note_edits(client, held.edited, {_article_key(row, by_address): row for row in records})
 
             # Build ticker_news_map
             ticker_news: dict[tuple, dict] = {}
