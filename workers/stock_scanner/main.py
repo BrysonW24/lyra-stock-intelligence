@@ -27,7 +27,7 @@ from workers.stock_scanner.market_data import create_provider
 from workers.stock_scanner.models import IndicatorSnapshot, SignalResult, Ticker
 from workers.stock_scanner.notification_dispatch import dispatch_notification
 from workers.stock_scanner.portfolio_engine import calculate_portfolio_overlays
-from workers.stock_scanner.price_batch import behind_reason, checked_bars, market_session_reader, missing_hours, refused_bars
+from workers.stock_scanner.price_batch import behind_reason, checked_bars, early_close_reader, market_session_reader, missing_hours, refused_bars, with_early_close_hour
 from workers.stock_scanner.same_company import saved_names
 from workers.stock_scanner.small_names import is_small, own_symbols
 from workers.stock_scanner.splits import YahooSplits, adjust_positions_for_splits, adjust_watchlist_for_splits
@@ -88,7 +88,7 @@ def split_adjusted(positions, items, prices, split_history, user_id, now=None):
         adjust_watchlist_for_splits(items, split_history, moment, prices),
     )
 
-def _scan_ticker(repository: SupabaseRepository, provider, settings, ticker: Ticker, split_events=None, market_session=None) -> _TickerScan:
+def _scan_ticker(repository: SupabaseRepository, provider, settings, ticker: Ticker, split_events=None, market_session=None, early_hours=None) -> _TickerScan:
     """Fetch, score and persist one ticker. Raises on failure; the caller isolates it."""
     now = datetime.now(timezone.utc)
     timeframe = ticker.scan_timeframe or settings.default_timeframe
@@ -129,9 +129,12 @@ def _scan_ticker(repository: SupabaseRepository, provider, settings, ticker: Tic
         LOGGER.warning("Not scoring %s: %s", ticker.symbol, reason)
         return _TickerScan(not_scored=reason)
 
+    # Scored with the early-close hours we saved ourselves. Only what the source sent is written back below.
+    scored = with_early_close_hour(provider_symbol, timeframe, candles, early_hours) if early_hours else candles
+    scored_priced = [c for c in scored if c.close is not None and isfinite(c.close) and c.close > 0]
     # A bar with no close is never stored: a later read must not find it and take it for a price.
-    read = {"bars_read": sent, "bars_left_out": sent - len(candles), "bars_without_close": len(candles) - len(priced_candles), "hours_missing": missing_hours(provider_symbol, timeframe, priced_candles)}
-    indicators = calculate_indicators(candles)
+    read = {"bars_read": sent, "bars_left_out": sent - len(candles), "bars_without_close": len(candles) - len(priced_candles), "hours_missing": missing_hours(provider_symbol, timeframe, scored_priced)}
+    indicators = calculate_indicators(scored)
     if len(indicators) < 3:
         # Too little history to score yet - still store what exists so the baseline accrues.
         LOGGER.warning("Not enough indicators for %s", ticker.symbol)
@@ -151,7 +154,7 @@ def _scan_ticker(repository: SupabaseRepository, provider, settings, ticker: Tic
     score, signal = calculate_signal(ticker, latest, previous, two_periods_ago, settings, previous_signal)
     repository.save_signal_score(score)
     signal_id = repository.save_signal(signal)
-    figures = reading_figures([(candle.candle_time, candle.close) for candle in priced_candles if candle.candle_time <= latest.candle_time], exchange_zone(ticker.symbol))
+    figures = reading_figures([(candle.candle_time, candle.close) for candle in scored_priced if candle.candle_time <= latest.candle_time], exchange_zone(ticker.symbol))
     return _TickerScan(candles_saved, indicators_saved, True, latest, signal, signal_id, previous_signal, previous_close=previous.close, previous_time=previous.candle_time, reading_figures=figures, **read)
 
 
@@ -437,6 +440,7 @@ def main() -> None:
         company_names = {letters.upper(): ticker.company_name for ticker in tickers for letters in (ticker.symbol, ticker.provider_symbol)}
         split_events = YahooSplits(company_names).splits
         market_session = market_session_reader(provider, lambda: datetime.now(timezone.utc))
+        early_hours = early_close_reader(repository.candles_at, lambda: datetime.now(timezone.utc), settings.lookback_period_days)
         bars_read = bars_left_out = bars_without_close = names_missing_hours = 0
         price_only_symbols: list[str] = []
         alert_errors = 0
@@ -444,7 +448,7 @@ def main() -> None:
         for ticker in tickers:
             ticker_by_symbol[ticker.symbol] = ticker
             try:
-                scan = _scan_ticker(repository, provider, settings, ticker, split_events, market_session)
+                scan = _scan_ticker(repository, provider, settings, ticker, split_events, market_session, early_hours)
             except Exception as exc:  # noqa: BLE001 - one ticker must never take the scan down with it
                 failed_symbols.append(ticker.symbol)
                 LOGGER.warning("Ticker %s failed: %s", ticker.symbol, describe_error(exc))
