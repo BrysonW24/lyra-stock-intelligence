@@ -1,5 +1,0 @@
-{
-  "title": "An edited story no longer stops a company's story count",
-  "highlights": ["When a news source changes the summary or time of a story Lyra already has, that company still gets its story count. Lyra keeps the words it saved first."],
-  "bump": "patch"
-}

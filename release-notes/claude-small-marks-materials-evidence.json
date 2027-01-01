@@ -1,8 +1,0 @@
-{
-  "title": "Clearer marks on materials and new evidence",
-  "highlights": [
-    "The materials board now says Not checked yet everywhere it means it.",
-    "On New evidence, an arrow shows that the Questions count opens."
-  ],
-  "bump": "patch"
-}
