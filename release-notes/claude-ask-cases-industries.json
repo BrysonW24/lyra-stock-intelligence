@@ -1,0 +1,7 @@
+{
+  "title": "A fault that stopped the site from building is mended",
+  "highlights": [
+    "Lyra's own test questions for Ask were missing one new list, and the site's build refused it. The list is there now. Nothing you see changes."
+  ],
+  "bump": "patch"
+}
