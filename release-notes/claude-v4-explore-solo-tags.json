@@ -1,0 +1,7 @@
+{
+  "title": "Solo: the Explore menu says which pages have nothing to show there",
+  "highlights": [
+    "On a Solo copy, which has no store, five pages can show nothing real (How you trade, Rising names, The world today, Insiders and expansion, Track Record) and five show only an example (New listings, What Lyra found, News that matters, Connections map, AI models). Their tiles in Explore now say \"Not on Solo\" or \"Example\" before you tap.",
+    "The pages still open, and each still says in its own words why. A copy with an account store shows no tag."
+  ]
+}

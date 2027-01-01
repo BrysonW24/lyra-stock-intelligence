@@ -75,9 +75,11 @@ export async function GET() {
     {
       ok: !failed,
       source: resolved.source,
-      /** 'partial' includes replies cut short by the single-page or award limit. */
+      /** 'partial' includes a search cut short by the single page read. Keeping only the largest is not: see foundCounts. */
       readStatus: resolved.readStatus,
       ...(resolved.truncatedRecipients?.length ? { truncatedRecipients: resolved.truncatedRecipients } : {}),
+      /** By ticker, how many a finished search found where only the largest are in `awards`: that list is then not all of them. */
+      ...(resolved.foundCounts ? { foundCounts: resolved.foundCounts } : {}),
       fetchedAt: resolved.fetchedAt,
       counts: {
         total: resolved.awards.length,

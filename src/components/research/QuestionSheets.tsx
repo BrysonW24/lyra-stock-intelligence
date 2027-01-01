@@ -5,7 +5,8 @@ import { Action, Notice } from '@/components/ScreenKit';
 import { Segmented, Sheet, TextArea } from '@/components/ScreenKitForms';
 import { TickerLogo } from '@/components/TickerLogo';
 import type { TickerLookup } from '@/components/onboarding/TickerLookupInput';
-import { currencySign } from '@/lib/format';
+import { currencySign, formatSharePrice } from '@/lib/format';
+import { noYear } from '@/lib/local-day';
 import { requestTickerLookup } from '@/lib/request-quote';
 import {
   archiveQuestion, editQuestion, limitsFrom, MOST_QUESTIONS, OUTCOME_WORDS, QUESTION_LETTERS, saveQuestion,
@@ -20,9 +21,23 @@ const TickerLookupInput = lazy(async () => ({ default: (await import('@/componen
 export const limitWords = (limit: Limit, symbol: string): string =>
   limit.kind === 'own' ? limit.words : limit.kind === 'score' ? `Score under ${limit.under}` : `Closes under ${currencySign(tradeCurrency(symbol))}${limit.under.toLocaleString('en-US')}`;
 
+/** An example near the company's own price, to two figures. With no price known it is a score, which every company is measured on alike. */
+const exampleLimit = (symbol: string, price: number | undefined): string =>
+  limitWords(price === undefined || price <= 0 ? { kind: 'score', under: 50 } : { kind: 'price', under: Number((price * 0.9).toPrecision(2)) }, symbol);
+
+/** A limit the kept figure is already under, with that figure and its day. Null when it is not, or is not known. */
+function alreadyUnder(limit: Limit, symbol: string, figures: Figures | undefined): string | null {
+  if (limit.kind === 'own' || !figures) return null;
+  const [at, day] = limit.kind === 'price' ? [figures.price, figures.priceDay] : [figures.score, figures.scoreDay];
+  if (at === undefined || at >= limit.under) return null;
+  return `Already under it: ${limit.kind === 'price' ? formatSharePrice(at, tradeCurrency(symbol)) : at}${day ? ` on ${noYear(day)}` : ''}.`;
+}
+
 /** The question and what would weaken it, with how each line was understood said under the box. */
-function QuestionFields({ symbol, question, weakens, onQuestion, onWeakens }: {
+function QuestionFields({ symbol, question, weakens, figures, onQuestion, onWeakens }: {
   symbol: string;
+  /** What is kept beside a new question. Left out on an edit, whose figures are from the day it was saved. */
+  figures?: Figures;
   question: string;
   weakens: string;
   onQuestion: (value: string) => void;
@@ -32,12 +47,18 @@ function QuestionFields({ symbol, question, weakens, onQuestion, onWeakens }: {
   return (
     <>
       <TextArea label="Your question" value={question} onChange={onQuestion} input={{ maxLength: QUESTION_LETTERS, required: true }} />
-      <TextArea label="What would weaken it?" value={weakens} onChange={onWeakens} hint="Optional, and Lyra can watch a price or a score." placeholder={`Closes under ${currencySign(tradeCurrency(symbol))}190`} input={{ maxLength: 400 }} />
+      <TextArea label="What would weaken it?" value={weakens} onChange={onWeakens} hint="Optional, and Lyra can watch a price or a score." placeholder={exampleLimit(symbol, figures?.price)} input={{ maxLength: 400 }} />
       {limits.length > 0 ? (
         <ul aria-label="How Lyra read that" className="grid gap-[4px] text-small text-ink-2">
-          {limits.map((limit, index) => (
-            <li key={index} className="break-words">{limit.kind === 'own' ? `You check: ${limit.words}` : `Lyra watches: ${limitWords(limit, symbol)}`}</li>
-          ))}
+          {limits.map((limit, index) => {
+            const already = alreadyUnder(limit, symbol, figures);
+            return (
+              <li key={index} className="break-words">
+                {limit.kind === 'own' ? `You check: ${limit.words}` : `Lyra watches: ${limitWords(limit, symbol)}`}
+                {already ? <span className="block text-ink">{already}</span> : null}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </>
@@ -127,7 +148,7 @@ export function SaveQuestionSheet({ open, onClose, onSaved, symbol, company, fig
         {name ? <Company symbol={name} company={company ?? chosen?.name ?? undefined} /> : null}
         {name ? (
           <>
-            <QuestionFields symbol={name} question={question} weakens={weakens} onQuestion={setQuestion} onWeakens={setWeakens} />
+            <QuestionFields symbol={name} question={question} weakens={weakens} figures={atSave} onQuestion={setQuestion} onWeakens={setWeakens} />
             <Action type="submit" wide disabled={!question.trim()}>{failed === 'not' ? 'Try again' : 'Save'}</Action>
             <p className="text-small text-ink-3">{keeps.length > 0 ? `Lyra keeps the latest ${keeps.join(' and ')} beside it, with ${keeps.length > 1 ? 'their dates' : 'its date'}.` : 'Lyra keeps the date beside it.'}</p>
           </>

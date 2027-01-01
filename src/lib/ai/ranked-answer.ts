@@ -18,6 +18,7 @@
 import { adviceRefusal } from '@/lib/ai/advice-question';
 import { askedNames, writtenNames } from '@/lib/ai/asked-names';
 import { writtenDay } from '@/lib/local-day';
+import { stoppedModel } from '@/lib/models/standing';
 import { FACTORS, type CompanyFactors, type Factor, type FactorReading, type MissingReason } from '@/lib/research/factors';
 import { rank, type Ranked } from '@/lib/research/rank';
 import type { SignalRow } from '@/types/scanner';
@@ -246,7 +247,7 @@ const BEHIND: Record<Factor, (f: Record<string, number>) => string | null> = {
   financial: (f) => (has(f.salesGrowthPct) && has(f.operatingMarginPct) ? `sales growth of ${figure(f.salesGrowthPct)}% and an operating margin of ${figure(f.operatingMarginPct)}%` : null),
   funds: (f) => (has(f.netFunds) && has(f.fundsNaming) ? `${netFunds(Math.round(f.netFunds))}, among ${figure(f.fundsNaming, 0)} whose change could be checked` : null),
   insiders: (f) => (has(f.boughtUsd) && has(f.soldUsd) ? `insider purchases of ${dollars(f.boughtUsd)} and sales outside a plan of ${dollars(f.soldUsd)}, over the months Lyra holds` : null),
-  awards: (f) => (has(f.awardsUsd) && has(f.shareOfValuePct) ? `federal contracts of ${dollars(f.awardsUsd)} over two years, ${figure(f.shareOfValuePct, 2)}% of its market value` : null),
+  awards: (f) => (has(f.awardsUsd) && has(f.shareOfValuePct) ? `net federal contracts of ${dollars(f.awardsUsd)} over two years, ${figure(f.shareOfValuePct, 2)}% of its market value` : null),
   chain: (f) => (has(f.othersMovedPct) ? `the other companies on its links moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
   theme: (f) => (has(f.othersMovedPct) ? `the other companies in its themes moved ${figure(f.othersMovedPct)}% over the stored price window` : null),
   news: (f) => (has(f.averageTone) && has(f.headlines) ? `an average tone of ${figure(f.averageTone, 2)} over ${figure(f.headlines, 0)} headlines in the last ${NEWS_DAYS} days` : null),
@@ -353,7 +354,7 @@ export function rankingRefusal(why: RankingRefusal, question: string, withheldBo
       : 'Lyra has one ranking and cannot order companies by another measure.';
   return {
     text: [first, WHAT_IT_IS, 'It is research with untested weights, not advice.'].join(' '),
-    suggestions: ['Rank the companies over three years', 'Rank the companies over six months'],
+    suggestions: stoppedModel('company-ranking') ? [] : ['Rank the companies over three years', 'Rank the companies over six months'],
   };
 }
 
@@ -367,6 +368,14 @@ export const RANKING_UNREAD: RankedReply = {
  * never as an empty ranking. `scanned` gives each symbol its company name.
  */
 export function rankedReply(asked: RankingAsk, companies: readonly CompanyFactors[] | 'unread', scanned: readonly Named[]): RankedReply {
+  // A ranking that failed its own test puts no company in order, whatever was asked of it.
+  const stopped = stoppedModel('company-ranking');
+  if (stopped) {
+    return {
+      text: [`Lyra's company ranking failed its test against the market on ${writtenDay(stopped.on)}, so it puts no company in order.`, 'Nothing was worked out another way.'].join('\n\n'),
+      suggestions: [],
+    };
+  }
   // Only companies Lyra does not scan: that is the whole answer, whatever the read gave.
   if (asked.symbols.length === 0 && asked.notScanned.length > 0) {
     return {

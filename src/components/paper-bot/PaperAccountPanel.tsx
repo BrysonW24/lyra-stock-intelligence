@@ -6,6 +6,7 @@ import { Action, EmptyState, HeadlineFigure, ICON, KeyValueLine, ListCard, Plain
 import { TilesOutline } from '@/components/ScreenKitCharts';
 import { OpeningRow } from '@/components/ScreenKitForms';
 import { dayAndMonth } from '@/components/practice/OrderPictures';
+import { WaitingForOpen } from '@/components/practice/OpenBuy';
 import { WhereItSits } from '@/components/practice/WhereItSits';
 import { priceWords } from '@/components/tickers/candles';
 import { TickerLogo } from '@/components/TickerLogo';
@@ -53,7 +54,8 @@ const KIND = { limit: 'Limit', stop: 'Stop', stop_limit: 'Stop-limit' };
 const waitingWords = ({ limit, stop, sells, currency, quantity, notChecked }: WaitingLine) =>
   `${KIND[sells ?? 'limit']} ${priceWords(stop ?? limit ?? 0, currency ?? 'unknown').replace(/\.00$/, '')}: ${notChecked ? 'not checked' : `${sells ? 'sell' : 'buy'} ${quantity.toLocaleString('en-AU')}`}`;
 /** "Stop ended 8 Mar: nothing sells now". The shares are still held, so a stop says it as a warning. */
-function finishedWords({ end, sells, on }: FinishedLine): string {
+function finishedWords({ end, sells, on, opens }: FinishedLine): string {
+  if (opens) return end === 'filled' ? `Bought at the open, ${dayAndMonth(on)}` : `Not bought ${dayAndMonth(on)}: ${end === 'short' ? 'not enough practice cash' : 'no opening price came'}`;
   const [kind, day] = [KIND[sells ?? 'limit'], dayAndMonth(on)];
   if (end === 'filled') return `${kind} ${sells ? 'sold' : 'bought'} ${day}`;
   if (end === 'short') return `${kind} ended ${day}: not enough practice cash`;
@@ -67,6 +69,7 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
   const overTime = useAccountLine(account);
   const hasTrades = hasPaperTrades(account);
   const waiting = account?.waiting ?? [];
+  const [atOpen, others] = [waiting.filter(order => order.opens), waiting.filter(order => !order.opens)];
   const finished = (account?.finished ?? []).filter(order => order.stays || !opened.includes(order.id));
   // With an order in no total, what is free is not known, so no part of the bar would be right.
   const barKnown = waiting.every(order => order.setAside !== null);
@@ -123,8 +126,9 @@ export function PaperAccountPanel({ account, closing, loading, stale, onClosePos
         <EmptyState icon={TrendingUp} group="practice" line="No pretend trades yet" action={propose} />
       </section>
     ) : propose}
-    {waiting.length > 0 && <ListCard title="Pretend orders waiting">
-      {waiting.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={order.notChecked ? undefined : `Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} secondStrong={order.notChecked} onClick={() => onOpenOrder?.(order.id)} />)}
+    {account && (atOpen.length > 0 || (account.buysWait && (hasTrades || waiting.length > 0))) && <WaitingForOpen orders={atOpen} money={cash} onOpen={onOpenOrder} />}
+    {others.length > 0 && <ListCard title="Pretend orders waiting">
+      {others.map(order => <PlainRow key={order.id} tall chevron lead={<TickerLogo symbol={order.symbol} size={20} />} name={order.symbol} value={order.notChecked ? undefined : `Ends ${dayAndMonth(order.endsOn)}`} second={waitingWords(order)} secondStrong={order.notChecked} onClick={() => onOpenOrder?.(order.id)} />)}
     </ListCard>}
     {account ? saleAnswer : null}
     {account && <PracticePositions account={account} held={typeof overTime.read === 'string' ? {} : overTime.read.held} reading={overTime.read === 'reading'} closing={closing} onClosePosition={onClosePosition} />}

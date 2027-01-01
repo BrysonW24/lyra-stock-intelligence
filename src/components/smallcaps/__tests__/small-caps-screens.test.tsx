@@ -484,8 +484,8 @@ describe('what a company does comes from its own research words', () => {
     const voyg = THEME_COMPANIES.find((company) => company.symbol === 'VOYG')!;
     expect(voyg.nodes).toEqual(['space-defence-payloads']);
     expect(voyg.whatItDoes).toBe('Commercial space station (Starlab) and defence technology');
-    expect(voyg.whyItMatters).toBe('Building a space station requires assembly and testing on Earth first.');
-    expect(voyg.evidenceSummary).toBe('Starlab named Leidos to lead US assembly, integration and testing for the planned station.');
+    expect(voyg.whyItMatters).toBe('Building a space station takes years of design and testing on Earth first.');
+    expect(voyg.evidenceSummary).toBe('Voyager said the planned Starlab station had passed 39 milestones by the end of September 2026. The release gives no launch date.');
     const row = buildSmallCapsView([]).rows.find((entry) => entry.symbol === 'VOYG');
     expect(row?.sub).toBe(voyg.whatItDoes);
   });

@@ -59,6 +59,7 @@ export function bigInvestorRows(investors: readonly Investor[], symbol: string, 
       const renumbered = investor.moves.some((line) => line.symbol.toUpperCase() === symbol.toUpperCase() && (line.action === 'exit' || line.action === 'sold_options'));
       const { words, count, change } = moved(move.action, move.shares!, move.sharesBefore, renumbered || Boolean(investor.comparedWithPeriod));
       const day = `${Number(investor.periodEnd.slice(8, 10))} ${MONTHS[Number(investor.periodEnd.slice(5, 7)) - 1]}`;
+      const href = move.filedLater ? move.filedLater.url : investor.filingUrl;
       return [{
         change,
         count,
@@ -67,7 +68,7 @@ export function bigInvestorRows(investors: readonly Investor[], symbol: string, 
           title: `${firmName(investor.firm)} ${words}`,
           meta: `Big investor · ${change ? 'quarter to' : 'on'} ${day}`,
           value: words === FEWER ? sharesText(count).replace(/shares?$/, 'fewer') : sharesText(count),
-          ...(investor.filingUrl ? { href: investor.filingUrl } : {}),
+          ...(href ? { href } : {}),
         },
       }];
     })

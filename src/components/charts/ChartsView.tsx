@@ -2,6 +2,7 @@
 
 import { DataLabel } from '@/components/phone/DataLabel';
 import { Action, GroupLabel, HeadlineFigure, kitLabelClass, ListCard, Notice, PlainRow, SourceLine } from '@/components/ScreenKit';
+import { oneOf, useKeptChoice, type Fit } from '@/components/use-kept-choice';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
@@ -33,7 +34,7 @@ import { heldPriceWords, heldSession, heldSessions, scoreDayWords } from '@/lib/
 import { lastCloseWords, priceSources, priceStampOf, sharedCloseDay } from '@/lib/price-as-of';
 import { bookOf, isPriced, uniqueNames } from '@/lib/portfolio-totals';
 import { firstSpan, SAMPLE_LABELS } from '@/lib/portfolio-first-card';
-import type { LineSpan } from '@/lib/portfolio-lines';
+import { LINE_SPANS, type LineSpan } from '@/lib/portfolio-lines';
 import { dayMove } from '@/lib/day-move';
 import { dayOfMove } from '@/lib/home-words';
 import { tickerPageState } from '@/lib/scan-coverage';
@@ -71,7 +72,7 @@ export function FactorCard({ signal, solo }: { signal: SignalRow; solo: boolean 
       href={`/tickers/${signal.symbol}`}
       className="flex min-w-0 flex-col gap-1.5 rounded-cell border border-line bg-panel p-2 transition hover:border-line-hair"
     >
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      <div data-name-row className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <TickerLogo symbol={signal.symbol} companyName={signal.companyName} size={14} />
         <span className="truncate font-mono text-xs font-semibold text-ink">{signal.symbol}</span>
         <span className={`ml-auto shrink-0 font-mono text-xs tabular-nums ${toneClass(comparedDelta(signal))}`}>
@@ -98,6 +99,8 @@ export function FactorCard({ signal, solo }: { signal: SignalRow; solo: boolean 
   );
 }
 
+const keptPeriod: Fit<LineSpan | null> = (kept) => (kept === null ? null : oneOf(LINE_SPANS)(kept));
+
 /**
  * Charts hub - a dedicated, RBA-chart-pack-style visual space. The Portfolio tab condenses
  * everything you own + watch (composition donut, sector exposure, score factor walls);
@@ -109,7 +112,8 @@ export function ChartsView({ data, economy, usReadOn, stored }: { data: Dashboar
   const [personalData, setPersonalData] = useState(data);
   const [localWatchlist, setLocalWatchlist] = useState<LocalWatchItem[]>([]);
   // One period for the tab: the first chart's switch sets its own line and every holding's tile.
-  const [period, setPeriod] = useState<LineSpan | null>(null);
+  // Kept with the page's place in history, so Back from a holding's page finds the period left. Null is the book's own.
+  const [period, setPeriod] = useKeptChoice<LineSpan | null>('charts.period', null, keptPeriod);
 
   const quotes = useSoloQuotes(data.signals, soloMode);
   const splitHistory = useSplitHistory(localWatchlist.filter((item) => item.targetBuyPrice).map((item) => item.symbol));
@@ -209,7 +213,7 @@ export function ChartsView({ data, economy, usReadOn, stored }: { data: Dashboar
     if (row.companyName && row.companyName !== row.symbol && !companies.has(row.symbol)) companies.set(row.symbol, row.companyName);
   }
   // A tile opens a name's page only where the scan carries it, as Portfolio's rows do.
-  const pageOf = (symbol: string) => (tickerPageState(symbol, { signals: activeData.signals, retiredSymbols: activeData.retiredSymbols, unavailable: activeData.unavailable }) === 'scanned' ? `/tickers/${symbol}` : undefined);
+  const pageOf = (symbol: string) => (tickerPageState(symbol, { signals: activeData.signals, late: activeData.late, retiredSymbols: activeData.retiredSymbols, unavailable: activeData.unavailable }) === 'scanned' ? `/tickers/${symbol}` : undefined);
   const span = period ?? firstSpan(activeData.portfolio);
 
   const priceWords = closeDay ? `${lastCloseWords(closeDay, from)}. Gain is before tax.` : eachDay ? `${eachDay}. Gain is before tax.` : from ? `Gain is before tax, on prices from ${from}.` : 'Gain is before tax.';
@@ -282,7 +286,7 @@ export function ChartsView({ data, economy, usReadOn, stored }: { data: Dashboar
       {[{ title: 'Holdings: what makes up each score', signals: holdingSignals }, { title: 'Watchlist: what makes up each score', signals: watchSignals }].map(({ title, signals }) => signals.length > 0 && (
         <section key={title} aria-label={title} className="space-y-[8px]">
           <GroupLabel>{title}</GroupLabel>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div data-stack className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
             {signals.map((s) => (
               <FactorCard key={s.symbol} signal={s} solo={soloMode} />
             ))}

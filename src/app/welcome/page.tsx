@@ -58,7 +58,8 @@ export default async function WelcomePage() {
   // Whether the rising names engine has a finished run on this site: the models' statuses hang off it.
   const run = await engineRunState();
   const cards = sourceCards({
-    // The account site's scan reads Finnhub with the worker's key; Solo reads it only with its own.
+    solo: soloMode,
+    // The account site's scan reads Finnhub with the worker's key; Solo reads its headlines only with its own.
     finnhub: supabaseConfigured || Boolean(process.env.FINNHUB_API_KEY?.trim()),
     asxFeed: supabaseConfigured && asxFeedEnabled(),
     worldEvents: supabaseConfigured && process.env.MARKET_STORY_WORLD_EVENTS_ENABLED === 'true',

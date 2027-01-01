@@ -277,6 +277,7 @@
         "workers/stock_scanner/briefing_subscribers.py",
         "src/lib/briefing.ts",
         "src/lib/briefing-live.ts",
+        "src/lib/briefing-public.ts",
         "src/lib/briefing-schedule.ts",
         "src/app/briefing/page.tsx",
         "src/lib/subscribe.ts",
@@ -363,6 +364,7 @@
         "src/lib/alerts-head.ts",
         "src/lib/use-account-alerts.ts",
         "src/lib/alert-status.ts",
+        "src/lib/level-check.ts",
         "src/lib/alert-health.ts",
         "src/lib/timezone.ts",
         "contracts/"
@@ -500,6 +502,7 @@
         "src/lib/bar-basis.ts",
         "src/lib/portfolio-lines.ts",
         "src/lib/comparison-lines.ts",
+        "src/lib/comparison-company.ts",
         "src/lib/steps.ts",
         "src/lib/day-steps.ts"
       ],
@@ -510,6 +513,7 @@
     {
       "section": "Market-intel data libs",
       "paths": [
+        "src/lib/solo-host.ts",
         "src/lib/reads",
         "src/lib/price-context.ts",
         "src/lib/price-context-live.ts",
@@ -531,6 +535,8 @@
         "src/lib/fundamentals.ts",
         "src/lib/gov-awards.ts",
         "src/lib/award-identity.ts",
+        "src/lib/award-money.ts",
+        "src/lib/award-subsidiaries.ts",
         "src/lib/insider-flow.ts",
         "src/lib/intelligence.ts",
         "src/lib/intelligence-live.ts",
@@ -599,6 +605,7 @@
       "paths": [
         "src/lib/latest-day-anywhere.ts",
         "src/app/api/company-about/",
+        "src/app/api/gov-awards/",
         "src/app/api/portfolio/",
         "src/app/api/trades/",
         "src/app/api/trading/",
@@ -693,6 +700,7 @@
         "supabase/migrations/094_dividends.sql",
         "workers/price_history/",
         "supabase/migrations/169_price_history.sql",
+        "supabase/migrations/177_price_trail.sql",
         "supabase/migrations/160_next_results.sql",
         "supabase/migrations/162_company_story_days.sql",
         "workers/crossover/",

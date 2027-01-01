@@ -22,7 +22,7 @@ export default function LessonLoading() {
         </div>
       </div>
       <main aria-busy="true" className="mx-auto w-full max-w-[1120px] px-[16px] py-[12px] md:px-[24px] md:py-4">
-        <div className="mx-auto grid max-w-xl gap-[12px]">
+        <div data-follows-text className="mx-auto grid max-w-xl gap-[12px]">
           <LessonHead />
           <p role="status" className="sr-only">Loading the lesson</p>
           <div aria-hidden className="terminal-panel grid gap-[12px] rounded-card p-[16px]">

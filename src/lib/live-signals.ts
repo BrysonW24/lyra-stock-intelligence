@@ -138,9 +138,20 @@ const SECOND_ASK_MISSES = 3;
 /** The longest one list waits on second asks in all, from its first. A source that answers slowly never fails, so misses alone cannot stop it. */
 const SECOND_ASK_MS = 8_000;
 
+/**
+ * The longest one list waits on the price source in all. Eight names are read at a time and each may take eight
+ * seconds, so with no limit on the list a source that hung held every page for over a minute (31 Dec).
+ */
+const LIST_MS = 12_000;
+
+/** Past that, each name left still gets this long: enough for an answer already in the cache, not for the source. */
+const CACHE_ONLY_MS = 400;
+
 /** Shared by the names of one list, so a price source that hangs costs the page one timeout and not one per name. */
-interface SecondAsks {
+interface ListAsks {
   missed: number;
+  /** When the list stops waiting on the source. */
+  by: number;
   /** When the list stops asking again. Set by its first second ask. */
   until?: number;
 }
@@ -177,13 +188,13 @@ function sessionFinishedSince(symbol: string, readAtMs: number, nowMs: number): 
  * If the second ask fails, the old answer stands, dated by its own `readAt`. A list passes `asks`: after a few
  * failures, or `SECOND_ASK_MS` after its first second ask, the rest of its names are not asked for again.
  */
-async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain?: boolean; asks?: SecondAsks } = {}): Promise<Ohlcv | null> {
-  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } });
+async function fetchOhlcv(symbol: string, { askAgain = false, asks }: { askAgain?: boolean; asks?: ListAsks } = {}): Promise<Ohlcv | null> {
+  const cached = await readOhlcv(symbol, { next: { revalidate: 600 } }, asks && Math.min(YAHOO_TIMEOUT_MS, Math.max(CACHE_ONLY_MS, asks.by - Date.now())));
   if (!cached || (asks && asks.missed >= SECOND_ASK_MISSES)) return cached;
   const now = Date.now();
   const readAt = Date.parse(cached.readAt);
   if (now - readAt <= CACHE_STALE_MS || !(askAgain || sessionFinishedSince(symbol, readAt, now))) return cached;
-  const until = asks ? (asks.until ??= now + SECOND_ASK_MS) : now + YAHOO_TIMEOUT_MS;
+  const until = asks ? (asks.until ??= Math.min(now + SECOND_ASK_MS, asks.by)) : now + YAHOO_TIMEOUT_MS;
   if (now >= until) return cached;
   const fresh = await readOhlcv(symbol, { cache: 'no-store' }, Math.min(YAHOO_TIMEOUT_MS, until - now));
   if (!fresh && asks) asks.missed += 1;
@@ -231,6 +242,8 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
     const low: number[] = [];
     const volume: number[] = [];
     const time: number[] = [];
+    const zoneName = result?.meta?.exchangeTimezoneName;
+    const zone = typeof zoneName === 'string' && validZone(zoneName) ? zoneName : exchangeZoneFor(symbol);
     const n = q.close?.length ?? 0;
     const lastClose = settledClose(result, q, n - 1);
     for (let i = 0; i < n; i++) {
@@ -240,23 +253,29 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       const v = q.volume?.[i];
       // Yahoo includes null candles (holidays); drop any row without a close.
       if (c == null || h == null || l == null) continue;
-      close.push(c);
-      high.push(h);
-      low.push(l);
-      volume.push(v ?? 0);
-      const stamp = result?.timestamp?.[i];
-      time.push(typeof stamp === 'number' && Number.isFinite(stamp) ? stamp : Number.NaN);
+      const sent = result?.timestamp?.[i];
+      const stamp = typeof sent === 'number' && Number.isFinite(sent) ? sent : Number.NaN;
+      // Yahoo can send the open day twice: its bar, then its latest trade as a bar of its own. The later one is the
+      // day. Kept as two, the day's move was measured from itself and read 0.0%.
+      const again = sameDay(time.at(-1), stamp, zone);
+      const at = again ? time.length - 1 : time.length;
+      close[at] = c;
+      // One trade is not the whole day: the day keeps its widest range and its largest volume.
+      high[at] = again ? Math.max(high[at]!, h) : h;
+      low[at] = again ? Math.min(low[at]!, l) : l;
+      volume[at] = again ? Math.max(volume[at]!, v ?? 0) : (v ?? 0);
+      time[at] = stamp;
     }
     const regular = result?.meta?.currentTradingPeriod?.regular;
     const period =
       typeof regular?.start === 'number' && typeof regular?.end === 'number' && regular.end > regular.start
         ? { start: regular.start, end: regular.end }
         : null;
-    const zoneName = result?.meta?.exchangeTimezoneName;
-    const zone = typeof zoneName === 'string' && validZone(zoneName) ? zoneName : exchangeZoneFor(symbol);
     const answered = Date.parse(res.headers?.get('date') ?? '');
     const readAt = new Date(Number.isFinite(answered) ? answered : Date.now()).toISOString();
-    const newestStamp = result?.timestamp?.[n - 1];
+    const lastSent = result?.timestamp?.[n - 1];
+    // An empty bar for a day that has already been read is not a newer day.
+    const newestStamp = typeof lastSent === 'number' && sameDay(time.at(-1), lastSent, zone) ? null : lastSent;
     const unreadStamp = n > 0 && lastClose == null && typeof newestStamp === 'number' && Number.isFinite(newestStamp) ? newestStamp : null;
     return close.length >= 35 ? { close, high, low, volume, time, period, zone, readAt, unreadStamp, currency: result?.meta?.currency } : null;
   } catch {
@@ -475,7 +494,7 @@ function summaryFor(s: Snap): SignalRow['summary'] {
 
 // Exported for the per-symbol refresh route (/api/signals/[symbol]) so an open
 // drawer can pull current engine numbers instead of the page-load snapshot.
-export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive'], asks?: SecondAsks): Promise<Partial<SignalRow> | null> {
+export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive'], asks?: ListAsks): Promise<Partial<SignalRow> | null> {
   if (await isRetired(symbol)) return null;
   const ohlcv = await fetchOhlcv(symbol, { asks });
   if (!ohlcv) return null;
@@ -705,6 +724,12 @@ export function sessionDayOf(ohlcv: Pick<Ohlcv, 'time' | 'zone'>, index: number)
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(stamp * 1000));
 }
 
+/** Whether two bars, one straight after the other, are one day on the exchange. Bars a day or more apart never are, so the calendar is asked only of the rest. */
+function sameDay(earlier: number | undefined, later: number, zone: string): boolean {
+  if (earlier === undefined || !(Math.abs(later - earlier) < 86_400)) return false;
+  return sessionDayOf({ time: [earlier], zone }, 0) === sessionDayOf({ time: [later], zone }, 0);
+}
+
 /**
  * Whether the exchange held a session between these two bars that the series has no bar for. A day's move is one
  * bar against the bar before it, so with a session missing between them it is two days' move under one day's name.
@@ -904,11 +929,14 @@ export async function applyLiveSignals(
   // nothing; this only caps the cold-cache burst that used to block the render with ~80 parallel calls.
   const out = new Array<SignalRow>(signals.length);
   let cursor = 0;
-  const asks: SecondAsks = { missed: 0 };
+  const asks: ListAsks = { missed: 0, by: Date.now() + LIST_MS };
+  // The name a page is about is read first, so it is never one of those the list ran out of time for.
+  const own = signals.findIndex(({ symbol }) => symbol.toUpperCase() === history?.symbol);
+  const order = [...signals.keys()].sort((a, b) => Number(b === own) - Number(a === own));
   async function worker(): Promise<void> {
     while (cursor < signals.length) {
-      const index = cursor++;
-      const signal = signals[index];
+      const index = order[cursor++]!;
+      const signal = signals[index]!;
       const computed = await buildLiveSignal(signal.symbol, history?.symbol === signal.symbol.toUpperCase() ? history?.receive : undefined, asks);
       out[index] = computed
         ? {

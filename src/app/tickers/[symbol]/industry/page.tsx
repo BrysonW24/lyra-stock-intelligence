@@ -26,7 +26,7 @@ export default async function IndustryPage(props: IndustryPageProps) {
   const asked = data.mode === 'supabase' ? { symbol, tickers: data.tickers, signals: data.signals } : null;
   return (
     <AppShell data={data}>
-      <div className="mx-auto grid w-full max-w-3xl gap-[12px] pb-28 xl:max-w-[1160px] xl:pb-6" data-testid="against-industry">
+      <div className="mx-auto grid w-full max-w-3xl gap-[12px] pb-28 xl:max-w-[1160px] xl:pb-6" data-follows-text data-testid="against-industry">
         {/* Back goes where the reader came from, so Radar keeps its place and filters; opened from a link it goes to the stock. */}
         <PageHeader
           title={AGAINST_TITLE}

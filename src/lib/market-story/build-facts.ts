@@ -47,6 +47,8 @@ export interface StorySignal {
   readAt?: string | null;
   /** Sample data is never told as today's news: a 'sample' signal makes no fact. */
   dataSource: 'live' | 'sample';
+  /** It has no new price while the rest of the scan has one (`SignalRow.late`). A card does not offer to ask about it. */
+  late?: true;
 }
 
 export interface StoryCatalyst {

@@ -97,7 +97,7 @@ export function LegalFrame({
       <BrandBar />
       {/* The drawing's page: 16px at the sides, 12px above and between its parts, 24px under the last.
           By pixels: on the 15px root `px-4` paints 15px, a pixel off the bar above. */}
-      <div className="mx-auto max-w-xl px-[16px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[12px]">
+      <div data-follows-text className="mx-auto max-w-xl px-[16px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[12px]">
         <div className="grid gap-[12px]">
           {/* Back to the page the reader came from when it was a Lyra page, else to /welcome, as the
               drawing's builder note asks and as Support does. */}

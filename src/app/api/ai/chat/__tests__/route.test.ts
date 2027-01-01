@@ -181,6 +181,27 @@ describe('POST /api/ai/chat with the free pool', () => {
     expect(shown()).not.toContain('NAMES ASKED ABOUT');
   });
 
+  it('researches the company named earlier when the newest question sets another beside it', async () => {
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', status: 'no_signal', score: 57, scoreDelta: 2 } as SignalRow;
+    const dell = { ...nvda, symbol: 'DELL', companyName: 'Dell Technologies', score: 44 } as SignalRow;
+    mocks.data = { ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [nvda, dell] } as DashboardData;
+    const turns = (...questions: string[]) => ({ messages: questions.flatMap((content, i) => [...(i ? [{ role: 'assistant', content: 'Its RSI is in the band.' }] : []), { role: 'user', content }]) });
+    const researched = (reply: { research?: { symbol: string }[] }) => reply.research?.map(({ symbol }) => symbol) ?? [];
+
+    // Three questions deep: the newest names Dell alone, and Nvidia is two questions back.
+    expect(researched(await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'Compare it with Dell')))).toContain('NVDA');
+    expect(shown()).toMatch(/NAMES ASKED ABOUT[^\n]*\n- NVDA: score 57[^\n]*\n- DELL: score 44/);
+    // A new company with no comparison is a change of company: Nvidia is not researched for it.
+    expect(researched(await ask('', turns('Why does Nvidia score 57?', 'What about its RSI?', 'And Dell?')))).not.toContain('NVDA');
+
+    // Only three are read at once. The newest question's own company is read first, and an earlier one is left out.
+    const amd = { ...nvda, symbol: 'AMD', companyName: 'Advanced Micro Devices', score: 51 } as SignalRow;
+    const micron = { ...nvda, symbol: 'MU', companyName: 'Micron Technology', score: 48 } as SignalRow;
+    mocks.data = { ...demoDashboardData, mode: 'solo', portfolio: [], watchlist: [], signals: [nvda, amd, micron, dell] } as DashboardData;
+    await ask('', turns('Compare Nvidia, AMD and Micron', 'And against Dell?'));
+    expect(shown()).toContain('Not read for this answer: MU.');
+  });
+
   it("adds an economy page's own figures to what the model is given, and nothing on any other page", async () => {
     const question = 'What is the latest on inflation in Australia?';
     mocks.economyRead.mockReset();
@@ -389,6 +410,24 @@ describe('POST /api/ai/chat with the free pool', () => {
     } finally { mocks.poolAvailable = true; }
   });
 
+  it('answers a follow-up about the company named before it, never one the reader holds, when no model can', async () => {
+    mocks.poolAvailable = false;
+    const nvda = { ...live, symbol: 'NVDA', companyName: 'NVIDIA Corporation', sample: false, score: 20 } as SignalRow;
+    const held = { ...live, symbol: 'CRM', companyName: 'Salesforce, Inc.', sample: false, score: 37 } as SignalRow;
+    mocks.data = { ...(mocks.data as DashboardData), signals: [nvda, held], portfolio: [], watchlist: [] };
+    try {
+      const reply = await ask('', {
+        messages: [{ role: 'user', content: "What is Nvidia's RSI?" }, { role: 'assistant', content: 'NVDA: score 20.' }, { role: 'user', content: 'And what is its score?' }],
+        soloContext: { holdings: [{ symbol: 'CRM', quantity: 5, averageBuyPrice: 200 }] },
+      });
+      expect(reply).toMatchObject({ ok: true, figuresOnly: true });
+      expect(reply.text).toContain('- NVDA: score 20');
+      expect(reply.text).not.toContain('CRM');
+      expect(reply.rows?.map(({ symbol }) => symbol)).toEqual(['NVDA']);
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally { mocks.poolAvailable = true; }
+  });
+
   it('states the missing company source without borrowing another book or a sample row', async () => {
     mocks.poolAvailable = false;
     mocks.data = { ...(mocks.data as DashboardData), signals: [{ ...live, sample: true }], portfolio: [], watchlist: [] };
@@ -423,6 +462,28 @@ describe('POST /api/ai/chat with the free pool', () => {
       expect(mocks.answerWith).not.toHaveBeenCalled();
     } finally {
       mocks.poolAvailable = true;
+    }
+  });
+
+  it('answers the questions Ask suggests with no model, each from its own page and never with a holding', async () => {
+    mocks.poolAvailable = false;
+    mocks.closeSetups = { session: '2026-12-10', strong: [], covered: [live.symbol], figures: [{ title: 'The session', lines: ['28 closed higher, 31 lower, 2 flat.'] }] };
+    const soloContext = { holdings: [{ symbol: live.symbol, quantity: 1, averageBuyPrice: 10 }], watchlist: [{ symbol: other.symbol }] };
+    try {
+      for (const [question, said, href] of [
+        ['What does RSI mean?', 'Recent rises against recent falls', '/education/topics/rsi'], ['What moved the market today?', '28 closed higher', '/updates'],
+        ['What is on the calendar this week?', 'no live calendar', '/calendar'], ['What small companies stand out today?', 'needs a model', '/small-caps'],
+      ] as const) {
+        const reply = await ask(question, { soloContext });
+        expect(reply).toMatchObject({ ok: true, figuresOnly: true, link: { href } });
+        expect(reply.text).toContain(said);
+        expect(reply.text).not.toContain(live.symbol);
+        expect(reply).not.toHaveProperty('rows');
+      }
+      expect(mocks.answerWith).not.toHaveBeenCalled();
+    } finally {
+      mocks.poolAvailable = true;
+      mocks.closeSetups = null;
     }
   });
 
@@ -782,6 +843,13 @@ describe('POST /api/ai/chat with the free pool', () => {
       expect(reply.action).toMatchObject({ type: 'set_level', symbol: 'NVDA', level: 1.5 });
       expect(reply.action).not.toHaveProperty('watch');
 
+      // Scanned, but its last price is too old for a row: said as that, with no card and no question the scan cannot answer.
+      mocks.data = { ...(mocks.data as DashboardData), signals: demoDashboardData.signals.filter((row) => row.symbol !== 'NVDA'), late: [{ symbol: 'NVDA', companyName: 'NVIDIA', priceDay: '2026-12-08' }] };
+      const late = await ask(question);
+      expect(late.text).toBe('Lyra has had no new price for NVDA since Tue 8 Dec.\nA price alert needs new prices to check.\nNothing was set.');
+      expect(late.suggestions).toEqual([]);
+      expect(late.action).toBeUndefined();
+
       // An account that could not be read is never offered a card built from the sample names.
       mocks.data = { ...demoDashboardData, mode: 'demo' } as DashboardData;
       expect((await ask(question)).action).toBeUndefined();
@@ -1010,9 +1078,15 @@ describe("POST /api/ai/chat and the reader's card", () => {
     expect(reply.book).toMatchObject({ bars: [{ name: 'AMD', text: '+US$20' }], names: ['AMD'] });
     expect(reply.sources?.[0]).toMatchObject({ kind: 'holdings', name: 'Your holdings' });
     expect(reply.goStep).toEqual({ label: 'Open my Portfolio', href: '/portfolio' });
+    // The model is given the same sum in words, so its answer and the bars under it are one figure.
+    expect(shown()).toContain("YOUR PORTFOLIO'S DAY (worked out by code");
+    expect(shown()).toMatch(/- The whole portfolio: up 2\.0% .*\(\+US\$20\)\./);
+    expect(shown()).toMatch(/- AMD: \+US\$20 of that, its price \+2\.0% /);
     expect((await ask('What is the biggest risk in my portfolio?')).book).toBeUndefined();
+    expect(shown()).not.toContain("YOUR PORTFOLIO'S DAY");
     mocks.loadReaderCard.mockResolvedValue({ ...madeUpCard, holdings: null });
     expect((await ask('How is my portfolio doing?')).book).toBeUndefined();
+    expect(shown()).not.toContain("YOUR PORTFOLIO'S DAY");
   });
 
   it('reads no card for a reader who is signed out or sends a device book', async () => {
@@ -1261,7 +1335,7 @@ describe('a company snapshot with no annual accounts', () => {
     mocks.answerWith.mockResolvedValue({ ok: true, text, provider: 'groq', model: 'stub', usage: null, costUsd: 0, via: 'free_pool' });
     const reply = await ask('What do the sales and earnings figures for Candela Grid (CNDL) say about its score?', { ai: { ...AI, mode: 'free' } });
     expect(mocks.answerWith).toHaveBeenCalled();
-    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22%. EPS growth year on year 31%.');
+    expect(shown()).toContain('Finnhub snapshot, 2026-12-18: Revenue growth year on year 22% over the last 12 months. EPS growth year on year 31% over the last 12 months.');
     expect(shown()).not.toContain('SEC annual accounts, year to');
     expect(reply.ok).toBe(true);
     if (refused) {

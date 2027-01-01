@@ -19,7 +19,7 @@ export default function LessonsError({ error, reset }: { error: Error & { digest
 
   if (gone) return <AppErrorBoundary error={error} reset={reset} />;
   return (
-    <main className="mx-auto max-w-xl space-y-[12px] px-[16px] py-[12px]">
+    <main data-follows-text className="mx-auto max-w-xl space-y-[12px] px-[16px] py-[12px]">
       <PageHeader title="Lessons" backHref="/education" />
       <Notice kind="trouble" headline="The lessons did not load." lines={['What you have done is kept.']} />
       <Action quiet wide onClick={reset}>

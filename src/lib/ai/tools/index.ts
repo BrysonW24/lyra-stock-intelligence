@@ -99,12 +99,19 @@ export function searchEvidence(query: string, limit = 6): EvidenceItem[] {
     .map((s) => withRoleSource(withResearchMonth(s.item)));
 }
 
-/** Deterministic signal snapshot for a symbol (or the top signals when no symbol given). */
+/** Said of a company with no new price while the rest of the scan has one: its score is from an older price. */
+export const LATE_PRICE = 'no new price while the rest of the scan has one, so this score is from an older price and is in no ranking';
+
+/**
+ * Deterministic signal snapshot for a symbol (or the top signals when no symbol given). The top signals are a
+ * ranking, so a company with no new price is left out of them, as it is on Radar. Asked for by symbol it is still
+ * given, with that said.
+ */
 export async function readSignals(symbol?: string) {
   const data = await getDashboardData();
   const signals = symbol
     ? data.signals.filter((s) => s.symbol === symbol.toUpperCase())
-    : [...data.signals].sort(byScoreDesc).slice(0, 10);
+    : data.signals.filter((s) => !s.late).sort(byScoreDesc).slice(0, 10);
   // Words, never a bare null: a model reads null as anything it likes (0, flat, missing). These are the
   // same words chat's context grounds on.
   return signals.map((s) => ({
@@ -117,6 +124,7 @@ export async function readSignals(symbol?: string) {
     macdState: s.macdState,
     volumeRatio: Number(s.volumeRatio.toFixed(2)),
     status: s.status,
+    ...(s.late ? { price: LATE_PRICE } : {}),
   }));
 }
 
@@ -133,7 +141,8 @@ export async function readSignals(symbol?: string) {
  */
 export async function readConvergence(limit = 6, minKinds = 2) {
   const data = await getDashboardData();
-  const momentumBySymbol = knownScores(data.signals);
+  // A company with no new price lends this ranking no score: its score is from an older price.
+  const momentumBySymbol = knownScores(data.signals.filter((s) => !s.late));
   const funds = await getFundMovesRead(CHAT_READ_MS);
   const intel = buildSignalIntelligence(momentumBySymbol, undefined, funds.moves);
   const top = topConvergence(intel, limit, minKinds);

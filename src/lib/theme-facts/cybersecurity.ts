@@ -304,7 +304,8 @@ export const cybersecurity = themeFacts({
         },
         { kind: 'notice', tone: 'info', title: 'Two on the ASX', second: "Senetas and archTIS. Both small, and not on Lyra's list yet.", from: ['techpartner'] },
       ],
-      all: { label: 'All {n} companies', blocks: [{ kind: 'app-list' }] },
+      notes: ["Cisco is not on Lyra's cybersecurity list.", 'It is here for its share of sales from security.'],
+      all: { label: "All {n} on Lyra's list", note: "Cisco is not on Lyra's cybersecurity list.", blocks: [{ kind: 'app-list' }] },
     },
     'who-runs-them': {
       tile: '12 people named',

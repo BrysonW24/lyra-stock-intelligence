@@ -225,7 +225,7 @@ export function SwitchRow(props: { name: string; second?: ReactNode; icon?: Luci
   const second = needs ?? props.second;
   const secondId = useId();
   return (
-    <li className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
+    <li data-name-row={mark || icon ? '' : undefined} className="flex min-h-[52px] items-center gap-[12px] border-b border-line py-1.5 last:border-b-0">
       {mark ?? (icon ? <IconTile icon={icon} group={group} row /> : null)}
       <span className="min-w-0 flex-1">
         <span className="block text-body font-semibold text-ink">{name}</span>
@@ -417,7 +417,7 @@ export function DayField({ label, value, onChange, onLeave, min, max, error, hin
           onBlur={(event) => onLeave?.(halfTyped(event.currentTarget))}
           className={`peer block appearance-none text-left text-transparent focus:text-ink [&::-webkit-calendar-picker-indicator]:opacity-0 ${FIELD_BOX} ${error ? FIELD_ERROR : FIELD_CALM} ${FIELD_COMPACT}`}
         />
-        <span aria-hidden className={`pointer-events-none absolute inset-y-0 left-[13px] flex items-center whitespace-nowrap text-body peer-focus:hidden max-[375px]:left-[9px] ${value ? 'font-semibold text-ink' : 'text-ink-3'}`}>
+        <span aria-hidden data-day-words className={`pointer-events-none absolute inset-y-0 left-[13px] flex items-center whitespace-nowrap text-body peer-focus:hidden max-[375px]:left-[9px] ${value ? 'font-semibold text-ink' : 'text-ink-3'}`}>
           {value ? writtenDay(value) : 'Choose a day'}
         </span>
         <Calendar aria-hidden size={ICON.small} strokeWidth={ICON.stroke} className="pointer-events-none absolute right-[12px] top-1/2 -translate-y-1/2 text-ink-3 max-[359px]:hidden" />
@@ -546,7 +546,7 @@ export function Segmented<T extends string>({
   options: Option<T>[];
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
+    <div role="radiogroup" aria-label={label} data-segments className="grid !auto-cols-[minmax(min-content,1fr)] grid-flow-col gap-[4px] rounded-control bg-well p-[4px]">
       {options.map((option) => {
         const on = option.value === value;
         return (
@@ -867,6 +867,7 @@ export function Sheet({ open, title, onClose, onBack, children, wide }: {
         aria-modal="true"
         aria-labelledby={id}
         data-sheet={wide}
+        data-follows-text
         className={
           side
             ? 'relative max-h-[85dvh] w-full overflow-y-auto rounded-t-panel border border-line bg-panel p-4 text-left pb-[max(1rem,env(safe-area-inset-bottom))] md:max-h-none md:w-[420px] md:rounded-none md:border-y-0 md:border-r-0 md:pt-[max(1rem,env(safe-area-inset-top))] md:shadow-2xl'

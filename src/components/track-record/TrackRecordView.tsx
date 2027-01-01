@@ -126,7 +126,7 @@ function roseWords(month: HorizonStat | undefined): string {
  * each side returned is one tap down (`bothSides`): it is the same Strong figure in both rows, so on the first
  * view it was said twice.
  */
-function YardstickRow({ name, result, note = '' }: { name: string; result: YardstickComparison | null; /** After the count, such as ", from today's list". */ note?: string }) {
+function YardstickRow({ name, result, note = '' }: { name: string; result: YardstickComparison | null; /** After the count, such as ", from the scanned list". */ note?: string }) {
   if (!result) return <PlainRow name={name} second="Not measured yet" />;
   // Nothing is averaged from a handful: its count is said, and when the average starts.
   if (result.n < MIN_SAMPLE_FOR_CONFIDENCE) return <PlainRow name={name} second={`${setups(result.n)}, no average until ${MIN_SAMPLE_FOR_CONFIDENCE}`} />;
@@ -285,7 +285,7 @@ export function ScoreVerdictCard({ test, measuredAt, now = new Date(), besidePro
       ) : null}
       {progress ? <VerdictDots {...progress} /> : null}
       {month ? <StretchBars gaps={stretchesOf(month)} /> : null}
-      <YardstickRow name="Average scanned stock" result={month?.scan ?? null} note={besideProof ? ", from today's list" : ''} />
+      <YardstickRow name="Average scanned stock" result={month?.scan ?? null} note={besideProof ? ", from the scanned list" : ''} />
       <YardstickRow name="Nasdaq-100 fund" result={month?.index ?? null} />
     </ListCard>
   );
@@ -314,6 +314,9 @@ export function HowTheTestWorks({ test, today = new Date().toISOString().slice(0
       : [`Each setup counts once, until its stock has been out of the band for ${NEW_SETUP_AFTER_DAYS} days.`]),
     // The rows under these say it in the ideas' own words, when the ideas are on the page.
     ...(withProof ? [] : [`${ROUND_TRIP_COST_PCT}% comes off for trading costs.`]),
+    'A rule set on 31 Dec 2026 counts a bought-out Strong setup at the buyer\'s price, or its last close, from 18 Jan 2027.',
+    ...boughtOutWords(test),
+    ...leftOutWords(test),
     'To pass, Strong setups must beat both, in rising and in falling markets.',
   ];
   // How much the result can be trusted yet, worked out from how far setups scatter. A reply cached before the
@@ -344,10 +347,30 @@ const PROOF_RULES = [
   ['Each stock counts once', 'in each four weeks'],
   [`${ROUND_TRIP_COST_PCT}% comes off each idea`, 'for trading costs, and nothing off the fund'],
   ['The fund is the Nasdaq-100, QQQ', 'Home uses the S&P 500, so the two differ'],
-  ['Average scanned stock', "From today's list, without the stocks that left it"],
+  ['Average scanned stock', "From the scanned list, and stocks that left it count from 18 Jan 2027"],
   ['Scores from hourly prices', 'Most other screens use daily prices'],
   ['Added up, not one account', 'Ideas overlap, so no portfolio made this'],
 ] as const;
+
+/** More companies than this are counted and not named. */
+const MOST_NAMED = 5;
+
+/** How many setups the bought-out rule has counted. Nothing until there is one. */
+function boughtOutWords({ boughtOut }: ScoreTest): string[] {
+  if (!boughtOut?.setups) return [];
+  const { setups, symbols, atLastClose } = boughtOut;
+  const names = symbols.length <= MOST_NAMED ? `: ${symbols.join(', ')}` : '';
+  const counted = `${setups} Strong ${setups === 1 ? 'setup was' : 'setups were'} bought out and ${setups === 1 ? 'counts' : 'count'} this way${names}.`;
+  return atLastClose ? [counted, `${atLastClose} of ${setups} ${atLastClose === 1 ? 'uses' : 'use'} the last close.`] : [counted];
+}
+
+/** The finished setups with no result, so nobody has to guess what the averages leave out. Nothing when there are none. */
+function leftOutWords({ leftOut }: ScoreTest): string[] {
+  if (!leftOut?.setups) return [];
+  const { setups, symbols } = leftOut;
+  const names = symbols.length <= MOST_NAMED ? `: ${symbols.join(', ')}` : '';
+  return [`${setups} finished Strong ${setups === 1 ? 'setup has' : 'setups have'} no result to compare and ${setups === 1 ? 'is' : 'are'} left out${names}.`];
+}
 
 /** The gaps as the test first counted them; null on too few setups to read, and on a reply from before the change. */
 function firstCountWords({ firstCounting }: ScoreTest): string | null {

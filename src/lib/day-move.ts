@@ -5,6 +5,7 @@
  * Read in this order: the scan's own move for a scanned name; else the move on a quote read on this device;
  * else the move the server's quote carried when the holding was read.
  */
+import { formatMove, moveSide } from '@/lib/updates/flat-band';
 import type { PortfolioHolding, SignalRow } from '@/types/scanner';
 
 /** A quote as far as a day's move needs it. */
@@ -55,4 +56,17 @@ export function dayMove(
     return { pct: holding.dayChangePct, day: { symbol, ...(holding.moveDay ?? { sessionDate: holding.priceSessionDate, asOf: holding.priceAsOf }) } };
   }
   return null;
+}
+
+/** What `moveOf` is measured from, in the words both price cards use. */
+export const MOVE_FROM = 'from the close before';
+
+/**
+ * A looked-up price's move from the close before it, as printed, for a price that carries its own time. Null when the
+ * quote has none, never 0%. Here and not in a card's file: the stock page draws its card on the server, which cannot
+ * call a function from a file marked 'use client'.
+ */
+export function moveOf(symbol: string, quote: MoveQuote): { figure: string; tone: 'up' | 'down' | 'flat' } | null {
+  const move = quote.asOf ? dayMove(symbol, { quote }) : null;
+  return move ? { figure: formatMove(move.pct), tone: moveSide(move.pct) } : null;
 }

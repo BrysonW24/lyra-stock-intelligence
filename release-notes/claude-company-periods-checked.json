@@ -1,8 +1,0 @@
-{
-  "title": "Company accounts: checked against 30 real company years",
-  "highlights": [
-    "Sales, growth, margins, profit, cash and share counts for 30 real company years now have to match what the companies printed, before any release.",
-    "When a company later changes a past year's figures, Lyra keeps what it said first beside the new ones. No screen shows this yet."
-  ],
-  "bump": "patch"
-}

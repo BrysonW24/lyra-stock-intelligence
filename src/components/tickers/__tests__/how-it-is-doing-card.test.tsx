@@ -7,6 +7,8 @@ import type { DotStory } from '../dot-story';
 import { doingViews, type Closes } from '../how-it-is-doing';
 
 const mocks = vi.hoisted(() => ({ closes: vi.fn() }));
+// Its splits and dividends have their own tests, in share-marks.test.tsx: here it had none, and nothing leaves the machine.
+vi.mock('@/components/tickers/read-actions', () => ({ actionsForChart: async () => ({ currency: 'USD', dividends: [], splits: [], readAt: '2026-12-30T22:00:00Z' }) }));
 vi.mock('@/lib/market/daily-closes', () => ({ readDailyCloses: mocks.closes }));
 // The candles have their own tests, in candles-card.test.tsx: here their read did not come back, so nothing leaves the machine.
 vi.mock('@/lib/market/day-bars', () => ({ readDayBars: async () => ({ status: 'unread' }) }));

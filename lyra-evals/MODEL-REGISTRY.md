@@ -79,17 +79,26 @@ company ranking (`src/lib/research/rank.ts`).
 2. **A failed reading.** The monitor finds probabilities no better than the base rate, or the forward test
    says "behind". The monitor measures this by the Brier score against always saying the base rate, and the
    nightly job goes red. From that day it orders and recommends nothing until the owner decides. The result stays
-   on record.
+   on record. The job cannot stop the app by itself: whoever gets the red sets the model's `stopped` day in
+   `contracts/model-standing.json`, and from that deploy its list, or its ranking in Ask, says it is stopped.
 3. **Going back.** Return to the last version that passed a reading. If none has, there is nothing to go
    back to, and it comes off.
 4. **A challenger** gets its name and its rules in a commit first. Its count starts at the next saved day.
-   Scoring it on days already saved is allowed for study and is never a reading.
+   Scoring it on days already saved is allowed for study and is never a reading. The ranking's challenger is
+   `even-1`: the same factors counted evenly, from 4 January 2027 (`src/lib/research/challenger.ts`, written
+   1 January 2027). It becomes a candidate only when it beats the ranking by more than luck on the same days, is
+   itself "ahead", and its worst period is no worse. The Emerging Winner engine has no live challenger yet.
 5. **What a pass takes.** `workers/emerging_winner/monitor.py` uses the lines above: the top 5%, a lift of at
    least 2.0x with the low end of its 90% range at 1.5x or more, and a calibration error of 0.05 or less. It
-   also needs at least ten top picks, which is 200 finished ones, and must be clearly ahead of ranking the same
+   also needs at least ten top picks, which is 200 finished ones, from at least ten companies. Those two tens were
+   chosen on 31 December 2026, before any live result. It must also be clearly ahead of ranking the same
    picks by volatility alone. That only makes it a candidate. The arrived bar still applies. Volatility is
    saved with each pick from this change on, so earlier picks cannot be compared, and the count is shown.
-6. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
+6. **A failed reading can come from being too sure.** The model learned from a history where about 13 picks in 100
+   won. If live picks win nearer 3 in 100, its probabilities are too high and the reading fails, however well it
+   orders them. The failed line gives the lift, the calibration error and the number of picks, so the owner can
+   see which it was.
+7. **"Ahead, could be luck" and "too early" change nothing.** They promote nothing and remove nothing.
 
 ---
 

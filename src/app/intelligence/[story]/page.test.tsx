@@ -9,9 +9,10 @@ import type { IntelligenceDataset } from '@/lib/intelligence-live';
 import StoryPage, { metadata } from './page';
 import FeedPage from '../page';
 
-const mocks = vi.hoisted(() => ({ news: vi.fn(), live: { current: null as null | Record<string, unknown> } }));
+const mocks = vi.hoisted(() => ({ stored: vi.fn(), news: vi.fn(), live: { current: null as null | Record<string, unknown> } }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/intelligence-live', () => ({ getIntelligenceLive: mocks.news }));
+vi.mock('@/lib/news/stored-story', () => ({ readStoredStory: mocks.stored }));
 vi.mock('@/lib/local-day-server', () => ({ savedZone: async () => 'Australia/Sydney' }));
 vi.mock('@/lib/data', async () => {
   const { demoDashboardData } = await import('@/lib/demo-data');
@@ -30,7 +31,10 @@ const open = async (id: string, names?: string, name?: string, from?: string) =>
   render(<>{await StoryPage({ params: Promise.resolve({ story: id }), searchParams: Promise.resolve({ ...(names ? { names } : {}), ...(name ? { name } : {}), ...(from ? { from } : {}) }) })}</>);
 const fields = (form: HTMLFormElement | null) => [...new FormData(form ?? undefined).entries()];
 
-beforeEach(() => mocks.news.mockResolvedValue(live([story()])));
+beforeEach(() => {
+  mocks.news.mockResolvedValue(live([story()]));
+  mocks.stored.mockReset().mockResolvedValue({ status: 'read', story: null });
+});
 afterEach(() => {
   cleanup();
   mocks.live.current = null;
@@ -69,6 +73,30 @@ describe('/intelligence/<story>', () => {
     const { container } = await open('live-reuters-an-old-story');
     expect(screen.getByText('This story is not in the latest read.')).toBeTruthy();
     expect(container.textContent).toContain('Not in the latest read');
+  });
+
+  it('opens a stored story the feed has moved past, with its own day', async () => {
+    mocks.stored.mockResolvedValue({ status: 'read', story: story({ id: 'live-reuters-an-old-story', headline: 'An old story', publishedAt: '2026-12-03T22:30:00Z' }) });
+    const { container } = await open('live-reuters-an-old-story');
+    expect(screen.getByRole('heading', { level: 2, name: 'An old story' })).toBeTruthy();
+    expect(container.textContent).toContain('Reuters · Fri 4 Dec, 9:30am');
+    expect(screen.getByRole('link', { name: 'Read at Reuters' })).toBeTruthy();
+    expect(screen.queryByText('This story is not in the latest read.')).toBeNull();
+  });
+
+  it('a failed look for an older story offers another try, and never says it is gone', async () => {
+    mocks.stored.mockResolvedValue({ status: 'unavailable' });
+    const { container } = await open('live-reuters-an-old-story', undefined, 'NVDA');
+    expect(container.textContent).toContain('Could not load');
+    expect(fields(container.querySelector('form'))).toEqual([['name', 'NVDA']]);
+    expect(screen.queryByText('This story is not in the latest read.')).toBeNull();
+  });
+
+  it('looks no further for a story the feed holds, or in the sample', async () => {
+    await open('live-reuters-chip-maker-beats');
+    mocks.news.mockResolvedValue({ ...live([story()]), source: 'sample' });
+    await open('live-reuters-an-old-story');
+    expect(mocks.stored).not.toHaveBeenCalled();
   });
 
   it('a failed read shows one red notice and a way to try again, nothing stale', async () => {
@@ -183,6 +211,19 @@ describe('whose the prices are', () => {
     cleanup();
     const opened = await open('live-reuters-chip-maker-beats');
     expect(opened.container.textContent).toContain('Read Sat 12 Dec, 9:22am · Prices: Yahoo Finance · Research');
+  });
+
+  it('puts no real price or move beside a sample headline, and gives its counts no days', async () => {
+    mocks.live.current = scanned();
+    mocks.news.mockResolvedValue({ ...live([story({ tickers: ['ZZZ'] })]), ...talked, source: 'sample', updatedAt: null });
+    const { container } = render(<>{await FeedPage({})}</>);
+    expect(screen.getByText('12 stories')).toBeTruthy();
+    expect(screen.getByText('1 sample story')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/84\.10|1\.8%|7 days|in this read|Yahoo|counts once/);
+    cleanup();
+    const opened = await open('live-reuters-chip-maker-beats');
+    expect(screen.getByText('Zed Systems')).toBeTruthy();
+    expect(opened.container.textContent).not.toMatch(/84\.10|1\.8%|Yahoo/);
   });
 
   it('credits nobody for made-up prices', async () => {

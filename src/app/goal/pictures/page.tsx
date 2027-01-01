@@ -112,7 +112,7 @@ export default async function GoalPicturesPage({ searchParams }: { searchParams?
 
   return (
     <AppShell data={data}>
-      <div className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-3xl space-y-[16px] pb-28 text-ink lg:max-w-[1160px] xl:pb-6">
         <PageHeader title={title} sub={sub} backHref="/goal" />
         <div className="grid min-w-0 gap-[16px] xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
           <div className="grid min-w-0 gap-[8px]">

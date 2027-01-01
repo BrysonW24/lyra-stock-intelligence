@@ -9,10 +9,13 @@
  * nothing found the page says it did not load, and with an edition found it says a newer one may be missing.
  *
  * With the updates store away, the free briefing's evenings published meanwhile come from the database
- * (updates/saved-briefing.ts). `failed` still says the store was silent: it can hold others.
+ * (updates/saved-briefing.ts). `failed` still says the store was silent: it can hold others. The public Solo site has
+ * no database, so there they come from main (briefing-public.ts), and `failed` is what main says of its own read.
  */
 import { briefingFromRow, type Briefing, type BriefingRunRow } from '@/lib/briefing';
+import { readEditionsFromMain, type PublishedEdition, type PublishedEditions } from '@/lib/briefing-public';
 import { lastBriefingEvening } from '@/lib/briefing-schedule';
+import { onSoloHost } from '@/lib/solo-host';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { loadBriefingCopies } from '@/lib/updates/saved-briefing';
 import { loadRecentBriefings, updatesAvailable, type StoredBriefing } from '@/lib/updates/store';
@@ -49,38 +52,60 @@ interface FreeRead {
 
 const NOTHING_HEARD: FreeRead = { found: [], silent: true };
 
-function asBriefings(stored: StoredBriefing[], saved = false): Briefing[] {
+/** The briefing in an edition, or null for one that is damaged, misdated or from the future. */
+function asBriefing({ stored, saved }: PublishedEdition): Briefing | null {
+  if (stored?.kind !== 'briefing') return null;
   const now = Date.now();
   const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
-  return stored.flatMap((entry) => {
-    if (entry?.kind !== 'briefing') return [];
-    const briefing = briefingFromRow({ payload: entry.payload, finished_at: entry.publishedAt });
-    if (!briefing || briefing.date !== entry.date || briefing.date > today || !(Date.parse(entry.publishedAt) <= now)) return [];
-    return saved ? [{ ...briefing, savedCopy: true as const }] : [briefing];
-  });
+  const briefing = briefingFromRow({ payload: stored.payload, finished_at: stored.publishedAt });
+  if (!briefing || briefing.date !== stored.date || briefing.date > today || !(Date.parse(stored.publishedAt) <= now)) return null;
+  return saved ? { ...briefing, savedCopy: true as const } : briefing;
 }
 
-/** A recovering store can answer before the writer has copied the missed nights back.
+const whole = (stored: StoredBriefing[], saved: boolean): PublishedEdition[] =>
+  stored.map((entry) => ({ stored: entry, saved })).filter((edition) => asBriefing(edition) !== null);
+
+/** Is the evening that should be out by now among these? */
+const isCurrent = (latest: string | undefined): boolean => latest !== undefined && latest >= lastBriefingEvening(new Date());
+
+/** The editions this site holds itself: the shared store's, and the database's copies of any newer evening.
+ * A recovering store can answer before the writer has copied the missed nights back.
  * Only check for newer published copies when the expected evening is absent.
  * A current shared edition wins, and this reader never writes to either store. */
-async function freeBriefings(limit: number): Promise<FreeRead> {
-  if (!updatesAvailable()) return { found: [], silent: false };
-  let found: Briefing[] = [];
+export async function publishedEditions(limit: number): Promise<PublishedEditions> {
+  if (!updatesAvailable()) return { editions: [], silent: false };
+  let editions: PublishedEdition[] = [];
   let silent = false;
   try {
     const entries = await loadRecentBriefings(limit);
-    found = asBriefings(entries);
-    silent = found.length !== entries.length;
+    editions = whole(entries, false);
+    silent = editions.length !== entries.length;
   } catch {
     silent = true;
   }
-  const latest = found[0]?.date;
-  if (latest && latest >= lastBriefingEvening(new Date())) return { found, silent };
+  const latest = editions[0]?.stored.date;
+  if (isCurrent(latest)) return { editions, silent };
   const saved = await loadBriefingCopies(limit, latest ?? null).catch(() => 'unreadable' as const);
-  if (saved === 'unreadable') return { found, silent };
-  const copies = asBriefings(saved, true);
-  const newer = copies.filter((copy) => !latest || copy.date > latest);
-  return { found: [...newer, ...found].slice(0, limit), silent: silent || copies.length !== saved.length };
+  if (saved === 'unreadable') return { editions, silent };
+  const copies = whole(saved, true);
+  const newer = copies.filter((copy) => !latest || copy.stored.date > latest);
+  return { editions: [...newer, ...editions].slice(0, limit), silent: silent || copies.length !== saved.length };
+}
+
+/** The free briefing's evenings. On Solo, with the newest one missing here, main's stand in: main answers for both. */
+async function freeBriefings(limit: number): Promise<FreeRead> {
+  let { editions, silent } = await publishedEditions(limit);
+  const latest = editions[0]?.stored.date;
+  if (updatesAvailable() && !isCurrent(latest) && (await onSoloHost())) {
+    const main = await readEditionsFromMain();
+    if (main) {
+      const readable = main.editions.filter((edition) => asBriefing(edition) !== null);
+      const newer = readable.filter((edition) => !latest || edition.stored.date > latest);
+      editions = [...newer, ...editions].slice(0, limit);
+      silent = main.silent || readable.length !== main.editions.length;
+    }
+  }
+  return { found: editions.flatMap((edition) => asBriefing(edition) ?? []), silent };
 }
 
 /** The paid briefing's rows; no database is none, and a read that fails throws. */

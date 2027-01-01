@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { MouseEvent, ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatWidget } from '@/components/chat/ChatWidget';
+import { SHARE_SWITCH } from '@/lib/ai/own-book-question';
 import { forgetOwner } from '@/lib/device-owner';
 
 const hoisted = vi.hoisted(() => ({ accounts: true, path: '/' }));
@@ -408,6 +409,14 @@ describe('the empty screen', () => {
     expect(screen.getByText('Off: your book stays on this device.')).toBeTruthy();
     const starters = screen.getByText('What moved the market today?').closest('ul')!;
     expect(starters.nextElementSibling?.contains(row)).toBe(true);
+  });
+
+  // Ask's own answer to "How is my portfolio doing?" names the switch, so the two names must stay one.
+  it("shows the switch by the name Ask's own answer gives it", async () => {
+    hoisted.accounts = false;
+    boot([], { authenticated: false });
+    render(<ChatWidget open onClose={() => {}} />);
+    expect(await screen.findByRole('switch', { name: SHARE_SWITCH })).toBeTruthy();
   });
 });
 

@@ -1,7 +1,0 @@
-{
-  "title": "Which days your Telegram briefs run",
-  "highlights": [
-    "Notifications and Schedule now show that the noon brief runs Monday to Friday. The 8 am and 6 pm briefs are scheduled every day in Sydney time."
-  ],
-  "bump": "patch"
-}

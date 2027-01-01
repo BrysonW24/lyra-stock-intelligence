@@ -29,8 +29,8 @@ export default async function FilingsPage() {
     }
   }
 
-  // Which listed filings have a stored summary, and which reports a comparison. Any failure reads as none: the row then
-  // opens SEC EDGAR.
+  // Which listed filings have a stored summary, and which reports a comparison. One that has none, or could not be
+  // checked, opens SEC EDGAR, and the list says when they could not be checked.
   const filings = [...live.rows, ...(live.older ?? [])];
   const numbers = (rows: typeof filings) => rows.map((row) => accessionFromUrl(row.url) ?? '');
   const [summarised, compared] = await Promise.all([
@@ -54,8 +54,9 @@ export default async function FilingsPage() {
           <FilingsView
             live={live}
             book={bookFor(data)}
-            summarised={[...summarised]}
-            compared={[...compared]}
+            summarised={[...summarised.found]}
+            compared={[...compared.found]}
+            unchecked={{ summaries: summarised.unread, comparisons: compared.unread }}
             groups={groupsBySymbol(data.tickers ?? [])}
             read={read || undefined}
             prices={prices}

@@ -16,7 +16,10 @@ const state = vi.hoisted(() => ({
   stored: [] as StoredBriefing[],
   /** What the database kept while the store was away. */
   saved: 'unreadable' as StoredBriefing[] | 'unreadable',
+  host: 'lyra.vivacityai.com.au',
 }));
+
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: state.host }) }));
 
 vi.mock('@/lib/supabase/server', () => ({
   createSupabaseServerClient: async () => {
@@ -37,6 +40,7 @@ vi.mock('@/lib/updates/store', () => ({
 vi.mock('@/lib/updates/saved-briefing', () => ({ loadBriefingCopies: async (limit: number) => (state.saved === 'unreadable' ? state.saved : state.saved.slice(0, limit)) }));
 
 import { getBriefings, readLatestBriefing } from '../briefing-live';
+import { resetEditionsForTests, toPublicEdition } from '../briefing-public';
 
 const ITEM = {
   headline: 'Constellation (Nasdaq: CEG)',
@@ -161,6 +165,83 @@ describe('getBriefings', () => {
   it('caps the merged list', async () => {
     state.stored = ['2026-11-19', '2026-11-18', '2026-11-17'].map(freeEntry);
     expect((await getBriefings(2)).briefings).toHaveLength(2);
+  });
+});
+
+describe('the briefing on Solo, which has no database', () => {
+  const main = (editions: Array<[date: string, saved: boolean]>, silent = false) => ({
+    ok: true,
+    silent,
+    editions: editions.map(([date, saved]) => toPublicEdition({ stored: freeEntry(date), saved })),
+  });
+  const answers = (body: unknown, status = 200) => {
+    const asked = vi.fn(async () => new Response(JSON.stringify(body), { status }));
+    vi.stubGlobal('fetch', asked);
+    return asked;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-20T10:00:00Z'));
+    resetEditionsForTests();
+    Object.assign(state, { rows: null, storeOn: true, storeFails: true, stored: [], saved: 'unreadable', host: 'solo.lyra.vivacityai.com.au' });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    state.host = 'lyra.vivacityai.com.au';
+  });
+
+  it('with the store away, shows the edition main published, under its own date', async () => {
+    const asked = answers(main([['2026-11-20', true], ['2026-11-19', false]], true));
+    expect(await readLatestBriefing()).toMatchObject({ status: 'stored', briefing: { date: '2026-11-20', savedCopy: true, generatedAt: '2026-11-20T09:40:00.000Z' } });
+    const { briefings, failed } = await getBriefings();
+    expect(briefings.map((b) => [b.date, b.items[0]!.headline])).toEqual([['2026-11-20', 'Free 2026-11-20'], ['2026-11-19', 'Free 2026-11-19']]);
+    expect(briefings[1]).not.toHaveProperty('savedCopy');
+    // Main could not look everywhere either, so a newer one may be missing.
+    expect(failed).toBe(true);
+    // One ask serves both pages, and it carries nothing about the reader.
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledWith('https://lyra.vivacityai.com.au/api/updates/briefing/public', expect.objectContaining({ headers: { accept: 'application/json' } }));
+  });
+
+  it.each([
+    ['main is down', () => vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }))],
+    ['main could not look', () => answers({ ok: false, reason: 'unavailable' }, 503)],
+    ['main answers with something else', () => answers({ ok: true, editions: 'soon' })],
+    ['main sends an edition from the future', () => answers(main([['2026-11-21', false]]))],
+  ])('says it could not load when %s', async (_, arrange) => {
+    arrange();
+    expect(await readLatestBriefing()).toEqual({ status: 'failed' });
+  });
+
+  it('asks a main that failed again after two minutes, not on every page', async () => {
+    const down = answers({ ok: false }, 503);
+    await readLatestBriefing();
+    await readLatestBriefing();
+    expect(down).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date('2026-11-20T10:02:01Z'));
+    answers(main([['2026-11-20', false]]));
+    expect(await readLatestBriefing()).toMatchObject({ status: 'stored', briefing: { date: '2026-11-20' } });
+  });
+
+  it("does not ask main when its own store has tonight's, and keeps its older ones when main has a newer", async () => {
+    state.storeFails = false;
+    state.stored = [freeEntry('2026-11-20')];
+    const asked = answers(main([['2026-11-20', false]]));
+    await getBriefings();
+    expect(asked).not.toHaveBeenCalled();
+    state.stored = [freeEntry('2026-11-19')];
+    expect((await getBriefings()).briefings.map((b) => b.date)).toEqual(['2026-11-20', '2026-11-19']);
+  });
+
+  it('main and a local copy never ask main', async () => {
+    const asked = answers(main([['2026-11-20', false]]));
+    for (const host of ['lyra.vivacityai.com.au', 'localhost:3000']) {
+      state.host = host;
+      expect(await readLatestBriefing()).toEqual({ status: 'failed' });
+    }
+    expect(asked).not.toHaveBeenCalled();
   });
 });
 

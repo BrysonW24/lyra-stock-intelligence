@@ -93,10 +93,18 @@ const MONITORED = [
   // The score Radar's list is ordered by, for each name after each session (migration 168, applied by hand): one ~110-byte
   // row a name a weekday, about 3 MB a year for 99 names. Kept: a past list can't be rebuilt without it.
   { table: 'radar_score_days', ageColumn: 'day', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - rebuilding a past Radar list from what it showed' },
+  // How many stories each theme had in each session (migration 179, applied by hand): one row under 1 KB a session. Kept:
+  // the stories go at 10 days and a usual share needs 20 sessions.
+  { table: 'news_theme_days', ageColumn: 'session', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing a reader sees yet - each theme\'s share of the news against its usual' },
   // Each followed company's daily close (migration 169, applied by hand): one ~100-byte row a trading day with its key,
   // about 0.2 MB a month for 99 companies and two funds. Kept: the ranking is tested over 756 trading days, again and again.
   { table: 'price_closes', ageColumn: 'day', horizonDays: null, budgetMb: 20, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - the forward test of the company ranking (20, 126 and 756 trading days)' },
   { table: 'share_events', ageColumn: 'day', horizonDays: null, budgetMb: 2, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - puts two closes from price_closes on the same footing' },
+  // What happened to a saved price (migration 177, applied by hand): one row a save that changed a company's prices, about
+  // 900 bytes, and one a refused set. scripts/price-trail.sql puts the very most at 26 MB a month, with all 99 companies
+  // corrected at every scan. Over this budget means the source is changing its past, which is itself worth a look.
+  { table: 'price_corrections', ageColumn: 'found_at', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - a look at what a price was before the source changed it' },
+  { table: 'price_refusals', ageColumn: 'day', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'nothing yet - a look at the prices the scan refused' },
   // Tonight's crossovers, rewritten each night (migration 101, applied by hand): a few dozen rows.
   { table: 'crossover_signals', ageColumn: 'read_at', horizonDays: null, budgetMb: 2, prunedBy: 'rewritten nightly (departed rows deleted)', awaitingApply: true, feeds: 'nothing yet - a ranked crossover view, once built' },
   // Insiders' open-market purchases (migration 125, applied by hand): one ~250-byte row a filing, a few hundred a year.
@@ -148,6 +156,9 @@ const MONITORED = [
   // How confident a reader was in a holding on a day, and why (migration 161, applied by hand): one ~120-byte row a
   // holding a day they answer, and it goes with the account.
   { table: 'holding_check_ins', ageColumn: 'updated_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'the reader\'s own check-ins, drawn on Portfolio (/api/account/check-ins)' },
+  // Every purchase saved and every change to one, before and after (migration 175, applied by hand): one ~400-byte row a
+  // change, written by the database as the holding is saved, and it goes with the account. Never pruned: it is the only copy.
+  { table: 'holding_changes', ageColumn: 'changed_at', horizonDays: null, budgetMb: 10, prunedBy: 'keep', awaitingApply: true, feeds: "the reader's own download (/api/account/export); no screen draws it yet" },
   // Why a pretend buy was made and whether it paid (migration 134, applied by hand): one ~300-byte row
   // a pretend buy, and it goes with the trade or the account.
   { table: 'paper_trade_ideas', ageColumn: 'bought_at', horizonDays: null, budgetMb: 5, prunedBy: 'keep', awaitingApply: true, feeds: 'whether pretend trades paid, in Track Record; no screen reads it yet' },

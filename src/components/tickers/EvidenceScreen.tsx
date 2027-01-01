@@ -52,7 +52,7 @@ function ThreeHorizons({ evidence }: { evidence: Evidence }) {
         const counted = parts.filter((part) => part.points > 0);
         return (
           <div key={horizon} className="grid gap-[6px]">
-            <p className="flex justify-between gap-[8px] text-sub font-semibold text-ink">
+            <p data-name-row className="flex justify-between gap-[8px] text-sub font-semibold text-ink">
               <span>{HORIZON[horizon].name}</span> <span className="tabular-nums">{points} of 100</span>
             </p>
             <span aria-hidden className="flex h-[12px] gap-[2px] overflow-hidden rounded-full">
@@ -76,7 +76,7 @@ function DoesItWork() {
       <ul className="grid gap-[12px]">
         {HORIZONS.map((horizon) => (
           <li key={horizon} className="grid gap-[6px] text-sub text-ink-2">
-            <p className="flex justify-between gap-[8px]">
+            <p data-name-row className="flex justify-between gap-[8px]">
               <span>{HORIZON[horizon].name}</span> <span className="whitespace-nowrap font-semibold text-ink">{FIRST_CHECK[horizon].words}</span>
             </p>
             <span aria-hidden className="block h-[8px] overflow-hidden rounded-full bg-track">

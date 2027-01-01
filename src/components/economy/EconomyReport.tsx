@@ -203,7 +203,7 @@ function PackCard({ today, className }: { today?: string; className?: string }) 
       more={dated ? `RBA · released ${dateWords(CHART_PACK_EDITION.released)} · ${CHART_PACK_EDITION.charts} charts` : undefined}
       className={className}
     >
-      <div className="grid grid-cols-2 gap-[8px]">
+      <div data-stack className="grid grid-cols-2 gap-[8px]">
         <Action wide href="/economy/chart-pack">Read in Lyra</Action>
         <Action wide quiet href={CHART_PACK_PDF} external>RBA PDF</Action>
       </div>
@@ -490,7 +490,7 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
   // `empty` counts what was read just now. With a last figure to show, the page shows it.
   if (read.empty && !indicators.some(readable)) {
     return (
-      <div className="mx-auto max-w-2xl space-y-[12px] pb-24 xl:pb-6">
+      <div data-follows-text className="mx-auto max-w-2xl space-y-[12px] pb-24 xl:pb-6">
         <PageHeader title={ECONOMY_TITLE} sub="Official figures · ABS and RBA" backHref="/" />
         <NoFigures />
         <PackCard today={today} />
@@ -499,11 +499,11 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
   }
 
   return (
-    <div className="mx-auto min-w-0 max-w-[1160px] space-y-[12px] pb-24 xl:pb-6">
+    <div data-follows-text className="mx-auto min-w-0 max-w-[1160px] space-y-[12px] pb-24 xl:pb-6">
       <PageHeader title={ECONOMY_TITLE} sub={kept || blank.length ? 'Official figures · ABS and RBA' : 'Latest official figures · ABS and RBA'} backHref="/" />
       {kept + blank.length > 0 && (
         <p className="text-sub text-ink-2">
-          {tiles.length} figures · {tiles.length - kept - blank.length} direct · {kept} saved · {blank.length} unavailable
+          {countWords(tiles)}
         </p>
       )}
       {unrefreshed > 0 && (
@@ -556,6 +556,22 @@ export function EconomyReport({ read, today }: { read: EconomyRead; today?: stri
   );
 }
 
+/** How many figures there are and where each group came from. A group with none in it is left out. */
+export function countWords(tiles: EconomyIndicator[]): string {
+  const have = tiles.filter((i) => readable(i));
+  const read = have.filter((i) => i.provenance !== 'kept');
+  const through = have.filter((i) => i.provenance === 'kept' && i.kept?.via).length;
+  const earlier = have.length - read.length - through;
+  const blank = tiles.length - have.length;
+  return [
+    `${tiles.length} ${tiles.length === 1 ? 'figure' : 'figures'}`,
+    read.length ? `${read.length} from the ${[...new Set(read.map((i) => i.agency))].sort().join(' and ')}` : '',
+    through ? `${through} ABS ${through === 1 ? 'figure' : 'figures'} through the RBA` : '',
+    earlier ? `${earlier} from an earlier read` : '',
+    blank ? `${blank} not read` : '',
+  ].filter(Boolean).join(' · ');
+}
+
 /** Nothing could be read, as explore-economy-v3.html frame 5 draws it: say so, offer to try again, and point to the agencies' own figures. */
 function NoFigures() {
   return (
@@ -579,7 +595,7 @@ export function EconomyFigure({ read, id, today }: { read: EconomyRead; id: stri
   const indicator = indicators.find((i) => i.id === id);
   const question = read.questions.find((q) => q.indicators.some((i) => i.id === id));
   return (
-    <div className="mx-auto min-w-0 max-w-2xl space-y-[12px] pb-24 xl:pb-6">
+    <div data-follows-text className="mx-auto min-w-0 max-w-2xl space-y-[12px] pb-24 xl:pb-6">
       <PageHeader title={figureName(id) ?? ECONOMY_TITLE} sub={figureName(id) ? ECONOMY_TITLE : undefined} backFallback="/economy" />
       {!indicator || (read.empty && !readable(indicator))
         ? <NoFigures />

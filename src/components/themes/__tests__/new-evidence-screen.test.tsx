@@ -5,12 +5,13 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import NewEvidenceError from '@/app/themes/new-evidence/error';
 import { NewEvidence } from '@/components/themes/NewEvidence';
-import { industriesOf } from '@/components/themes/evidence-industries';
+import { industriesOf, readEvidenceIndustries } from '@/components/themes/evidence-industries';
 import type { ThemeCompany } from '@/lib/world-radar';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, back: () => {} }), usePathname: () => '/themes/new-evidence', useSearchParams: () => new URLSearchParams() }));
+const { refresh, database } = vi.hoisted(() => ({ refresh: vi.fn(), database: { now: null as unknown } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, back: () => {}, refresh }), usePathname: () => '/themes/new-evidence', useSearchParams: () => new URLSearchParams() }));
 vi.mock('next/link', () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
-vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => null }));
+vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => database.now }));
 
 const company = (symbol: string, name: string, theme: string, over: Partial<ThemeCompany> = {}): ThemeCompany => ({
   symbol, name, theme, nodes: [], sizeBucket: 'mid', exposure: 'direct', whyItMatters: '', evidence: 0, evidenceSummary: `${name} said so.`,
@@ -36,7 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function draw(today: string, industries: Record<string, string> | null = {}) {
+async function draw(today: string, industries: Record<string, string> | 'none' | null = {}) {
   await act(async () => void render(<NewEvidence today={today} industries={Promise.resolve(industries)} companies={COMPANIES} />));
 }
 const region = (name: string) => within(screen.getByRole('region', { name }));
@@ -46,7 +47,9 @@ it('counts each company once and says what came out on which day', async () => {
   await draw('2026-12-03');
   expect(screen.getByText('Seven days to Thu 3 Dec 2026')).toBeTruthy();
   expect(['New', 'To check'].map((label) => screen.getAllByText(label)[0]!.parentElement!.textContent)).toEqual(['3 New', '2 To check']);
-  expect(screen.getByRole('button', { name: '1 Question' })).toBeTruthy();
+  // Only the count that opens something carries an arrow.
+  expect(screen.getByRole('button', { name: '1 Question' }).querySelector('svg')).toBeTruthy();
+  for (const label of ['New', 'To check']) expect(screen.getAllByText(label)[0]!.parentElement!.querySelector('svg')).toBeNull();
 
   const days = region('Day by day').getAllByRole('listitem');
   expect(days.map((day) => day.textContent!.slice(0, 5))).toEqual(['Fri27', 'Sat28', 'Sun29', 'Mon30', 'Tue1N', 'Wed2X', 'Thu3N']);
@@ -132,10 +135,54 @@ it('says a quiet week is quiet, and which sources turn a year old next', async (
   expect(screen.queryByRole('region', { name: 'What came out' })).toBeNull();
 });
 
-it('takes an industry only from a code read lately', () => {
+it('asks for the industries again where it is, and draws them on the same tab once they are in', async () => {
+  const page = (industries: Record<string, string> | null) => <NewEvidence today="2026-12-03" industries={Promise.resolve(industries)} companies={COMPANIES} />;
+  let view!: ReturnType<typeof render>;
+  await act(async () => void (view = render(page(null))));
+  await act(async () => void fireEvent.click(screen.getByRole('radio', { name: 'By industry' })));
+  refresh.mockClear();
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  await act(async () => view.rerender(page({ XAAA: 'Software' })));
+  expect(screen.getByRole('region', { name: 'Software' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+it('says there are no industries where there is no database, with nothing to ask again', async () => {
+  await draw('2026-12-03', 'none');
+  await act(async () => void fireEvent.click(screen.getByRole('radio', { name: 'By industry' })));
+  expect(screen.getByText('Industries are not connected on this site.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+it('tells no database from a read that failed', async () => {
+  database.now = null;
+  expect(await readEvidenceIndustries(['XAAA'])).toBe('none');
+  const answer = (result: unknown) => ({ from: () => ({ select: () => ({ eq: () => ({ limit: async () => result }) }) }) });
+  database.now = answer({ data: null, error: { message: 'down' } });
+  expect(await readEvidenceIndustries(['XAAA'])).toBeNull();
+  database.now = answer({ data: [], error: null });
+  expect(await readEvidenceIndustries(['XAAA'])).toEqual({});
+  database.now = null;
+});
+
+it('takes an industry only from a code read lately, and says why a company with a code has none', () => {
   const row = (symbol: string, sic: unknown, read_at = '2026-12-20T00:00:00Z') => ({ symbol, value: { sic }, read_at });
   const rows = [row('XAAA', '7372'), row('XBBB', '4911', '2026-11-01T00:00:00Z'), row('XCCC', '6770'), row('XDDD', undefined), row('XZZZ', '7372')];
-  expect(industriesOf(rows, ['XAAA', 'XBBB', 'XCCC', 'XDDD'], new Date('2026-12-31T01:00:00Z'))).toEqual({ XAAA: 'Software' });
+  expect(industriesOf(rows, ['XAAA', 'XBBB', 'XCCC', 'XDDD'], new Date('2026-12-31T01:00:00Z'))).toEqual({
+    XAAA: 'Software', XBBB: 'Industry last read over 35 days ago', XCCC: "In none of Lyra's industry groups",
+  });
+});
+
+it('keeps an old code, a code in no group and no code apart, after the industries', async () => {
+  await draw('2026-12-03', { XAAA: 'Software', XBBB: 'Industry last read over 35 days ago', XCCC: "In none of Lyra's industry groups" });
+  await act(async () => void fireEvent.click(screen.getByRole('radio', { name: 'By industry' })));
+  const card = region('New, or with a question');
+  expect(card.getAllByRole('heading', { level: 3 }).map((name) => name.textContent)).toEqual([
+    'Software', "In none of Lyra's industry groups", 'Industry last read over 35 days ago', 'No industry on file',
+  ]);
+  expect(within(card.getByRole('region', { name: 'No industry on file' })).getAllByRole('button')).toHaveLength(1);
 });
 
 it('offers another try and the themes when the page did not load', () => {

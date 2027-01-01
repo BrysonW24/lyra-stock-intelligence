@@ -18,6 +18,7 @@ import { tradingCurrency } from '@/lib/fx';
 import type { DashboardData, PortfolioHolding, SignalRow } from '@/types/scanner';
 import type { MarketContextSnapshot } from '@/lib/market-context';
 import { dayMove } from '@/lib/day-move';
+import { bookDayFigures } from '@/lib/ai/answer-pictures';
 import { moveSide } from '@/lib/updates/flat-band';
 import { SAMPLE_MACRO_LINE, catalystListLines, scanBasisLine, screenLine } from '@/lib/ai/scan-basis';
 import { dataSourceWords } from '@/lib/data-source-words';
@@ -380,8 +381,52 @@ function soloMarketLines(close: CloseSetups | null): string[] {
   ];
 }
 
+/**
+ * What moved the reader's own portfolio over its latest session, for a question about how it went: the whole move, then
+ * each holding's part of it in money with that holding's own price move. The figures are the ones Ask draws as bars
+ * under the same answer (`bookPicture`) and Portfolio draws in "What moved your day", so the words cannot give another.
+ * Null when there is no account's book to read.
+ */
+export function bookDayLines(...read: Parameters<typeof bookDayFigures>): string | null {
+  const day = bookDayFigures(...read);
+  if (!day) return null;
+  if (day === 'unread') return "YOUR PORTFOLIO'S DAY: no day's move was read for any holding, so there is no figure for the day. Say so plainly, and never call it a flat or unchanged day.";
+  return [
+    'YOUR PORTFOLIO\'S DAY (worked out by code over each holding\'s latest session: the same figures as "What moved your day" on Portfolio and as the bars drawn under your answer. Give them as they are, and add none up yourself):',
+    `- The whole portfolio: ${day.whole}${day.wholeMoney ? ` (${day.wholeMoney})` : ''}.`,
+    ...day.parts.map(({ symbol, money, price }) => `- ${symbol}: ${money} of that${price ? `, its price ${price}` : ''}.`),
+    ...(day.rest ? [`- ${day.rest.count} other ${day.rest.count === 1 ? 'holding' : 'holdings'}: ${day.rest.money} together.`] : []),
+    ...(day.leftOut.length ? [`- No move to count for ${day.leftOut.join(', ')}: left out of these figures, and never unmoved.`] : []),
+    'Lyra does not know why a price moved. Say which holdings moved the portfolio and by how much, and never give a cause.',
+  ].join('\n');
+}
+
 const signalLine = (s: SignalRow, first = '') =>
   `- ${s.symbol}: ${first}${comparedPhrase(s)}, RSI ${s.rsi.toFixed(1)} (${rsiBandWord(s.rsi).text}), MACD ${s.macdState}, vol ${formatVolumeRatio(s.volumeRatio)}, ${plainStatus(s.status)}`;
+
+/** How many late names are written out by name. The count is always the whole number. */
+const LATE_NAMED = 12;
+
+/**
+ * The companies with no new price while the rest of the scan has one, with the day of the last price Lyra holds.
+ * Each is still scanned. TOP SIGNALS and STRONG SETUPS leave them out, as Radar and Updates do, so this block is
+ * where Ask learns of them, and of one that was a strong setup at its last price.
+ */
+function latePriceLines(data: Pick<DashboardData, 'late' | 'latestRun' | 'signals'>): string[] {
+  const late = data.late ?? [];
+  if (late.length === 0) return [];
+  const of = data.latestRun?.late?.of;
+  const named = late.slice(0, LATE_NAMED).map(({ symbol, priceDay }) => `${symbol} (${priceDay ? `last price ${sessionLabel(priceDay)}` : 'day of its last price not known'})`);
+  const more = late.length > LATE_NAMED ? `, and ${late.length - LATE_NAMED} more` : '';
+  const strong = strongSetups(data.signals.filter((s) => s.late), (s) => s.status).map((s) => s.symbol);
+  return [
+    `LATE PRICES (${late.length}${of ? ` of the ${of} US names the hourly scan covers` : ''} ${late.length === 1 ? 'has' : 'have'} no new price while the rest do): ${named.join(', ')}${more}.`,
+    'Lyra still scans each late name: never say it does not.',
+    "A late name's score is from that older price, so it is left out of TOP SIGNALS, of STRONG SETUPS and of every ranking until a new price arrives, as it is on Radar and Updates.",
+    'Asked about a late name, give its score with the day of its last price.',
+    ...(strong.length ? [`${strong.join(', ')} ${strong.length === 1 ? 'was a strong setup' : 'were strong setups'} at that last price: asked why ${strong.length === 1 ? 'it is' : 'they are'} not in the list, say there is no new price to judge ${strong.length === 1 ? 'it' : 'them'} by.`] : []),
+  ];
+}
 
 /** Only the named, non-sample row's finished close with its own verified exchange day and known listing currency. */
 function namedPublicClose(s: SignalRow, now: Date): string | null {
@@ -429,6 +474,7 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
       const currentDay = verified && day && knownDay(day, now.getTime()) && day === lastFinishedSession(s.symbol, now);
       const details = [
         signalLine(s, holding ? `the reader holds it, ${holdingFigures(holding, cardOwnsBook)}, ` : ''),
+        s.late ? 'It has no new price while the rest of the scan does, so this score is from an older price: say so with the score' : null,
         company && company.toUpperCase() !== s.symbol ? `${s.symbol} is ${company}` : null,
         currentDay ? `Score bars through ${day}` : null,
         close,
@@ -570,7 +616,8 @@ export function buildGrounding(
   const day = soloMode ? null : scanDayLine(data);
   if (day) lines.push(day);
 
-  const topSignals = [...data.signals].sort(byScoreDesc).slice(0, 8);
+  // A name with no new price is in no ranking: its score is from an older one (LATE PRICES below names it).
+  const topSignals = data.signals.filter((s) => !s.late).sort(byScoreDesc).slice(0, 8);
   // What Lyra wants, from the same constants the scorecard uses, so the answer to "what RSI do you want?" and the
   // page under it cannot disagree. Each RSI below is printed to one decimal with whether it is inside the band.
   lines.push(
@@ -581,6 +628,13 @@ export function buildGrounding(
     lines.push(signalLine(s));
   }
   lines.push(...askedNameLines(data.signals, asked, soloMode, data.mode === 'supabase' && !soloMode ? data.portfolio : [], cardOwnsBook, now, data.mode !== 'demo' && !data.unavailable));
+
+  // The count alone: a model that counted them itself, from the eight names above, got it wrong (27 December 2026).
+  // A name with no new price is in no band on Updates, so it is not counted here either.
+  const watchlistSetups = closeSetups ? closeSetups.watchlist : data.signals.filter((s) => s.status === 'watchlist_setup' && !s.late).length;
+  if (watchlistSetups !== undefined) {
+    lines.push(`WATCHLIST SETUPS: ${watchlistSetups} on the scan${closeSetups ? ` at the close of the US session of ${sessionLabel(closeSetups.session)}` : ''}. This is the engine's name for a setup short of strong, not the reader's own watchlist. Never count them yourself.`);
+  }
 
   // Every name the engine calls a strong setup - the same list and count the Updates page shows. The
   // prime list below is a stricter subset; "which names are strong" is answered from THIS list.
@@ -594,13 +648,16 @@ export function buildGrounding(
         : `STRONG SETUPS: none on the scan right now. (None at the close of the US session of ${day}, the same as Updates.)`,
     );
   } else {
-    const strong = strongSetups(data.signals, (s) => s.status).sort(byScoreDesc);
+    // Updates counts only names on the session most names share, so a name with no new price is in neither list.
+    const strong = strongSetups(data.signals.filter((s) => !s.late), (s) => s.status).sort(byScoreDesc);
     lines.push(
       strong.length > 0
         ? `STRONG SETUPS (${strong.length}, every name the engine calls a strong setup - the same count Updates shows): ${strong.map((s) => `${s.symbol} ${isKnown(s.score) ? `score ${scoreText(s.score)}` : 'no score yet'}`).join(', ')}`
         : 'STRONG SETUPS: none on the scan right now.',
     );
   }
+
+  lines.push(...latePriceLines(data));
 
   // Whether a name is covered is answered from this, never from what fell outside the top eight.
   lines.push(...coveredNameLines(data, { closed: closeSetups?.covered, device: deviceNames, asked, typed }));
@@ -639,7 +696,8 @@ export function buildGrounding(
   // Flagship signals are first-class to the AI: the same lifecycle + backing + value-chain the
   // /small-caps surface shows, grounded off the live scanner scores, plus the cross-signal
   // convergence intelligence (where multiple independent signals line up right now).
-  const momentumBySymbol = knownScores(data.signals);
+  // A name with no new price lends neither list its score: both rank, and its score is from an older price.
+  const momentumBySymbol = knownScores(data.signals.filter((s) => !s.late));
   const emergence = shortlist ? buildEmergenceGrounding(momentumBySymbol, fundMoves, fundStatus) : '';
   if (emergence) lines.push(emergence);
   const convergence = buildConvergenceGrounding(momentumBySymbol, now.getTime(), fundMoves, fundStatus);
