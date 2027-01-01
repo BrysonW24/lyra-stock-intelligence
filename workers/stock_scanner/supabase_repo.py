@@ -960,7 +960,8 @@ class SupabaseRepository:
     def first_close_at_or_after(self, symbol: str, timeframe: str, start: datetime) -> float | None:
         """Close of the earliest stored candle at/after `start` - the period-start baseline
         the review job measures from. Same stored-candle source the scores used, so every
-        published performance number is reproducible. None when no candle covers the window."""
+        published performance number is reproducible. None when the first days of the period
+        (PERIOD_START_WITHIN) have no candle: a later price is not what the name began the period at."""
         if not self.client:
             return None
         result = (
@@ -969,6 +970,7 @@ class SupabaseRepository:
             .eq("symbol", symbol)
             .eq("timeframe", timeframe)
             .gte("candle_time", start.isoformat())
+            .lte("candle_time", (start + PERIOD_START_WITHIN).isoformat())
             .order("candle_time", desc=False)
             .limit(1)
             .execute()
