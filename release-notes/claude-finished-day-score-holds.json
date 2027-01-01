@@ -1,0 +1,8 @@
+{
+  "title": "A finished day keeps its score",
+  "highlights": [
+    "Once Lyra has saved a day's scores, each stock keeps that score on every screen, even if Yahoo Finance changes that day's figures later.",
+    "A stock that closes at the same price two days running no longer gets points for rising."
+  ],
+  "bump": "patch"
+}

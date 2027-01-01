@@ -76,7 +76,7 @@ export function SetupScorecard({ signal, solo = false }: { signal: SignalRow; so
         score={signal.score}
         parts={factors.map((factor) => {
           const observed = reading(signal, factor.key, factor.pct, solo);
-          return { label: factor.label, value: factor.pct, points: `${factor.value}/${factor.max}`, metric: observed.metric, band: observed.band };
+          return { label: factor.label, value: factor.pct, points: factor.value === null ? '-' : `${factor.value}/${factor.max}`, metric: observed.metric, band: observed.band };
         })}
       />
 

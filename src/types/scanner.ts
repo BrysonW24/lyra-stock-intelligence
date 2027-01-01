@@ -67,6 +67,8 @@ export interface SignalRow {
   lifecycleState: LifecycleState;
   signalType: string;
   scoreBreakdown: ScoreBreakdown;
+  /** This day's score or the one before was saved, and its figures no longer give it: the saved score stands, with no parts. */
+  savedScoreDiffers?: boolean;
   /** Created only for adjacent sessions scored together in the same daily calculation. Never join stored scores. */
   dailyComparison?: {
     symbol: string; from: string; to: string; before: ScoreBreakdown;

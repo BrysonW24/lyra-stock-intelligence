@@ -23,6 +23,8 @@ import type {
 import { computeLyraScore, SCORE_RULES, SCORE_RULES_VERSION, scoreRules, type ScoreInputs } from '@/lib/score-model';
 import { chartAddress } from '@/lib/market/chart-address';
 import { answersForAnotherCompany } from '@/lib/market/same-company';
+import { savedScores, SHARED_DAYS, type SavedScores } from '@/lib/market/saved-scores';
+import { settledChange, settledPrice } from '@/lib/market/settled-price';
 import { isRetired } from '@/lib/retired-symbols';
 import { macdStateOf, plainReadOf, trendStateOf } from '@/lib/engine-read';
 import { STRONG_SCORE, WATCH_SCORE } from '@/lib/score-bands';
@@ -266,10 +268,10 @@ async function readOhlcv(symbol: string, caching: Pick<RequestInit, 'cache'> & {
       // day. Kept as two, the day's move was measured from itself and read 0.0%.
       const again = sameDay(time.at(-1), stamp, zone);
       const at = again ? time.length - 1 : time.length;
-      close[at] = c;
+      close[at] = settledPrice(c);
       // One trade is not the whole day: the day keeps its widest range and its largest volume.
-      high[at] = again ? Math.max(high[at]!, h) : h;
-      low[at] = again ? Math.min(low[at]!, l) : l;
+      high[at] = settledPrice(again ? Math.max(high[at]!, h) : h);
+      low[at] = settledPrice(again ? Math.min(low[at]!, l) : l);
       volume[at] = again ? Math.max(volume[at]!, v ?? 0) : (v ?? 0);
       time[at] = stamp;
     }
@@ -365,13 +367,13 @@ function buildSnap(ohlcv: Ohlcv, rsi: number[], macdLine: number[], signal: numb
   return {
     close: close[i],
     rsi14: rsi[i],
-    rsiD1: rsi[i] - rsi[i - 1],
-    rsiD2: rsi[i] - rsi[i - 2],
+    rsiD1: settledChange(rsi[i] - rsi[i - 1]),
+    rsiD2: settledChange(rsi[i] - rsi[i - 2]),
     macd: macdLine[i],
     macdSignal: signal[i],
     hist: hist[i],
-    histD1: hist[i] - hist[i - 1],
-    histD2: hist[i] - hist[i - 2],
+    histD1: settledChange(hist[i] - hist[i - 1]),
+    histD2: settledChange(hist[i] - hist[i - 2]),
     volume: volume[i],
     sma20,
     sma50,
@@ -420,6 +422,18 @@ function scoreSnap(s: Snap, prev: Snap | null): ScoreBreakdown & { final: number
     trendScore: c.trendScore,
     volumeScore: c.volumeScore,
   };
+}
+
+const NO_PARTS: ScoreBreakdown = { rsiScore: null, macdScore: null, priceLocationScore: null, trendScore: null, volumeScore: null };
+
+/**
+ * A day's score as the screens show it: the saved one where the day was saved. When that is not what the day's figures
+ * give now, which part of it moved was not kept, so its parts are empty and never guessed.
+ */
+function shownScore(worked: ReturnType<typeof scoreSnap>, day: string | null, saved: SavedScores) {
+  const { final, ...parts } = worked;
+  const kept = day === null ? undefined : saved.get(day);
+  return kept === undefined || kept === final ? { final, parts, differs: false } : { final: kept, parts: NO_PARTS, differs: true };
 }
 
 /** The rules whose points differ between two bars, worked out by the same scorer as both scores. */
@@ -501,9 +515,10 @@ function summaryFor(s: Snap): SignalRow['summary'] {
 
 // Exported for the per-symbol refresh route (/api/signals/[symbol]) so an open
 // drawer can pull current engine numbers instead of the page-load snapshot.
-export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive'], asks?: ListAsks): Promise<Partial<SignalRow> | null> {
+// `worked` asks for the score as the day's figures give it now, for the job that saves it.
+export async function buildLiveSignal(symbol: string, receiveHistory?: DashboardPriceHistory['receive'], asks?: ListAsks, { worked = false }: { worked?: boolean } = {}): Promise<Partial<SignalRow> | null> {
   if (await isRetired(symbol)) return null;
-  const ohlcv = await fetchOhlcv(symbol, { asks });
+  const [ohlcv, saved] = await Promise.all([fetchOhlcv(symbol, { asks }), worked ? new Map<string, number>() : savedScores(symbol)]);
   if (!ohlcv) return null;
 
   const { close } = ohlcv;
@@ -545,21 +560,22 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
   const prevPrevSnap = buildSnap(ohlcv, rsi, macdLine, signal, hist, i - 2);
   if (!snap) return null;
 
-  const score = scoreSnap(snap, prevSnap);
-  const prevScore = prevSnap ? scoreSnap(prevSnap, prevPrevSnap) : null;
-  const prevPrevScore = prevPrevSnap ? scoreSnap(prevPrevSnap, null) : null;
+  const from = sessionDayOf(ohlcv, i - 1);
+  const to = sessionDayOf(ohlcv, i);
+  const score = shownScore(scoreSnap(snap, prevSnap), to, saved);
+  const prevScore = prevSnap ? shownScore(scoreSnap(prevSnap, prevPrevSnap), from, saved) : null;
+  const prevPrevScore = prevPrevSnap ? shownScore(scoreSnap(prevPrevSnap, null), sessionDayOf(ohlcv, i - 2), saved) : null;
+  const differs = score.differs || prevScore?.differs === true;
   // No previous bar to score: a first scan, so the change is null (never "+0"). The lifecycle still
   // reads it as no move, as before.
   const scoreDelta = prevScore ? score.final - prevScore.final : null;
-  const from = sessionDayOf(ohlcv, i - 1);
-  const to = sessionDayOf(ohlcv, i);
   const exchange = exchangeOf(symbol);
   // Two finished bars scored by this call only. Never mix a stored hourly scan or an older set of rules.
   const dailyComparison = prevSnap && prevScore && from && to && adjacentSessions(from, to, exchange)
     ? {
-        symbol, from, to, before: prevScore,
+        symbol, from, to, before: prevScore.parts,
         rules: { before: SCORE_RULES_VERSION, after: SCORE_RULES_VERSION },
-        moved: movedRules(snap, prevSnap, prevPrevSnap),
+        ...(differs ? {} : { moved: movedRules(snap, prevSnap, prevPrevSnap) }),
         readings: {
           rsi: prevSnap.rsi14, macdHistogram: prevSnap.hist, distanceFromLow: prevSnap.distFrom60Low,
           priceVsSma200: prevSnap.priceVsSma200, volumeRatio: prevSnap.volumeRatio,
@@ -586,13 +602,8 @@ export async function buildLiveSignal(symbol: string, receiveHistory?: Dashboard
     previousStatus: prevStatus,
     actionState: action,
     lifecycleState: lifecycleFor(status, prevStatus, scoreDelta ?? 0),
-    scoreBreakdown: {
-      rsiScore: score.rsiScore,
-      macdScore: score.macdScore,
-      priceLocationScore: score.priceLocationScore,
-      trendScore: score.trendScore,
-      volumeScore: score.volumeScore,
-    },
+    scoreBreakdown: score.parts,
+    savedScoreDiffers: differs,
     close: close[last],
     // NaN, not 0: this daily feed cannot measure an hourly change, and a placeholder 0
     // rendered as a measured flat hour ("+0.0%"). NaN renders '-' via the signed
@@ -767,7 +778,7 @@ export function newYorkDay(epochSeconds: number): string {
  * session before this one (sessionSkipped).
  */
 export async function buildLiveSession(symbol: string, nowMs: number = Date.now()): Promise<LiveSession | null> {
-  const ohlcv = await fetchOhlcv(symbol, { askAgain: true });
+  const [ohlcv, saved] = await Promise.all([fetchOhlcv(symbol, { askAgain: true }), savedScores(symbol)]);
   if (!ohlcv) return null;
 
   const { close, time } = ohlcv;
@@ -783,7 +794,7 @@ export async function buildLiveSession(symbol: string, nowMs: number = Date.now(
   const snapAt = (i: number) => buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
   const scoreAt = (i: number): number | null => {
     const snap = snapAt(i);
-    return snap ? scoreSnap(snap, snapAt(i - 1)).final : null;
+    return snap ? shownScore(scoreSnap(snap, snapAt(i - 1)), sessionDayOf(ohlcv, i), saved).final : null;
   };
   const now = snapAt(k);
   const before = snapAt(k - 1);
@@ -812,14 +823,17 @@ interface FinishedScore {
   close: number;
 }
 
-/** The engine's own score, unrounded, at each finished session of the last `days` calendar days, oldest first. */
-async function finishedScores(symbol: string, days: number, nowMs: number): Promise<FinishedScore[]> {
+/**
+ * The engine's own score, unrounded, at each finished session of the last `days` calendar days, oldest first. A day that
+ * was saved has its saved score, from as far back as `savedDays`.
+ */
+async function finishedScores(symbol: string, days: number, nowMs: number, savedDays = days): Promise<FinishedScore[]> {
   if (await isRetired(symbol)) return [];
-  const ohlcv = await fetchOhlcv(symbol);
-  return ohlcv ? scoresIn(ohlcv, days, nowMs) : [];
+  const [ohlcv, saved] = await Promise.all([fetchOhlcv(symbol), savedScores(symbol, savedDays)]);
+  return ohlcv ? scoresIn(ohlcv, days, nowMs, saved) : [];
 }
 
-function scoresIn(ohlcv: Ohlcv, days: number, nowMs: number): FinishedScore[] {
+function scoresIn(ohlcv: Ohlcv, days: number, nowMs: number, saved: SavedScores): FinishedScore[] {
   const { close } = ohlcv;
   const { rsi, macdLine, signal, hist } = indicatorsOf(close);
   const snapAt = (i: number) => buildSnap(ohlcv, rsi, macdLine, signal, hist, i);
@@ -833,7 +847,7 @@ function scoresIn(ohlcv: Ohlcv, days: number, nowMs: number): FinishedScore[] {
     const day = sessionDayOf(ohlcv, i);
     const snap = snapAt(i);
     if (!day || day < cutoff || !snap) break;
-    out.push({ day, final: scoreSnap(snap, snapAt(i - 1)).final, close: close[i]! });
+    out.push({ day, final: shownScore(scoreSnap(snap, snapAt(i - 1)), day, saved).final, close: close[i]! });
   }
   return out.reverse();
 }
@@ -876,7 +890,7 @@ export async function buildScoreLine(symbol: string, days: number, nowMs: number
   if (ohlcv && cutShort(ohlcv)) ohlcv = await readOhlcv(symbol, { cache: 'no-store' }, YAHOO_TIMEOUT_MS, 1);
   if (!ohlcv || cutShort(ohlcv)) return null;
   // A name too new for a score today has none on its past days either.
-  const scores = ohlcv.close.length < CLOSES_TO_SCORE ? [] : scoresIn(ohlcv, days, nowMs);
+  const scores = ohlcv.close.length < CLOSES_TO_SCORE ? [] : scoresIn(ohlcv, days, nowMs, await savedScores(symbol, days));
   return {
     days: scores.map(({ day, final, close }) => ({ day, score: Math.round(final), close })),
     since: sessionDayOf(ohlcv, 0),
@@ -895,7 +909,8 @@ export interface StrongDay {
  * before it is rounded, so a 74.6 shown as 75 is not strong here either, as on the name's row.
  */
 export async function buildStrongDays(symbol: string, days = 30, nowMs: number = Date.now()): Promise<StrongDay[]> {
-  return (await finishedScores(symbol, days, nowMs)).map(({ day, final }) => ({ day, strong: statusFor(final, null) === 'strong_setup' }));
+  // Asked for every name at once, so only the scores already read for the list are used.
+  return (await finishedScores(symbol, days, nowMs, SHARED_DAYS)).map(({ day, final }) => ({ day, strong: statusFor(final, null) === 'strong_setup' }));
 }
 
 /** One day the exchange traded: its finished close, or null when the source sent none for it. */

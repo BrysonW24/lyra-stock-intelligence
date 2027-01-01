@@ -10,7 +10,7 @@ import type { ScoreBreakdown, ScoreReadings, SignalRow } from '@/types/scanner';
  * prices. It takes the points the engine gave on both reads, and only answers when they add up to the change shown.
  */
 
-export type ScoreChangeRow = Pick<SignalRow, 'symbol' | 'score' | 'scoreDelta' | 'scoredOn' | 'scoredDay' | 'sample' | 'scoreBreakdown' | 'dailyComparison' | 'scanComparison'>
+export type ScoreChangeRow = Pick<SignalRow, 'symbol' | 'score' | 'scoreDelta' | 'scoredOn' | 'scoredDay' | 'sample' | 'scoreBreakdown' | 'dailyComparison' | 'scanComparison' | 'savedScoreDiffers'>
   & Partial<Pick<SignalRow, 'rsi' | 'macdHistogram' | 'distanceFromLow' | 'priceVsSma200' | 'volumeRatio'>>;
 
 export const FACTOR_NAMES: Record<keyof ScoreBreakdown, string> = {
@@ -121,6 +121,7 @@ export function scoreChanges(signal: ScoreChangeRow): ScoreChange | null {
 export function whyNotSplit(signal: ScoreChangeRow): string | null {
   if (signal.sample || !isKnown(signal.score)) return null;
   if (!isKnown(signal.scoreDelta)) return 'This is the first score, so there is no earlier one to compare it with.';
+  if (signal.savedScoreDiffers) return 'The score saved for one of these days no longer matches its figures, so this change is not split into points.';
   const pair = pairOf(signal);
   if (typeof pair === 'string') return pair;
   return bridge(signal, pair) ? null : 'The parts of the two scores give a different total from this change, so they are not shown.';

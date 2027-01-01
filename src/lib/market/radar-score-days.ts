@@ -64,7 +64,8 @@ const FRESH_MS = 15 * 60_000;
 
 /** One name for one session. A score made before a session its own exchange has since held is not that session's. */
 async function readName(symbol: string, day: string, now: Date): Promise<RadarScoreDay> {
-  const read = await buildLiveSignal(symbol).catch(() => null);
+  // As the day's figures give it now: asked plainly it would answer with the score already saved.
+  const read = await buildLiveSignal(symbol, undefined, undefined, { worked: true }).catch(() => null);
   const score = read?.score ?? null;
   const scoredDay = read?.scoredDay ?? null;
   const readAt = Date.parse(read?.lastUpdated ?? '');
