@@ -31,7 +31,8 @@ export function lastTradingDay(day: string, exchange: Exchange): string {
 /** The hour the exchange opens on its own clock, in minutes: 9:30am in New York, 10am in Sydney. */
 const OPENS: Record<Exchange, number> = { US: 9 * 60 + 30, ASX: 10 * 60 };
 
-function openingOf(day: string, exchange: Exchange): number {
+/** The moment the exchange opens on one of its trading days, in milliseconds. */
+export function openingOf(day: string, exchange: Exchange): number {
   const guess = Date.parse(`${day}T00:00:00Z`) + OPENS[exchange] * 60_000;
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: exchange === 'ASX' ? MARKET_DAY_ZONE.au : MARKET_DAY_ZONE.us, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(new Date(guess));
   const part = (type: string) => Number(parts.find((each) => each.type === type)?.value);

@@ -1,9 +1,0 @@
-{
-  "title": "Corrections can keep what was there before",
-  "highlights": [
-    "Lyra is ready to keep the shares, cost and day a holding had before you correct, close or remove it.",
-    "Once it is switched on, the history is in the download of your account, and it goes when you delete your account.",
-    "Changes made before then cannot be brought back."
-  ],
-  "bump": "patch"
-}

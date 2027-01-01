@@ -1,5 +1,0 @@
-{
-  "title": "The Economy page says where its figures came from",
-  "highlights": ["The line at the top of Economy now says how many figures came from the RBA or ABS, how many are ABS figures through the RBA, and how many could not be read."],
-  "bump": "patch"
-}

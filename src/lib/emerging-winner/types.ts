@@ -185,9 +185,10 @@ export interface EmergingWinnerQueue {
    * a run; `unfinished` = none of the recent runs has a complete result (the newest started at `runAt`).
    * A run with no rows is never read as "ranked nobody": it looks the same as one just started or one
    * that died, so it counts as unfinished. /emerging-winners says which; the Model Lab reads the
-   * illustrative set on its own.
+   * illustrative set on its own. `stopped` = the model failed its test on live picks (the day is `on`), so it lists
+   * nobody until the owner decides.
    */
-  empty?: { reason: 'no_run' } | { reason: 'unfinished'; runAt: string };
+  empty?: { reason: 'no_run' } | { reason: 'unfinished'; runAt: string } | { reason: 'stopped'; on: string };
   /** Live mode only: a newer run (started `runAt`) had no complete result, so this queue is the finished run before it. */
   passedOver?: { runAt: string };
   /**

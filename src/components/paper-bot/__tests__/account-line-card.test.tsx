@@ -56,6 +56,7 @@ describe('the account over time', () => {
     expect(screen.getByRole('button', { name: 'Sold · 25 Nov 2026, 10 AMD at US$210.00' })).toBeTruthy();
     expect(words(screen.getByRole('list', { name: 'The lines in the chart' }))).toBe('Your account+US$1,240.00What you started withUS$100,000');
     expect(words(container)).toContain('Daily closes: Yahoo Finance.');
+    expect(words(container)).toContain('Dividends are not counted.');
   });
 
   it('covers a week or a month from the switch, and closes an open mark', async () => {
@@ -139,7 +140,7 @@ describe('the open positions', () => {
     const { container } = render(panel());
     await waitFor(() => expect(container.querySelector('[data-open-holding="NVDA"] svg')).toBeTruthy());
     const list = screen.getByRole('region', { name: 'Open positions' });
-    expect(words(list)).toContain('Since each fill, before fees. The dashed line is your fill price.');
+    expect(words(list)).toContain('Since each fill, before dividends and fees. The dashed line is your fill price.');
     expect(words(within(list).getByRole('button', { name: /^NVDA/ }))).toContain('+3.1%');
     fireEvent.click(within(list).getByRole('button', { name: /^NVDA/ }));
     const sheet = words(screen.getByRole('dialog', { name: 'NVDA' }));
@@ -159,7 +160,7 @@ describe('the open positions', () => {
     expect(words(tile())).toContain('+3.1%');
     expect(words(screen.getByRole('region', { name: 'Open positions' }))).toContain('The dashed line is your fill price.');
     // The outline is laid out with the keys' own words, which nobody is read.
-    expect(words(container.querySelector('[data-keys-outline]'))).toContain('What you started withUS$100,000Daily closes: Yahoo Finance.');
+    expect(words(container.querySelector('[data-keys-outline]'))).toContain('What you started withUS$100,000Daily closes: Yahoo Finance. Dividends are not counted.');
     expect(screen.queryByRole('list', { name: 'The lines in the chart' })).toBeNull();
     give(Response.json(reply));
     await chart();

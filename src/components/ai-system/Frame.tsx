@@ -14,7 +14,7 @@ export async function Frame({ title, sub, backHref, beside, narrow = false, foot
   const data = await getDashboardData();
   return (
     <AppShell data={data} publicPage>
-      <div className={`mx-auto flex flex-col gap-[12px] pb-28 xl:pb-6 ${narrow ? 'max-w-xl' : 'max-w-[1032px]'}`}>
+      <div data-follows-text className={`mx-auto flex flex-col gap-[12px] pb-28 xl:pb-6 ${narrow ? 'max-w-xl' : 'max-w-[1032px]'}`}>
         <div className="flex flex-wrap items-center justify-between gap-x-[24px] gap-y-[8px]">
           <PageHeader title={title} sub={sub} backHref={backHref} />
           {beside}

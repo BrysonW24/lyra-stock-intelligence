@@ -20,7 +20,7 @@ function Name({ move }: { move: InstrumentMove }) {
         {move.trading ? <span className="ml-1.5 text-xs uppercase tracking-wide text-ink-3">live</span> : null}
       </span>
       <span className="text-right text-xs text-ink-3">{dayLabel(move.session)}</span>
-      <span className={`w-14 text-right tabular-nums ${tone}`}>{formatChange(move.change1d, move.unit)}</span>
+      <span className={`min-w-14 text-right tabular-nums ${tone}`}>{formatChange(move.change1d, move.unit)}</span>
     </li>
   );
 }

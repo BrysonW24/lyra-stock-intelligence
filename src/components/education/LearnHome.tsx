@@ -48,7 +48,7 @@ function TrackTiles({ progress }: { progress: LearnProgress | null }) {
   return (
     <section aria-label="Tracks" className={CARD}>
       <h2 className={TITLE}>Tracks</h2>
-      <ul className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px] pt-[4px]">
+      <ul data-stack className="grid grid-cols-2 gap-[8px] px-[16px] pb-[12px] pt-[4px]">
         {TRACKS.map((track) => {
           const done = progress ? doneInTrack(progress, track) : 0;
           const all = track.lessons.length;

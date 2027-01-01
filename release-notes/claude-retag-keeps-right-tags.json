@@ -1,5 +1,0 @@
-{
-  "title": "Company tags on news are kept when two stories share a headline",
-  "highlights": ["The one-off clean-up of company tags on news keeps a tag when either of two stories with the same headline names the company."],
-  "bump": "patch"
-}

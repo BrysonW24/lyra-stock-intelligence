@@ -29,8 +29,9 @@ import { getPaperAccountSummary as getInMemorySummary, emptyPaperAccountSummary,
 import { buyBecame, buyDay, exchangeDay, heldInLaterShares, soldBuyBecame, type SavedBuy, type SplitsOf } from './trade-splits';
 import { planPracticeSale, pricePracticeSale } from './practice-fifo';
 import { readTradeSplits } from './trade-splits-read';
-import { orderDays } from './order-rules';
-import { SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
+import { nextOpen, orderDays } from './order-rules';
+import { OPEN_TICKET, placedOf, type PlacedBuy } from './placed-buy';
+import { aboutAtOpen, SELL_KINDS, setAsideFor, usesStop, type SellKind, type WaitingLine } from './waiting-orders';
 import type { OrderIntent } from './types';
 import type { PaperFill } from './paper-bot';
 
@@ -932,32 +933,45 @@ interface OrderLine {
 /** One line of paper_orders for a limit buy, waiting or over. */
 export interface LimitRow extends OrderLine {
   sells: null;
+  opens?: undefined;
   limit_price: number;
 }
 /** One for a sale that waits, or did: the prices it uses are there, and the other is not. */
 export interface SaleRow extends OrderLine {
   sells: SellKind;
+  opens?: undefined;
   limit_price: number | null;
   stop_price: number | null;
 }
-export type OrderRow = LimitRow | SaleRow;
-export const ORDER_COLUMNS = 'id, symbol, side, order_type, quantity, limit_price, stop_price, status, reason_code, filled_at, created_at';
+/** One for a buy that waits for the open, or did, with what was kept when it was made. Null: that could not be read, so it is not bought. */
+export interface OpenRow extends OrderLine {
+  sells: null;
+  opens: true;
+  limit_price: null;
+  placed: PlacedBuy | null;
+}
+export type OrderRow = LimitRow | SaleRow | OpenRow;
+/** Every column: naming `placed` would fail each read of an order until migration 178 is applied. */
+export const ORDER_COLUMNS = '*';
+/** Whether a saved line is an order a person placed. Any other market line is a record beside a trade. */
+export const isOrder = (line: { order_type: string; reason_code: string | null }): boolean => (SELL_KINDS as readonly string[]).includes(line.order_type) || line.reason_code === OPEN_TICKET;
 
 /** A saved line as this app writes one. */
 export function orderRowOf(saved: unknown): OrderRow {
-  const { side, order_type, limit_price, stop_price, ...line } = saved as Omit<OrderLine, 'quantity'> & { quantity: number | string; side: string; order_type: SellKind; limit_price: number | string | null; stop_price: number | string | null };
+  const { side, order_type, limit_price, stop_price, placed, ...line } = saved as Omit<OrderLine, 'quantity'> & { quantity: number | string; side: string; order_type: SellKind; limit_price: number | string | null; stop_price: number | string | null; placed?: unknown };
   const row = { ...line, quantity: Number(line.quantity) };
+  if (line.reason_code === OPEN_TICKET) return { ...row, sells: null, opens: true, limit_price: null, placed: placedOf(placed) };
   const price = (value: number | string | null) => (value === null || value === undefined ? null : Number(value));
   return side === 'sell' ? { ...row, sells: order_type, limit_price: price(limit_price), stop_price: usesStop(order_type) ? price(stop_price) : null } : { ...row, sells: null, limit_price: Number(limit_price) };
 }
 
-/** The orders still waiting, oldest first: a limit buy's type is one of the three as well, and a market line never waits. Null when they could not be read, which is never "there are none". */
+/** The orders still waiting, oldest first. Null when they could not be read, which is never "there are none". */
 export async function readWaiting(supabase: ServerClient, accountId: string): Promise<OrderRow[] | null> {
   const { data, error } = await supabase.from('paper_orders').select(ORDER_COLUMNS).eq('paper_account_id', accountId).eq('status', 'open').order('created_at', { ascending: true });
-  return error ? null : (data ?? []).filter((row) => (SELL_KINDS as readonly string[]).includes(row.order_type)).map(orderRowOf);
+  return error ? null : (data ?? []).filter(isOrder).map(orderRowOf);
 }
 
-function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates): Pick<PaperAccountSummary, 'waiting' | 'setAside'> {
+function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates, companyOf: (symbol: string) => string | undefined): Pick<PaperAccountSummary, 'waiting' | 'setAside'> {
   if (rows.length === 0) return {};
   const waiting = rows.map((row): WaitingLine => {
     const own = tradingCurrency(row.symbol);
@@ -965,7 +979,11 @@ function waitingLines(rows: OrderRow[], currency: string, rates: PaperRates): Pi
     // A sale keeps no cash back: what it sells is in the shares already.
     if (row.sells) return { ...line, sells: row.sells, ...(row.stop_price === null ? {} : { stop: row.stop_price }), setAside: 0 };
     const perUnit = rates.perUnit(row.symbol);
-    return { ...line, setAside: perUnit === null ? null : setAsideFor(row.quantity, row.limit_price, { perUnit, changes: changesMoney(own, currency) === true }) };
+    const price = row.opens ? row.placed && aboutAtOpen(row.placed.price) : row.limit_price;
+    const setAside = perUnit === null || price === null ? null : setAsideFor(row.quantity, price, { perUnit, changes: changesMoney(own, currency) === true });
+    if (!row.opens) return { ...line, setAside };
+    const company = companyOf(row.symbol);
+    return { ...line, opens: nextOpen(row.symbol, row.created_at, new Date()), ...(company ? { company } : {}), setAside };
   });
   return { waiting, setAside: round2(waiting.reduce((sum, order) => sum + (order.setAside ?? 0), 0)) };
 }
@@ -1056,7 +1074,7 @@ export async function readPersistedSummary(
     rates,
     currency,
   }), data);
-  return { ...summary, ...waitingLines(waitingRows, currency, rates) };
+  return { ...summary, ...waitingLines(waitingRows, currency, rates, (symbol) => signalOf(symbol)?.companyName) };
 }
 
 /**

@@ -5,6 +5,7 @@ import { CURRENCY_SETUP_HREF } from '@/components/CurrencyNotSet';
 import { Action, KeyValueLine, KeyValueRow, ListCard, Notice, ReasonTags, TextAction, TickerRow } from '@/components/ScreenKit';
 import { DoneLine, Segmented, Sheet, TextField } from '@/components/ScreenKitForms';
 import { levelOf, levelWrong, moreCouldFix, type LevelSide } from '@/components/practice/level';
+import { BuysAtOpen, Waits } from '@/components/practice/OpenBuy';
 import { PinnedFoot } from '@/components/practice/PinnedFoot';
 import type { TryAsked } from '@/components/practice/PretendTradeHost';
 import { NOTES_ADDRESS, ReasonAfterBuy, ReasonQuestions, ReasonRow, type ReasonSent, type ReasonState } from '@/components/practice/ReasonQuestions';
@@ -16,6 +17,7 @@ import type { DollarLine } from '@/lib/trading/paper-dollar';
 import { NO_ANSWERS, givenOf, reasonGiven, sameReason, type KeptReason, type ReasonDraft, type ReasonGiven } from '@/lib/trading/paper-reasons';
 import { PAPER_BOT_MAX_SHARES } from '@/lib/trading/paper-bot-link';
 import { quoteChange } from '@/lib/quote-change';
+import type { WaitsForOpen } from '@/lib/trading/open-buys';
 import type { PaperTryChecks, PaperTryFill, PaperTryNoOffer, PaperTryOffer, PaperTrySize } from '@/lib/trading/paper-try';
 
 /**
@@ -55,7 +57,9 @@ type Step =
   | { at: 'stopped'; said: Said; signIn?: boolean; needsCurrency?: boolean; wait?: boolean }
   | { at: 'ready'; offer: PaperTryOffer }
   /** `checks` left out: it was bought before the sheet was opened again. */
-  | { at: 'done'; shares: number; symbol: string; checks?: PaperTryChecks | null };
+  | { at: 'done'; shares: number; symbol: string; checks?: PaperTryChecks | null }
+  /** It waits for the market to open. `about` left out: it was placed before the sheet was opened again. */
+  | { at: 'waits'; waits: WaitsForOpen; shares: number; symbol: string; company?: string; about?: string; reasonKept?: boolean };
 
 export type Refused = Partial<PaperTryNoOffer> & { ok: false; signIn?: boolean };
 
@@ -92,8 +96,9 @@ export async function post<T>(body: unknown, address = ADDRESS): Promise<{ statu
  * What became of a buy whose end the reader was not told. Ask once it can no longer be on its way (`untilSettled`).
  * "not yours" is kept all the same: the reader who made it may only be signed out for now.
  */
-export async function whatBecameOf(sent: SentBuy): Promise<{ end: 'bought' | 'nothing' | 'not yours' } | { end: 'not known'; signIn?: boolean; said: Said }> {
-  const reply = await post<{ ok: true; bought: boolean }>({ action: 'bought', id: sent.id, symbol: sent.symbol, quantity: sent.quantity, token: sent.token });
+export async function whatBecameOf(sent: SentBuy): Promise<{ end: 'bought' | 'nothing' | 'not yours' } | { end: 'waits'; waits: WaitsForOpen } | { end: 'not known'; signIn?: boolean; said: Said }> {
+  const reply = await post<{ ok: true; bought: boolean; waits?: WaitsForOpen }>({ action: 'bought', id: sent.id, symbol: sent.symbol, quantity: sent.quantity, token: sent.token });
+  if (reply?.answer.ok && reply.answer.waits) return { end: 'waits', waits: reply.answer.waits };
   if (reply?.answer.ok) return { end: reply.answer.bought ? 'bought' : 'nothing' };
   const refused = reply?.answer as (Refused & { notYours?: boolean }) | undefined;
   if (refused?.notYours) return { end: 'not yours' };
@@ -151,6 +156,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
     if (turn !== asked.current) return false;
     if (became.end === 'not known') setStep({ at: 'stopped', signIn: became.signIn, said: became.said });
     else if (became.end !== 'not yours') forgetBuy(sent.symbol);
+    if (became.end === 'waits') setStep({ at: 'waits', waits: became.waits, shares: sent.quantity, symbol: sent.symbol });
     if (became.end === 'bought') setStep({ at: 'done', shares: sent.quantity, symbol: sent.symbol });
     return became.end === 'nothing' || became.end === 'not yours';
   }, []);
@@ -187,7 +193,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
 
   // The button that was pressed has gone, so a keyboard and a screen reader go to what took its place.
   useEffect(() => {
-    if (step.at === 'done') done.current?.focus();
+    if (step.at === 'done' || step.at === 'waits') done.current?.focus();
   }, [step.at]);
 
   /** Nothing is changed while it is buying, nor once it may have bought: a new check would offer to buy again. */
@@ -225,22 +231,26 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
     const perUnit = offer.rate?.rate ?? 1;
     const { id, symbol: name } = offer;
     const order = { id, symbol: name, quantity: size.shares, token: size.token };
+    const stopWords = stopPrice ? moneyNamed(stopPrice, offer.currency) : null;
+    const given = offer.reasonDays ? reasonGiven(reason, stopWords !== null) : null;
     const answer = post<Extract<PaperTryFill, { ok: true }>>({
       action: 'buy',
       ...order,
       upTo: size.amount === null ? size.costOwn : Math.max(size.costOwn, size.amount / perUnit),
       idea: { cameFrom, ...(stopPrice ? { stopPrice } : {}), ...(targetPrice ? { targetPrice } : {}) },
+      // There is no trade to keep it with until the market opens, so it waits with the buy.
+      ...(offer.opens && given ? { reason: given } : {}),
     });
     keepBuy({ ...order, settledAt: Date.now() + ANSWER_LIMIT_MS }, answer.then(saysHowItEnded));
-    const stopWords = stopPrice ? moneyNamed(stopPrice, offer.currency) : null;
-    const given = offer.reasonDays ? reasonGiven(reason, stopWords !== null) : null;
     const reply = await answer;
-    if (reply?.answer.ok && given) void keepReason({ orderId: id, given, stop: stopWords, from: offer.priceDay, days: offer.reasonDays ?? [] });
+    if (reply?.answer.ok && !reply.answer.waits && given) void keepReason({ orderId: id, given, stop: stopWords, from: offer.priceDay, days: offer.reasonDays ?? [] });
     // Closed before the answer: nobody saw it, so the sheet finds out when it is opened again.
     if (!here.current) return;
     if (reply?.answer.ok) {
       forgetBuy(name);
-      setStep({ at: 'done', shares: reply.answer.order.quantity, symbol: reply.answer.order.symbol, checks: reply.answer.checks });
+      const { waits } = reply.answer;
+      if (waits) setStep({ at: 'waits', waits, shares: reply.answer.order.quantity, symbol: name, company: offer.company, about: wholeMoneyNamed(size.cost, offer.account), reasonKept: given !== null && Boolean(offer.opens) });
+      else setStep({ at: 'done', shares: reply.answer.order.quantity, symbol: reply.answer.order.symbol, checks: reply.answer.checks });
     } else if (!reply || !(reply.answer as Refused).reason) {
       // Without words of Lyra's own it may have been saved: a timeout can come after the save.
       setTrouble({ look: true, said: { headline: 'Lyra did not get an answer.', lines: ['Check your practice account before you try again.'] } });
@@ -269,7 +279,7 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
   return (
     <Sheet open title={questions ? 'Your reason' : second ? DOLLAR_TITLE : TITLE} onClose={onClose} onBack={questions ? leaveReason : undefined}>
       {questions ? (
-        <ReasonQuestions draft={reason} stop={stopInWords(stop, questions.offer)} from={questions.offer.priceDay} days={questions.days} onChange={setReason} onDone={leaveReason} />
+        <ReasonQuestions draft={reason} stop={stopInWords(stop, questions.offer)} from={questions.offer.opens?.day ?? questions.offer.priceDay} days={questions.days} onChange={setReason} onDone={leaveReason} />
       ) : second ? (
         <DollarView
           offer={second.offer}
@@ -291,6 +301,11 @@ export function PretendTradeSheet({ symbol, cameFrom, plan, goalQuote, onClose }
             : step.needsCurrency ? <Action block href={CURRENCY_SETUP_HREF}>Set your currency</Action>
             : step.wait ? <Action block quiet onClick={onClose}>Done</Action>
             : <Action block onClick={again}>Try again</Action>}
+          <Small>No real money and no real order.</Small>
+        </div>
+      ) : step.at === 'waits' ? (
+        <div ref={done} tabIndex={-1} className="space-y-3 outline-none">
+          <Waits id={step.waits.id} opens={step.waits.opens} symbol={step.symbol} company={step.company} quantity={step.shares} about={step.about} reasonKept={step.reasonKept} account={<Action block href={PRACTICE}>See your practice account</Action>} />
           <Small>No real money and no real order.</Small>
         </div>
       ) : step.at === 'done' ? (
@@ -491,6 +506,7 @@ function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, troub
           <p className="mt-1 text-xs text-ink-3">Kept as a note: nothing is sold and no alert is sent.</p>
         </div>
         {reason}
+        {offer.opens ? <BuysAtOpen opens={offer.opens} /> : null}
         {trouble ? <div ref={troubleRef}><Notice kind="caution" headline={trouble.said.headline} lines={trouble.said.lines} /></div> : null}
       </>
     );
@@ -510,7 +526,7 @@ function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, troub
       return (
         <>
           <p className="text-sub text-ink-3">Type how many shares to see the cost.</p>
-          <Action block disabled>Buy with pretend money</Action>
+          <Action block disabled>{offer.opens ? 'Buy at the open' : 'Buy with pretend money'}</Action>
         </>
       );
     }
@@ -519,10 +535,11 @@ function Ready({ offer, goalQuote, picked, onPick, shares, levels, buying, troub
     return (
       <>
         <div data-total className="whitespace-nowrap text-[16px] leading-6">
-          {pricing ? <p role="status" className="text-ink-3">Working out what {sharesWords(count)} cost...</p> : <KeyValueLine label={`Buys ${sharesWords(size.shares)}`} value={whole(size.cost)} />}
+          {pricing ? <p role="status" className="text-ink-3">Working out what {sharesWords(count)} cost...</p> : <KeyValueLine label={offer.opens ? `${sharesWords(size.shares)}, about` : `Buys ${sharesWords(size.shares)}`} value={whole(size.cost)} />}
         </div>
+        {offer.opens ? <p className="text-xs text-ink-3">The open can cost more or less.</p> : null}
         <Action block disabled={buying || pricing || wrong} onClick={() => onBuy(size)}>
-          {buying ? 'Buying...' : `Buy ${count.toLocaleString('en-AU')} with pretend money`}
+          {buying ? (offer.opens ? 'Placing...' : 'Buying...') : `Buy ${count.toLocaleString('en-AU')} ${offer.opens ? 'at the open' : 'with pretend money'}`}
         </Action>
       </>
     );

@@ -1,0 +1,7 @@
+{
+  "title": "Ask offers the stop or target question only when you have one",
+  "highlights": [
+    "Opened from Portfolio, Ask suggests \"Is any holding past its stop or target?\" only when one of your holdings has a stop or a target written. Before, it was offered to everyone with a holding, and for most the only answer was that none is saved."
+  ],
+  "bump": "patch"
+}

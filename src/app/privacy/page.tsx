@@ -174,6 +174,7 @@ export default function PrivacyPage() {
         <section aria-labelledby="ask-provider" className="space-y-2 border-t border-line pt-3">
           <h3 id="ask-provider" className="font-semibold text-ink">Who sees your chat?</h3>
           <p>The AI provider gets your question, the current chat and the details needed to answer.</p>
+          <p>If you connect your own Telegram chat, a question you type there goes to the same free AI service that answers chat (Groq or Cloudflare), without your name, holdings or watchlist. Lyra does not add it to your kept chat messages.</p>
           <p><strong>Free answers</strong> use an open-source model hosted by Cloudflare or Groq.</p>
           <p>Lyra suggests a tone based on your experience and comfort with risk.</p>
           <p>Lyra doesn’t add your name or email address.</p>

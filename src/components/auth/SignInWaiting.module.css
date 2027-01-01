@@ -88,6 +88,9 @@
   .screen { --mid: 30%; }
 }
 
+/* Larger text needs the room too: the slow words and the button under them, on the shortest phone. */
+:global(html[data-larger-text]) .screen { --mid: 30%; }
+
 /* Less motion: the mark and its line are drawn in full and hold still. The words still change. */
 @media (prefers-reduced-motion: reduce) {
   .screen, .screen *, .screen *::before { animation: none; }

@@ -36,13 +36,13 @@ export function JumpRow({ jumps }: { jumps: Jump[] }) {
     place.scrollIntoView({ block: 'start' });
   };
   return (
-    // Edge to edge, so cards pass under it whole. The top bar is 64px on a phone and 60px from 640px up (bar-row.ts).
+    // Edge to edge, so cards pass under it whole. All six words fit a 320px phone with 4px at each end. The top bar is 64px on a phone and 60px from 640px up (bar-row.ts).
     <nav
       aria-label="On this page"
       data-testid="ticker-jumps"
       className="sticky top-[calc(64px+env(safe-area-inset-top))] z-[15] -mx-[16px] border-b border-line bg-ground sm:top-[calc(60px+env(safe-area-inset-top))] md:-mx-[24px]"
     >
-      <ul className="no-scrollbar flex justify-between overflow-x-auto px-[8px] sm:justify-start sm:gap-[8px] md:px-[12px]">
+      <ul className="no-scrollbar flex justify-between overflow-x-auto px-[4px] min-[360px]:px-[8px] sm:justify-start sm:gap-[8px] md:px-[12px]">
         {jumps.map(({ name, to }) => (
           <li key={name} className="shrink-0">
             <button type="button" onClick={() => go(to)} className="min-h-11 min-w-11 px-[4px] text-sub font-semibold text-blue-info hover:text-ink focus-visible:-outline-offset-2 sm:px-[12px]">

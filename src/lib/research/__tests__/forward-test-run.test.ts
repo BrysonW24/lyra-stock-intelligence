@@ -80,6 +80,14 @@ describe('runForwardTest', () => {
     expect(answer.readings[0]).toMatchObject({ verdict: 'too early', from: '2026-01-05', periods: 2, firstReadingAt: 6, readAt: null });
   });
 
+  it('prints the challenger beside each reading, and counts none of the days from before its rule was written', async () => {
+    const answer = await runForwardTest({ db: store(history(2, 5)).db, on: true });
+    if (answer.status !== 'read') throw new Error(answer.status);
+    for (const reading of answer.readings) {
+      expect(reading.challenger).toEqual({ name: 'even-1', verdict: 'too early', from: null, periods: 0, readAt: null });
+    }
+  });
+
   it('reads a ranking that lost six times running as behind', async () => {
     const answer = await runForwardTest({ db: store(history(6, -5)).db, on: true });
     if (answer.status !== 'read') throw new Error(answer.status);

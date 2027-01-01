@@ -1,5 +1,0 @@
-{
-  "title": "A company that has left the market is not ranked",
-  "highlights": ["When a company is bought or stops trading, the research ranking leaves it out from that day, instead of ranking it on its last figures."],
-  "bump": "patch"
-}

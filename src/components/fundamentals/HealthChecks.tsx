@@ -12,7 +12,7 @@ export function HealthChecks({ figures }: { figures: AnnualFigures }) {
       <h3 className="font-semibold text-ink">{healthWords(health)}</h3>
       <dl className="space-y-1.5">
         {health.checks.map((check) => (
-          <div key={check.id} className="flex justify-between gap-2">
+          <div key={check.id} data-name-row className="flex justify-between gap-2">
             <dt className="text-ink-3">{check.name}</dt>
             <dd className={`shrink-0 text-right ${check.result === 'unknown' ? 'text-ink-3' : 'font-semibold text-ink'}`}>{WORD[check.result]}</dd>
           </div>

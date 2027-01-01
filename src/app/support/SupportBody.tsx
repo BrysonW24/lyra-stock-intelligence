@@ -27,7 +27,7 @@ function TellUs() {
       <h2 id="support-tell-us" className="px-[16px] pb-[8px] pt-[12px] text-body font-[650] text-ink">
         Tell us
       </h2>
-      <ul className="grid grid-cols-2 gap-[8px] px-[16px] pb-[16px]">
+      <ul data-stack className="grid grid-cols-2 gap-[8px] px-[16px] pb-[16px]">
         {TELL.map(({ name, icon: Icon }) => (
           <li key={name} className="grid min-w-0 content-start gap-[6px] rounded-control border border-line p-[8px] text-sub font-semibold text-ink">
             <Icon aria-hidden size={ICON.body} strokeWidth={ICON.stroke} className="text-ink-3" />
@@ -64,7 +64,7 @@ export function SupportBody({ issuesOnAtBuild, questions, yourData }: { issuesOn
   }
   if (!issuesOn) {
     return (
-      <div className="mx-auto grid max-w-xl gap-[12px] px-[16px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[12px] lg:max-w-[1160px]">
+      <div data-follows-text className="mx-auto grid max-w-xl gap-[12px] px-[16px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[12px] lg:max-w-[1160px]">
         {/* "We aim to": a firm reply time is not ours to promise (ruling 21 Dec). */}
         <PageHeader title="Support" sub="We aim to reply within two business days" backFallback="/welcome" />
         {/* On a laptop the button and the last card go down the right, as drawn; the reading order stays the phone's. */}
@@ -85,7 +85,7 @@ export function SupportBody({ issuesOnAtBuild, questions, yourData }: { issuesOn
     );
   }
   return (
-    <div className="mx-auto grid max-w-xl gap-[12px] px-[16px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[12px] lg:max-w-[1160px]">
+    <div data-follows-text className="mx-auto grid max-w-xl gap-[12px] px-[16px] pb-[max(24px,env(safe-area-inset-bottom))] pt-[12px] lg:max-w-[1160px]">
       <PageHeader title="Support" sub="Ask for a feature, a change or a fix" backFallback="/welcome" />
       <section aria-labelledby="how-feedback-works" className="terminal-panel grid gap-[12px] rounded-card p-[16px]">
         <h2 id="how-feedback-works" className="text-body font-[650] text-ink">

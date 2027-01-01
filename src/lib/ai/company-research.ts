@@ -25,6 +25,8 @@ export interface ResearchLine {
 }
 export interface CompanyResearch {
   symbol: string;
+  /** The name the scan lists it under, so an answer that writes "Micron" is read as being about MU. */
+  companyName?: string;
   lines: ResearchLine[];
 }
 
@@ -160,7 +162,7 @@ function scannedNames(data: DashboardData, symbols: readonly string[]): SignalRo
 /** Explicit names take priority over an unrelated open page or a previous question. */
 export function researchFor(data: DashboardData, symbols: readonly string[]): CompanyResearch[] {
   return scannedNames(data, symbols).slice(0, RESEARCHED_AT_ONCE)
-    .map((signal) => ({ symbol: signal.symbol, lines: [...peerLines(data, signal), ...editorialLines(signal.symbol)] }));
+    .map((signal) => ({ symbol: signal.symbol, companyName: signal.companyName, lines: [...peerLines(data, signal), ...editorialLines(signal.symbol)] }));
 }
 
 /** Named, scanned, and past the most that are read for one answer. Said to the model and the reader, never dropped quietly. */

@@ -140,6 +140,30 @@ export function scoreVerdict(test: ScoreTest): ScoreVerdictWords {
   return { passMark, headline: VERDICT_HEADLINE[passMark], lines, kind: passMark === 'not_passed' ? 'caution' : 'info', short: VERDICT_SHORT[passMark], say: sayOf(test), detail };
 }
 
+/**
+ * v4-18: the one line under Radar's count on how past Strong setups did against the index fund, in the test's own
+ * words. Null until the test holds a settled result against the fund, and then no line is drawn.
+ *
+ * A pass says the verdict's own sentence. Short of a pass, behind the fund is said as the test says it. No clear
+ * difference is said only once the test can tell: a gap worth having would have shown by now (`enoughFrom` is null,
+ * the same rule as the pass mark's). While it still waits on the fund the mark is "too early", and so nothing is said.
+ * Ahead of the fund without a pass is never said alone (the average scanned stock may have beaten the fund too), so
+ * that case has no line here: Track Record gives the whole account.
+ *
+ * When the first count of setups gives a different mark, the page must say so first. Only the pass sentence can carry
+ * that, so short of a pass a differing first count has no line either.
+ */
+export function fundLine(test: ScoreTest | null | undefined): string | null {
+  if (!test) return null;
+  if (test.passMark === 'passed') return sayOf(test);
+  const first = firstCountMark(test);
+  if (first && first !== test.passMark) return null;
+  const index = strongMonth(test)?.index;
+  if (!index) return null;
+  const settled = index.verdict === 'behind' || (index.verdict === 'no_clear_difference' && index.enoughFrom === null);
+  return settled ? verdictWords(index.verdict, 'a Nasdaq-100 fund') : null;
+}
+
 const DAY_MS = 86_400_000;
 
 /** More than a year off, a day is said by its month: the day would be false precision. */

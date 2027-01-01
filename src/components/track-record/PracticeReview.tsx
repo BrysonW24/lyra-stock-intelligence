@@ -11,7 +11,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/client';
 import { REVIEW_PAGE, cannotShow, finishedWords, nextCheck, practiceReview, type ReviewGroup, type Side } from '@/lib/trading/paper-reasons';
 import type { PretendTrade } from '@/lib/trading/pretend-trades';
 import { didItPayHref } from '@/lib/trading/did-it-pay';
-import { dayOf, moveWords, usePretendTrades, type PretendTradesState } from './PretendTrades';
+import { PRICE_ONLY, dayOf, moveWords, usePretendTrades, type PretendTradesState } from './PretendTrades';
 
 /**
  * Practice review (practice-why-boxes-v3.html): every finished practice trade as one square, ahead of the index fund
@@ -88,6 +88,8 @@ function Opened({ group, now }: { group: ReviewGroup; now: Date }) {
           {written.map(({ trade, note, at }) => <WordsRow key={trade.id} under={`${trade.symbol}, ${writtenOn(trade, at, now)}`}>{note}</WordsRow>)}
         </ListCard>
       ) : null}
+      {/* On a phone the group is the whole screen. On a laptop the lists beside it say this. */}
+      <p className="text-xs text-ink-3 lg:hidden">{PRICE_ONLY}</p>
     </div>
   );
 }
@@ -165,6 +167,7 @@ export function PracticeReviewView({ read, notes, open, onRetry, now = new Date(
         {kept ? <Groups title="By what you would change" by="change" groups={review.byChange} open={open} /> : null}
       </div>
       <Notice headline={cannotShow(count)} lines={['They can show what you keep doing.']} />
+      <p className="text-xs text-ink-3">{PRICE_ONLY}</p>
     </div>
   );
   if (!group) return frame(finishedWords(count), lists);

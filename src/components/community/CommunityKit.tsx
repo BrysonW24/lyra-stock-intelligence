@@ -106,7 +106,7 @@ export function VoteButton({ voted, count, onClick }: { voted: boolean; count: n
       }`}
     >
       <ChevronUp size={ICON.small} strokeWidth={ICON.stroke} aria-hidden className={voted ? '' : 'text-ink-3'} />
-      <span className="text-body font-bold tabular-nums leading-none">{count}</span>
+      <span data-tight-words className="text-body font-bold tabular-nums leading-none">{count}</span>
     </button>
   );
 }

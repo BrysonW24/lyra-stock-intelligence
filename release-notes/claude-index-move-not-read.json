@@ -1,7 +1,0 @@
-{
-  "title": "Home says which S&P 500 figure is missing",
-  "highlights": [
-    "When today's move in the S&P 500 could not be read, Home now says the move is missing. It used to say the S&P 500 was not read, above a chart that draws it."
-  ],
-  "bump": "patch"
-}

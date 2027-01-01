@@ -39,6 +39,7 @@ export interface FactorDayRow {
 /** Their places among the nine. */
 const FINANCIAL = 1;
 const FROM_PRICE: readonly number[] = [0, 8];
+const PLACES: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 /**
  * The saved rows as one horizon scores them. Corrections are counted and never read: they were not known on the day.
@@ -66,4 +67,23 @@ export function assessmentsFor(rows: readonly FactorDayRow[], horizon: RankHoriz
     ];
   });
   return { assessments, noEvidence: first.length - assessments.length, corrections: rows.length - first.length };
+}
+
+/**
+ * The same companies on the same days, scored with every factor of the horizon counted evenly: the challenger's order
+ * (challenger.ts). A factor counts when rank.ts gives it any weight for the horizon, and one that was not measured adds
+ * nothing and stays in the count, as it does there. Coverage and the rest stay the ranking's own, so both orders are
+ * tested on one set of companies.
+ */
+export function evenlyWeighted(rows: readonly FactorDayRow[], horizon: RankHorizon): Assessment[] {
+  const counts = PLACES.filter((place) => rank([{ symbol: '', factors: PLACES.map((other) => (other === place ? 0 : null)) }], horizon).length > 0);
+  const values = new Map(rows.filter((row) => row.revision === 0).map((row) => [`${row.day} ${row.symbol}`, row.factor_values]));
+  return assessmentsFor(rows, horizon).assessments.map((assessment) => {
+    const saved = values.get(`${assessment.assessedOn} ${assessment.symbol}`) ?? [];
+    const sum = counts.reduce((total, place) => {
+      const value = saved[place];
+      return value == null || !Number.isFinite(value) || Math.abs(value) > 1 ? total : total + value;
+    }, 0);
+    return { ...assessment, score: 50 + (50 * sum) / counts.length };
+  });
 }

@@ -1,1 +1,0 @@
-{"title":"Radar says when company figures did not load","highlights":["When company figures cannot be read, Radar's dots now say they did not load, with Try again. Before, every company was listed as having a figure missing."],"bump":"patch"}

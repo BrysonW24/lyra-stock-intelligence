@@ -7,6 +7,7 @@ import { HeadlineFigure, ICON, PlainRow, type FigureLine } from '@/components/Sc
 import { AgainstIndexChart, ChartKeys, ChartOutline, type ChartKey } from '@/components/ScreenKitCharts';
 import { SpanSwitch } from '@/components/ScreenKitForms';
 import { Sentences } from '@/components/Sentences';
+import { oneOf, useKeptChoice } from '@/components/use-kept-choice';
 import { SKELETON } from '@/components/phone/Figure';
 import type { ClosesRange } from '@/lib/market/daily-closes';
 import { inAustralianDollars, rateFacts, type InAustralianDollars } from '@/lib/market/in-australian-dollars';
@@ -24,6 +25,7 @@ const SPANS: Array<{ value: LineSpan; label: string }> = [
   { value: 'Bought', label: 'Since bought' },
 ];
 const INDEX = 'S&P 500';
+const keptSpan = oneOf(SPANS.map((option) => option.value));
 
 /** What was read for the picture, and which holdings and span it was read for. */
 interface Read {
@@ -113,7 +115,8 @@ export function PortfolioAgainstIndex({ name = 'Your portfolio', sample = false,
   /** What is being read, for a screen reader. */
   waiting?: string;
 }) {
-  const [span, setSpan] = useState<LineSpan>('1M');
+  // Kept with Home's place in history, so Back from Portfolio or a stock's page finds the chart on the period left.
+  const [span, setSpan] = useKeptChoice<LineSpan>('home.period', '1M', keptSpan);
   const inDollars = holdings ? canChartHome(holdings) : inUsDollars;
   const charted = inDollars && !sample;
   const read = useRead(charted ? holdings : null, account, span);

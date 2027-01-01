@@ -1,7 +1,0 @@
-{
-  "title": "The first visit after a quiet spell shows the latest close",
-  "highlights": [
-    "Prices and scores no longer start on an older day when nobody has opened Lyra since the last close. Before, the first visit could show last week's figures until you reloaded."
-  ],
-  "bump": "patch"
-}
