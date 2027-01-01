@@ -309,7 +309,7 @@ def _small_lines(**more):
     """Sixteen large holdings nobody changed, and three under 0.1% of the book each: two bought, one held."""
     def book(bought):
         return table(*[line(f"Holding {i}", f"{i:09}", 10_000 + i, 100) for i in range(1, 17)],
-                     line("TEXAS INSTRS INC", "882508104", 100, bought), line("TEXAS INDS INC", "882491103", 100, bought),
+                     line("TEXAS INSTRS INC", "882508104", 5 * bought, bought), line("TEXAS INDS INC", "882491103", 5 * bought, bought),
                      line("ASML HOLDING N V", "N07059210", 100, 5))
 
     return dict(current=book(20), previous=book(10), current_cover=_cover("09-30-2026", 19), previous_cover=_cover("06-30-2026", 19),
@@ -336,6 +336,36 @@ def test_a_row_is_read_again_only_when_the_scan_list_changed_or_a_lookup_failed(
     _, unanswered = _import(monkeypatch, **_small_lines(tickers="down"))
     assert "scan_list" not in unanswered[0]["positions"][0]
     assert _import(monkeypatch, stored=unanswered, **_small_lines())[0]["written"] == 1
+
+
+def test_a_share_split_is_never_read_as_buying(monkeypatch):
+    split = _small_lines()
+    split["current"] = split["current"].replace("<value>100</value><shrsOrPrnAmt><sshPrnamt>20<", "<value>52</value><shrsOrPrnAmt><sshPrnamt>40<", 1)
+    _, rows = _import(monkeypatch, **split)
+    txn = next(p for p in rows[0]["positions"] if p["symbol"] == "TXN")
+    assert txn["action"] == "increase" and not txn["comparison_verified"]
+    assert "TXN" not in fund_moves(rows, SCANNED)
+
+
+def test_two_lots_that_read_the_same_count_only_when_the_cover_counts_both(monkeypatch):
+    lot = line("BROADCOM INC", "11135F101", 900, 5, put_call="Call")
+    xml = CURRENT.replace("</informationTable>", lot + lot + "</informationTable>")
+    counts, rows = _import(monkeypatch, current=xml, current_cover=_cover("09-30-2026", 8))
+    assert counts["written"] == 1 and rows[0]["shares_value_usd"] == 1_304_000
+    assert next(o for o in rows[0]["options"] if o["kind"] == "call")["value_usd"] == 1_800
+    counts, rows = _import(monkeypatch, current=xml, current_cover=_cover("09-30-2026", 7))
+    assert counts["failed"] == 1 and not rows
+
+
+def test_a_company_registered_abroad_is_looked_up_by_its_cins():
+    asked = []
+
+    def post(jobs):
+        asked.extend(j["idType"] for j in jobs)
+        return [{"data": [{"ticker": "X", "securityType": "NY Reg Shrs"}]} for _ in jobs]
+
+    assert figi_symbols(["882508104", "N07059210"], post) == {"882508104": "X", "N07059210": "X"}
+    assert asked == ["ID_CUSIP", "ID_CINS"]
 
 
 def test_a_run_that_only_looks_writes_nothing(monkeypatch):

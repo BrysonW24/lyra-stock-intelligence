@@ -35,11 +35,15 @@ def _text(node: ET.Element, name: str) -> str:
     return ""
 
 
-def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False, thousands: bool | None = None) -> list[dict[str, Any]]:
+def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False, thousands: bool | None = None,
+                     repeats: list[str] | None = None) -> list[dict[str, Any]]:
     """Every line: {cusip, name, kind: 'shares'|'put'|'call'|'debt', shares, value_usd}.
 
     `thousands` says whether the values are in thousands against the rules, when another filing has settled it. Left
-    out, the filing's own prices tell (`in_thousands`), which needs a whole book: one or two lines prove nothing."""
+    out, the filing's own prices tell (`in_thousands`), which needs a whole book: one or two lines prove nothing.
+
+    A fund may list two lots that read the same. With `repeats` given, a strict read puts such a line's CUSIP there and
+    counts it, and the caller must check the cover's own count of lines; without it, a repeat is refused."""
     scale = 1000 if period_end < "2023-01-01" else 1
     root = ET.fromstring(xml_text)
     if strict and (_local(root.tag) != "informationTable" or not len(root) or "\ufffd" in xml_text):
@@ -59,8 +63,12 @@ def parse_info_table(xml_text: str, period_end: str, *, strict: bool = False, th
                     or kind_raw not in ("", "put", "call") or unit not in ("PRN", "SH")
                     or not re.fullmatch(r"[0-9]{1,20}", _text(node, "value"))
                     or not re.fullmatch(r"[0-9]{1,20}", _text(node, "sshPrnamt"))
-                    or int(_text(node, "sshPrnamt")) <= 0 or cells in seen):
-                raise ValueError("invalid or repeated 13F line")
+                    or int(_text(node, "sshPrnamt")) <= 0):
+                raise ValueError(f"invalid 13F line {len(lines) + 1}, CUSIP {cusip[:12]!r}")
+            if cells in seen:
+                if repeats is None:
+                    raise ValueError(f"repeated 13F line {len(lines) + 1}, CUSIP {cusip[:12]!r}")
+                repeats.append(cusip)
             seen.add(cells)
         if not cusip:
             continue
