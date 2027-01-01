@@ -535,6 +535,8 @@
         "src/lib/fundamentals.ts",
         "src/lib/gov-awards.ts",
         "src/lib/award-identity.ts",
+        "src/lib/award-money.ts",
+        "src/lib/award-subsidiaries.ts",
         "src/lib/insider-flow.ts",
         "src/lib/intelligence.ts",
         "src/lib/intelligence-live.ts",
@@ -603,6 +605,7 @@
       "paths": [
         "src/lib/latest-day-anywhere.ts",
         "src/app/api/company-about/",
+        "src/app/api/gov-awards/",
         "src/app/api/portfolio/",
         "src/app/api/trades/",
         "src/app/api/trading/",

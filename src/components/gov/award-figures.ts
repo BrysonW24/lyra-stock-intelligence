@@ -2,6 +2,7 @@
 import { awardDate } from '@/components/simple/award-text';
 import { distinctAwards } from '@/lib/award-identity';
 import { monthWords } from '@/lib/goal-chart';
+import type { AwardMoney } from '@/lib/award-money';
 import type { GovAward } from '@/lib/gov-awards';
 import { noYear } from '@/lib/local-day';
 
@@ -80,6 +81,27 @@ export function endWords(award: Pick<GovAward, 'date' | 'endDate'>): string | nu
   const start = startDay(award);
   if (!award.endDate || (start && award.endDate < start)) return null;
   return awardDate(award.endDate);
+}
+
+/** The rows every opened contract's record fills, by name, so they can be drawn before it is read. */
+export const MONEY_ROWS = ['Could be worth, with every option', 'Payments on the record', 'Record last changed'] as const;
+
+/**
+ * The rows an opened contract's own record adds. Its payments are named as the record's, because it does not hold every
+ * one: the two 2019 contracts checked on 31 Dec 2026 give none before mid-2021. Its committed amount is given again only where it has moved since the
+ * list was read. A figure the record leaves out is said to be missing, never shown as nought.
+ */
+export function moneyRows(money: AwardMoney, listed: string): [name: string, value: string][] {
+  const committed = money.committedUsd === null ? '' : usd(money.committedUsd);
+  const values = [
+    money.ceilingUsd === null ? 'Not clear on the record' : usd(money.ceilingUsd),
+    money.paidUsd === null ? 'Not given' : usd(money.paidUsd),
+    (money.changedOn && awardDate(money.changedOn)) || 'Not given',
+  ];
+  return [
+    ...MONEY_ROWS.map((name, at): [string, string] => [name, values[at]!]),
+    ...(committed && committed !== listed ? [['Committed, on the record now', committed] as [string, string]] : []),
+  ];
 }
 
 export function countOf(count: number, one: string, many = `${one}s`): string {
@@ -161,9 +183,23 @@ export function overAYear(award: Pick<GovAward, 'date' | 'endDate'>): boolean {
   return Number.isFinite(from) && Number.isFinite(to) && to - from > 366 * 86_400_000;
 }
 
-/** "2% of US$223M", and how much of the bar that fills. Null with no sales to set it against. */
+/**
+ * Whether none of its work falls in the year the sales cover, so the two are not of one time. A contract with no end day
+ * is judged by the day its work starts, and one with no start day is not judged.
+ */
+export function outsideSalesYear(award: Pick<GovAward, 'date' | 'endDate'>, sales: Pick<YearSales, 'yearTo'>): boolean {
+  const start = startDay(award);
+  const yearEnds = Date.parse(`${sales.yearTo}T00:00:00Z`);
+  if (!start || !Number.isFinite(yearEnds)) return false;
+  const yearStarts = new Date(yearEnds);
+  yearStarts.setUTCFullYear(yearStarts.getUTCFullYear() - 1);
+  const ends = award.endDate && award.endDate >= start ? award.endDate : start;
+  return start > sales.yearTo || ends <= yearStarts.toISOString().slice(0, 10);
+}
+
+/** "2% of US$223M", and how much of the bar that fills. Null with no sales to set it against, or sales of another time. */
 export function againstSales(award: GovAward, sales: YearSales | undefined): { words: string; share: number } | null {
-  if (overAYear(award)) return null;
+  if (overAYear(award) || (sales && outsideSalesYear(award, sales))) return null;
   const amount = dollars(award);
   if (!sales || !(sales.usd > 0) || !(amount > 0) || !Number.isFinite(amount)) return null;
   const share = amount / sales.usd;
