@@ -377,6 +377,7 @@ def read_company(
     since = max(oldest, f"{insiders.month_of(read_to)}-01") if strip_before and read_to else oldest
     wanted = [f for f in listed if f["form"] in ("3", "4") and f["filed"] >= since and f["doc"]]
     whole = len(wanted) <= MAX_FILINGS and _reaches(submissions, listed, since)
+    own = 0
     traded: list[tuple[str, str, dict[str, Any]]] = []
     titled: list[dict[str, str]] = []
     for filing in wanted[:MAX_FILINGS]:
@@ -389,6 +390,7 @@ def read_company(
         if insiders.issuer(xml) != cik:
             counts["insider_filing_of_another_company"] += 1
             continue
+        own += 1
         titled += title_holders(xml, filing["filed"], url)
         if filing["form"] == "4":
             trade = insiders.trades(xml)
@@ -396,16 +398,20 @@ def read_company(
                 counts["insider_trades_without_a_price"] += trade["unpriced"]
                 counts["insider_filings_priced_in_a_footnote"] += trade["noted_bought"] > 0 or trade["noted_sold"] > 0
                 traded.append((filing["filed"], filing["accession"], trade))
-    if report is None or report["form"] != "10-K":
-        rows.append(_row(symbol, "insiders", None, now))  # a foreign company's insiders had no duty to file until March 2026
-        counts["insiders:no_us_annual_report"] += 1
-    elif whole:
+    # A foreign company's insiders have had to file since March 2026, so its filings are read like any other's. Where
+    # it has none at all its insiders do not file with SEC, which is not the same as a year in which nobody traded.
+    foreign = report is None or report["form"] != "10-K"
+    insiders_page = f"{company_page}&type=4&owner=only"
+    if not whole:
+        counts["insiders:incomplete"] += 1
+    elif foreign and not own and "months" not in (strip_before or {}):
+        rows.append(_row(symbol, "insiders", dict(insiders.NONE_FILED), now, insiders_page, today.isoformat()))
+        counts["insiders:none_filed"] += 1
+    else:
         monthly = insiders.totals([(filed, trade) for filed, _, trade in traded])
         strip = insiders.merged(strip_before, monthly, insiders.newest(traded), insiders.month_of(since), today)
-        rows.append(_row(symbol, "insiders", strip, now, f"{company_page}&type=4&owner=only", today.isoformat()))
+        rows.append(_row(symbol, "insiders", strip, now, insiders_page, today.isoformat()))
         counts["insiders:stored"] += 1
-    else:
-        counts["insiders:incomplete"] += 1
 
     runs, label = who_runs_it(symbol, before.get("runs") or {}, titled, known, photos, wikidata_answered, oldest, reader, now)
     counts[f"runs:{label}"] += 1

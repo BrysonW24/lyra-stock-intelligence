@@ -378,6 +378,9 @@ function soloMarketLines(close: CloseSetups | null): string[] {
     `MACRO: the market strip on screen is SAMPLE data - quote nothing from it. If asked about the market, answer from MARKET READ below and say what it covers. ${never}`,
     `MARKET READ (Lyra's own read of the US session of ${sessionLabel(close.session)}, worked out by code from the closing prices of the names Lyra lists - it covers those names, not an index or the whole market; the same read Updates shows):`,
     ...close.figures.map((block) => `- ${block.title}: ${block.lines.join(' ')}`),
+    // "Not an index" above is what the read covers. A model took it for a finding and said the day was "not a story
+    // driven at the index level" (live walk of 1 January 2027); nothing here shows what an index did, either way.
+    'Lyra has no index figure in Solo. Never say what an index or the whole market did, or did not do: say the read covers the names Lyra lists.',
   ];
 }
 
@@ -680,7 +683,8 @@ export function buildGrounding(
     scanned: data.signals.map((s) => s.symbol),
     asked,
   });
-  if (calendar) lines.push(calendar);
+  // Two sources, two dates: the list's "last updated" was given as the calendar's (live walk of 1 January 2027).
+  if (calendar) lines.push(calendar, "The catalyst list below is not Lyra's calendar. Its date is when that list was last updated: never give it as when the calendar was read or updated.");
   // The catalyst list is kept by hand: its date and age go with it, and an empty list never reads as "nothing is coming".
   lines.push(...catalystListLines(now));
 

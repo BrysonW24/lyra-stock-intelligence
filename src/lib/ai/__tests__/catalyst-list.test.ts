@@ -66,6 +66,8 @@ describe('an answer that uses the list says where it came from', () => {
       text: 'The FOMC meets on 24 December, which could move rate-sensitive names.\n\nThose events come from a list Lyra keeps by hand, last updated 1 December 2026.',
       noted: true,
       corrected: false,
+      // The answer did not give the list's date as the calendar's.
+      listDate: false,
     });
   });
 
