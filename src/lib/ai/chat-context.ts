@@ -486,7 +486,7 @@ function askedNameLines(signals: SignalRow[], asked: string[], solo: boolean, he
       ];
       return details.filter(Boolean).join('. ');
     }),
-    "Asked why a score changed, give the parts under 'Score change' with their two days, as the name's own page does. When the line says the change is not split, say that. Never give another reason for it.",
+    "Asked why a score changed, give the parts under 'Score change' with their two days, as the name's own page does. When the line says the change is not split, say that. Never give another reason for it. A rule in quotes there is a test the score applies, not a thing that happened: say it is no longer met, or now met, as the line does, and never give its name as what the price, the volume or an indicator did.",
     "A name with reasons is one to watch: Home's Ones to watch list and its own page show those reasons, so give them when asked why it is there. Lyra does not know why a price moved: give the move, say so, and never say a dated item caused it or did not.",
   ];
 }
