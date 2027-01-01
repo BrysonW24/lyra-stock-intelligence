@@ -1,0 +1,5 @@
+{
+  "title": "Contract figures for companies with one-word names",
+  "highlights": ["Lyra can now look up US government contracts for 21 more companies, such as Oracle, Intel and Apple. Each is tied to its own government record by hand, so a different company with the same name is never counted."],
+  "bump": "patch"
+}
