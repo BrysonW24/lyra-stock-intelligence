@@ -25,7 +25,7 @@ it('uses SEC industry, one filing per company and comparable fiscal years, and n
   const own = reading('OWN', 1);
   const rows = [
     own, reading('OWN.B', 1), reading('A', 2, { growth: -9 }), reading('A.B', 2, { growth: 50 }),
-    reading('B', 3, { growth: 5, cashConversion: null }), reading('C', 4, { growth: 13 }),
+    reading('B', 3, { growth: 5, discontinuedOperations: true }), reading('C', 4, { growth: 13 }),
     reading('D', 5, { periodEnd: '2025-12-31' }), reading('OTHER', 6),
     { symbol: 'FAIL', name: 'FAIL', state: 'failed' as const }, reading('REUSED', 9),
   ];

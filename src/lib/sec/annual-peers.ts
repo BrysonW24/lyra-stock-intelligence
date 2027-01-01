@@ -11,8 +11,11 @@ const BANK_MEASURES = { returnOnAssets: 'Return on average assets' } as const;
 const INSURER_MEASURES = { premiumGrowth: 'Net premium growth', claimsRatio: 'Claims / net premiums' } as const;
 const PROPERTY_MEASURES = { leaseGrowth: 'Operating lease income growth' } as const;
 type Measure = keyof typeof OPERATING_MEASURES | keyof typeof BANK_MEASURES | keyof typeof INSURER_MEASURES | keyof typeof PROPERTY_MEASURES;
-const measureOf = (period: PerformancePeriod, key: Measure): number | null =>
-  key === 'premiumGrowth' || key === 'claimsRatio' || key === 'leaseGrowth' ? period.specialist?.[key] ?? null : period[key];
+const measureOf = (period: PerformancePeriod, key: Measure): number | null => {
+  if (key === 'cashConversion' && period.discontinuedOperations) return null;
+  if (key === 'premiumGrowth' || key === 'claimsRatio' || key === 'leaseGrowth') return period.specialist?.[key] ?? null;
+  return period[key];
+};
 type Available = Extract<FundamentalsRow, { state: 'ok' }> & { annual: PerformancePeriod };
 const MIN_PEERS = 3;
 const INDUSTRY_AGE = 35;

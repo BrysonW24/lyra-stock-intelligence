@@ -78,6 +78,23 @@ describe('its own past', () => {
   });
 });
 
+describe('changes in the business', () => {
+  it('withholds the estimate when this year still includes discontinued operations and excludes that firm as a peer', () => {
+    const affected = accounts({}, (i) => i === 4 ? { discontinuedOperations: true } : {});
+    expect(fairValue(company({ accounts: affected }), [], TODAY)).toMatchObject({ state: 'none', reason: 'discontinued_operations' });
+    const remaining = shown(fairValue(company(), [peer(1, 46), peer(2, 48), peer(3, 50, { accounts: affected })], TODAY));
+    expect(remaining.peers.found).toBe(2);
+  });
+
+  it('excludes the affected period and earlier market prices after the remaining company reports a clean year', () => {
+    const affected = accounts({}, (i) => i === 1 ? { discontinuedOperations: true } : {});
+    const remaining = shown(fairValue(company({ accounts: affected }), [], TODAY));
+    expect(remaining.pastRatios.map((row) => row.sales)).toEqual([null, null, 4, 5, 6]);
+    expect(remaining.ownPast.sales).toMatchObject({ state: 'none', reason: 'discontinued_operations' });
+    expect(remaining.cashFlow).toMatchObject({ state: 'none', reason: 'discontinued_operations' });
+  });
+});
+
 describe('splits', () => {
   it('gives the same ranges whether or not older years were restated for a split', () => {
     const before = shown(fairValue(company(), [], TODAY));

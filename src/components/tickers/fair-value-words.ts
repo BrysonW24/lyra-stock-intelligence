@@ -103,6 +103,7 @@ const PEERS_FEW: Record<Ratio, string> = { sales: 'have sales to compare', profi
 function whyLine(ratio: Ratio, reason: NoRange, group: 'past' | 'similar', peersUnread: number): Why {
   // While some are not read yet, it speaks only for those that are.
   if (reason === 'few_peers') return { about: null, words: `${peersUnread > 0 ? 'Too few of the similar companies read so far' : 'Too few similar companies'} ${PEERS_FEW[ratio]}` };
+  if (reason === 'discontinued_operations') return { about: MEASURE[ratio], words: 'too few comparable years since the reported change in the business' };
   if (reason === 'few_usable_years') return { about: MEASURE[ratio], words: PAST_FEW[ratio] };
   if (reason === 'not_positive') return { about: MEASURE[ratio], words: ratio === 'freeCash' ? 'it had none left over last year' : 'it had none last year' };
   if (reason === 'not_believable') return { about: `${MEASURE[ratio]}, ${group === 'past' ? 'its past five years' : 'similar companies'}`, words: 'the range came out too far off to trust' };
@@ -122,6 +123,7 @@ function whysOf(view: ShownView, key: RangeGroup['key']): Why[] {
     const { reason } = value.cashFlow;
     const words =
       reason === 'little_history' ? (pastKept ? 'too few yearly reports' : NOT_KEPT)
+      : reason === 'discontinued_operations' ? 'one of the years includes discontinued operations'
       : reason === 'not_positive' ? 'no cash left over, on average, after pay given in shares'
       : reason === 'not_believable' ? 'the range came out too far off to trust'
       : 'a figure it needs is not in its yearly report';
@@ -134,6 +136,7 @@ function whysOf(view: ShownView, key: RangeGroup['key']): Why[] {
     return line.state === 'none' ? [{ ratio, reason: line.reason }] : [];
   });
   const shared = none.length === RATIOS.length && none.every(({ reason }) => reason === none[0]!.reason) ? none[0]!.reason : null;
+  if (shared === 'discontinued_operations') return [{ about: PAST, whole: true, words: 'too few comparable years since the reported change in the business' }];
   if (shared === 'little_history') return [{ about: PAST, whole: true, words: pastKept ? 'too few yearly reports' : NOT_KEPT }];
   if (shared === 'few_peers' && value.peers.found < ASSUMPTIONS.minPeers) return [{ about: SIMILAR, whole: true, words: mayHaveEnough(view) ? 'Lyra has not read enough of them yet' : 'fewer than three to compare' }];
   if (shared === 'no_industry') return [{ about: SIMILAR, whole: true, words: industryRead ? 'the SEC names no line of business for it' : 'Lyra has not read its line of business yet' }];
@@ -180,6 +183,8 @@ export function noEstimateWords(view: FairValueView): string[] | null {
       return ['Lyra cannot be sure of its number of shares.'];
     case 'loss':
       return ['This company lost money last year, and these sums need a profit.'];
+    case 'discontinued_operations':
+      return ['The latest annual filing includes discontinued operations. An estimate needs accounts comparable with the business that trades today.'];
     case 'no_free_cash':
       // With one year kept, three years on average is not something Lyra knows.
       return [view.pastKept ? 'It has not had cash left over in the last three years, on average.' : 'It had no cash left over last year.'];

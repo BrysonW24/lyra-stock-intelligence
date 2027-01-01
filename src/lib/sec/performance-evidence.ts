@@ -25,9 +25,9 @@ export function performanceEvidence(years: readonly PerformancePeriod[]): {
   add('Revenue growth from a year earlier', latest.growth);
   if (prior) {
     add('Operating margin', latest.operatingMargin, prior.operatingMargin);
-    add('Cash conversion', latest.cashConversion, prior.cashConversion);
+    if (!latest.discontinuedOperations && !prior.discontinuedOperations) add('Cash conversion', latest.cashConversion, prior.cashConversion);
   }
   if ((latest.profit ?? 0) < 0) challenges.push({ label: 'Net income', value: 'Loss in the latest year' });
-  if ((latest.freeCash ?? 0) < 0) challenges.push({ label: 'Free cash flow', value: 'Negative in the latest year' });
+  if (!latest.discontinuedOperations && (latest.freeCash ?? 0) < 0) challenges.push({ label: 'Free cash flow', value: 'Negative in the latest year' });
   return supports.length || challenges.length ? { supports, challenges, periodEnd: latest.periodEnd, previousEnd: prior?.periodEnd ?? null } : null;
 }

@@ -113,6 +113,7 @@ export function viewOf(symbol: string, name: string, { kept, industries, values,
           sales,
           grossProfit: sales !== null && grossMargin !== null ? (sales * grossMargin) / 100 : null,
           netIncome: figures.netIncome,
+          ...(figures.discontinuedOperations ? { discontinuedOperations: true } : {}),
           freeCash: figures.freeCashFlow,
           // Not kept. Only the cash-flow range uses it, and that has none yet.
           stockPay: null,

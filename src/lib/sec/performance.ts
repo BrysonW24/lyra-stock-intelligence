@@ -1,7 +1,7 @@
 import { longTermDebt, totalDebt } from './debt';
 import { HISTORY_YEARS, type AccountsHistory } from './history';
 import type { Filing } from './money';
-import { CAPEX, CASH, NET_INCOME, OPERATING_CASH, REVENUE, SHARES, annual, days, type CompanyFacts, type FactRow } from './parse';
+import { CAPEX, CASH, DISCONTINUED_OPERATIONS, NET_INCOME, OPERATING_CASH, REVENUE, SHARES, annual, days, hasAnnualDiscontinuedOperations, type CompanyFacts, type FactRow } from './parse';
 import { profitYears } from './profit-steps';
 import type { Quarter, QuarterFigure } from './quarters';
 
@@ -21,6 +21,7 @@ export interface PerformancePeriod {
   deposits: number | null;
   netInterestIncome: number | null;
   returnOnAssets: number | null;
+  discontinuedOperations?: true;
   /** Where a filing reports the matching underwriting or lease lines. */
   specialist?: {
     earnedPremiums: number | null;
@@ -91,11 +92,7 @@ function growthIn(statement: ReturnType<typeof statementOf>, start: string, end:
 function operatingCash(statement: ReturnType<typeof statementOf>, start: string) {
   const total = statement.flow([OPERATING_CASH[0]!], start);
   if (total !== null) return total;
-  const discontinued = [
-    'IncomeLossFromDiscontinuedOperationsNetOfTax',
-    'NetCashProvidedByUsedInOperatingActivitiesDiscontinuedOperations',
-    'CashProvidedByUsedInOperatingActivitiesDiscontinuedOperations',
-  ].some((tag) => (statement.flow([tag], start) ?? 0) !== 0);
+  const discontinued = DISCONTINUED_OPERATIONS.some((tag) => (statement.flow([tag], start) ?? 0) !== 0);
   return discontinued ? null : statement.flow(OPERATING_CASH.slice(1), start);
 }
 
@@ -133,6 +130,7 @@ export function annualPerformance(facts: CompanyFacts, bank: boolean): Performan
     const specialist = !bank && report && start ? specialistFigures(report, start, periodEnd) : undefined;
     return {
       ...(specialist ? { specialist } : {}),
+      ...(hasAnnualDiscontinuedOperations(facts, periodEnd) ? { discontinuedOperations: true } : {}),
       periodEnd, filing: source, otherFilings: [], sales: bank ? null : sales, profit: anchor?.val ?? profit,
       growth: !bank && start && report ? growthIn(report, start, periodEnd, sales) : null,
       grossMargin: bank ? null : percentage(gross, sales),
@@ -181,7 +179,7 @@ function quarterCash(
 
 /** Latest income figures side by side. Ratios require a shared filing and, for a derived Q4, the same set of filings. */
 export function quarterlyPerformance(facts: CompanyFacts, quarters: readonly Quarter[], bank: boolean): PerformancePeriod[] {
-  return quarters.map((quarter, index) => {
+  return quarters.map<PerformancePeriod>((quarter, index) => {
     const { periodEnd, periodStart } = quarter;
     const sales = newest(quarter.sales);
     const profit = newest(quarter.netIncome);
@@ -209,6 +207,8 @@ export function quarterlyPerformance(facts: CompanyFacts, quarters: readonly Qua
     const specialist = !bank && report && !source?.derivedFrom ? specialistFigures(report, periodStart, periodEnd) : undefined;
     return {
       ...(specialist ? { specialist } : {}),
+      ...(report && DISCONTINUED_OPERATIONS.some((tag) => (report.flow([tag], periodStart) ?? 0) !== 0 ||
+        (source?.derivedFrom && (report.annual([tag]) ?? 0) !== 0)) ? { discontinuedOperations: true } : {}),
       periodEnd, filing: source && filingOf(source), otherFilings,
       sales: bank ? null : sales?.value ?? null, profit: netIncome,
       growth: !bank && report && !source?.derivedFrom ? growthIn(report, periodStart, periodEnd, sales?.value ?? null) : null,
@@ -234,11 +234,12 @@ export function valuationHistory(facts: CompanyFacts, periods: readonly Performa
     filed, form,
     cash: balance(CASH[0]!),
     debt: totalDebt((tag) => balance(tag)),
-    years: [...periods].reverse().map(({ periodEnd, sales, grossMargin, profit, freeCash, filing }) => {
+    years: [...periods].reverse().map(({ periodEnd, sales, grossMargin, profit, freeCash, filing, discontinuedOperations }) => {
       const statement = filing && statementOf(facts, { ...filing, periodEnd });
       const shares = statement?.annual(SHARES, 'shares') ?? null;
       return {
         ...(filing ? { filing } : {}),
+        ...(discontinuedOperations ? { discontinuedOperations } : {}),
         periodEnd, sales, grossProfit: grossMargin === null || sales === null ? null : grossMargin / 100 * sales,
         netIncome: profit, freeCash, stockPay: statement?.annual(['ShareBasedCompensation', 'AllocatedShareBasedCompensationExpense']) ?? null,
         dilutedShares: shares !== null && shares > 0 ? shares : null,

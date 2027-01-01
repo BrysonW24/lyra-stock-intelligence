@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { knownBy, type CompanyFacts, type FactRow } from '../parse';
-import { annualPerformance, percentage, quarterlyPerformance } from '../performance';
+import { knownBy, parseCompanyFacts, type CompanyFacts, type FactRow } from '../parse';
+import { annualPerformance, percentage, quarterlyPerformance, valuationHistory } from '../performance';
 import type { Quarter } from '../quarters';
 import { COMPANY_FACTS, PRINTED, reportDay } from './fixtures/company-periods';
 
@@ -109,4 +109,22 @@ it('calculates specialist growth and claims on like-for-like periods in the same
     OperatingLeaseLeaseIncome: [flow(report, date, 9), flow(report, '2025-12-31', 8, '2025-01-01')],
   }), false);
   expect(year?.specialist).toEqual({ earnedPremiums: 80, premiumGrowth: 25, claimsRatio: 50, operatingLeaseIncome: 9, leaseGrowth: 12.5 });
+});
+
+
+it('preserves Western Digital’s consolidated figures and marks the Sandisk separation for valuation', () => {
+  const period = '2025-06-27';
+  const asOf = on(reportDay('WDC', period));
+  const facts = COMPANY_FACTS.WDC!;
+  const known = knownBy(facts, asOf);
+  const years = annualPerformance(known, false);
+
+  // Fiscal 2025, Note 3: combined net income includes $246m from discontinued operations.
+  // The consolidated cash flow statement includes that business too.
+  expect(years[0]).toMatchObject({
+    periodEnd: period, sales: 9_520_000_000, profit: 1_889_000_000, freeCash: 1_279_000_000, discontinuedOperations: true,
+  });
+  expect(parseCompanyFacts(facts, asOf)).toMatchObject({ discontinuedOperations: true });
+  expect(valuationHistory(known, years)?.years.at(-1)).toMatchObject({ periodEnd: period, discontinuedOperations: true });
+  expect(parseCompanyFacts(facts, asOf - 86_400_000)?.discontinuedOperations).toBeUndefined();
 });
