@@ -42,7 +42,7 @@ async function keptOrAsked(): Promise<Assessed | null> {
         if (!run.result?.whole) throw new Error('not a whole assessment');
         return run.result;
       },
-      ['research-evidence-v1', FACTORS_VERSION, WEIGHTS_VERSION],
+      ['research-evidence-v2', FACTORS_VERSION, WEIGHTS_VERSION],
       { revalidate: KEEP_SECONDS },
     );
     const result = await kept();
