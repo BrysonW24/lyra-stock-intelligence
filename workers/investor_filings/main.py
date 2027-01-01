@@ -125,7 +125,7 @@ def later_lines(cik: int, period_end: str, supplements: list[dict[str, str]], fi
     the book already has is not counted at all: it may be more shares, or the same ones told again, and the filing
     does not say which. Its values are read in the units of the `first` filing, as a line or two cannot show their own.
     One that cannot be fetched raises AmendmentUnreadable, so tonight's stored row is kept."""
-    book = parse_info_table(first, period_end, strict=True, thousands=False)
+    book = parse_info_table(first, period_end, strict=True, thousands=False, repeats=[])  # build_row checks any repeat
     thousands = in_thousands(book)
     seen = {line["cusip"] for line in book}
     added: list[dict[str, Any]] = []
@@ -173,7 +173,8 @@ def figi_symbols(cusips: list[str], post: Callable[[list[dict[str, str]]], list[
     post = post or default_post
 
     def ask(batch: list[str], us_only: bool) -> None:
-        jobs = [{"idType": "ID_CUSIP", "idValue": c, **({"exchCode": "US"} if us_only else {})} for c in batch]
+        # A company registered abroad has a CINS, which starts with a letter. Asked for as a CUSIP, it is never found.
+        jobs = [{"idType": "ID_CINS" if c[:1].isalpha() else "ID_CUSIP", "idValue": c, **({"exchCode": "US"} if us_only else {})} for c in batch]
         try:
             answers = post(jobs)
         except Exception as exc:  # noqa: BLE001 - a failed lookup leaves those names unlabelled, never wrong
@@ -215,7 +216,7 @@ SEC_TICKERS = "https://www.sec.gov/files/company_tickers.json"
 # Only the legal form is dropped. HOLDINGS and GROUP stay significant ("Acme Holdings" is not "Acme Group").
 _LEGAL_FORMS = {"INC", "CORP", "CORPORATION", "CO", "LTD", "LIMITED", "PLC", "NV", "SA", "AG", "LP"}
 # The 13F form abbreviates some words; expanded mechanically, never fuzzily.
-_ABBREVIATIONS = {"HLDNGS": "HOLDINGS", "HLDGS": "HOLDINGS", "PL": "PLC", "COMPANY": "CO"}
+_ABBREVIATIONS = {"HLDG": "HOLDING", "HLDNGS": "HOLDINGS", "HLDGS": "HOLDINGS", "PL": "PLC", "COMPANY": "CO"}
 
 
 def _name_key(name: str) -> str:
@@ -318,6 +319,18 @@ def _full_report(cover: bytes, cik: int, filing: dict[str, str], count: int) -> 
             and count > 0 and field("tableEntryTotal") == str(count))
 
 
+def may_be_split(before: dict[str, Any], now: dict[str, Any]) -> bool:
+    """Whether a share count moved far one way while the filing's own price moved far the other, as a split does both.
+
+    CrowdStrike's 4 for 1 in the September 2026 quarter read as every holder buying. A purchase after a fall that deep
+    looks the same, so neither is counted: the change is left unchecked, never called a hold."""
+    if not all(r.get("shares") and r.get("value_usd") for r in (before, now)):
+        return False
+    shares = now["shares"] / before["shares"]
+    price = (now["value_usd"] / now["shares"]) / (before["value_usd"] / before["shares"])
+    return (shares >= 1.4 and price <= 0.7) or (shares <= 1 / 1.4 and price >= 1 / 0.7)
+
+
 def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, previous: str | None,
               known: dict[str, str], post=None, by_name: dict[str, str] | None = None, *,
               previous_filing=None, covers=None, original_pair=False,
@@ -325,8 +338,14 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
               scanned: dict[str, str] | None = None) -> dict[str, Any]:
     """`scanned` is {symbol: company name} for the companies Lyra ranks: every line on one of them is kept."""
     prior = previous_filing or {}
-    current_lines = parse_info_table(current, filing["period_end"], strict=True)
-    previous_lines = parse_info_table(previous, prior.get("period_end", "2023-01-01"), strict=True) if previous else []
+    repeats: list[str] = []
+    repeats_before: list[str] = []
+    current_lines = parse_info_table(current, filing["period_end"], strict=True, repeats=repeats)
+    previous_lines = parse_info_table(previous, prior.get("period_end", "2023-01-01"), strict=True, repeats=repeats_before) if previous else []
+    # A line told twice is two lots only when the filing's own cover counts both.
+    for told, at, of, lines in ((repeats, 0, filing, current_lines), (repeats_before, 1, prior, previous_lines)):
+        if told and not (covers and _full_report(covers[at], int(manager["cik"]), of, len(lines))):
+            raise ValueError(f"repeated 13F line its cover does not vouch for, CUSIP {told[0][:12]!r}")
     cur = aggregate(current_lines + (added_lines or []))
     filed_later = {line["cusip"]: line["filing"] for line in added_lines or []}
     verified = bool(original_pair and covers and previous_lines
@@ -362,7 +381,8 @@ def build_row(manager: dict[str, Any], filing: dict[str, str], current: str, pre
                      or (before and now and _name_key(before["name"]) != _name_key(now["name"])))
         item.update(previous_accession=prior.get("accession"), previous_period_end=prior.get("period_end"),
                     comparison_verified=verified and not ambiguous and item["action"] not in ("unknown", "options_only")
-                    and not any(r.get("has_debt") or r.get("has_option") for r in (before, now)))
+                    and not any(r.get("has_debt") or r.get("has_option") for r in (before, now))
+                    and not may_be_split(before, now))
     if built["positions"]:
         built["positions"][0].update(comparison_version=COMPARISON_VERSION, original_pair=original_pair)
         if added_later:
