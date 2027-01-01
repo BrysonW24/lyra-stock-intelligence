@@ -66,7 +66,7 @@ export function sidesOf(research: CompanyResearch[]): Sides | null {
  * of the other side in it and says the opposite, so it never counts as that side having been given. An answer that
  * gives the side and happens to hold one of these words gets the stored line as well: said twice, never left out.
  */
-const DENIES = /\b(?:not|never|nor|neither|no|without)\b|n['\u2019]t\b/i;
+const DENIES = /\b(?:not|cannot|never|nor|neither|no|none|zero|nil|without)\b|n['\u2019]t\b/i;
 
 /** One company's two sides. Null when Lyra holds neither its score change nor anything that goes the other way. */
 function sideOf(entry: CompanyResearch): Side | null {
@@ -110,7 +110,7 @@ function sideOf(entry: CompanyResearch): Side | null {
     symbol, fact, opens, next: `Whether ${symbol}'s score holds at the next scan.`,
     against: {
       text: `Lyra's theme notes of ${notes} say what could weaken it: ${theme.detail}`,
-      given: (sentences) => sentences.some((one) => /\b(?:risks?|weaken|threat|could (?:hurt|slow|stall|fall))\b/i.test(one) && !DENIES.test(one) && !/\b(?:little|low)\b/i.test(one)),
+      given: (sentences) => sentences.some((one) => /\b(?:risks?|weaken|threat|could (?:hurt|slow|stall|fall))\b/i.test(one) && !DENIES.test(one) && !/\b(?:little|low|minimal|negligible)\b/i.test(one)),
     },
   };
 }
@@ -130,6 +130,8 @@ const NOTHING_HELD = ['Lyra holds nothing that goes the other way.', 'That is a 
  * would read as each company's risk having been given, and its stored line would be left out.
  */
 const OF_EVERY_ONE = /\b(?:both|each|all (?:two|three|of them)|every one of them)\b/i;
+/** A sentence that sums up, or turns to the whole sector: "Overall, ...", "The sector's main risk is ...". It is no company's own. A row of a list under a company's heading is not read this way. */
+const TURNS_AWAY = /^[\s*_#>]*(?:overall|in (?:summary|short|all|general)|taken together|to sum up|on balance|more broadly|across (?:the|this|that) (?:sector|industry|market|theme)|(?:the|this|that) (?:whole |wider |broader )?(?:sector|industry|market|theme))\b/i;
 
 /** True when the sentence has the company in it: its ticker, or a name people write for it. A one-word name counts only with its capital, so "apple" the fruit and a price "target" are not companies. */
 function names(sentence: string, { symbol, names: written = [] }: ComparedSides['compared'][number]): boolean {
@@ -144,7 +146,8 @@ function names(sentence: string, { symbol, names: written = [] }: ComparedSides[
 /**
  * Each compared company's sentences. A sentence with no company in it belongs to the one named just before it: an
  * answer names a company once, as a heading or an opening sentence, then writes "its sales grew" under that. After
- * a sentence that named two, the next one is nobody's, since "it" could be either.
+ * a sentence that named two, the next one is nobody's, since "it" could be either. A sentence that sums up or turns
+ * to the whole sector ends it too: what it says, and what follows with no company in it, is nobody's.
  */
 function sentencesOfEach(compared: ComparedSides['compared'], sentences: string[]): Map<string, string[]> {
   const each = new Map<string, string[]>(compared.map(({ symbol }) => [symbol, []]));
@@ -152,6 +155,7 @@ function sentencesOfEach(compared: ComparedSides['compared'], sentences: string[
   for (const one of sentences) {
     const named = compared.filter((company) => names(one, company)).map(({ symbol }) => symbol);
     const every = named.length === 0 && OF_EVERY_ONE.test(one);
+    if (named.length === 0 && !every && TURNS_AWAY.test(one)) last = [];
     for (const symbol of named.length ? named : every ? [...each.keys()] : last) each.get(symbol)!.push(one);
     if (named.length || every) last = named.length === 1 ? named : [];
   }

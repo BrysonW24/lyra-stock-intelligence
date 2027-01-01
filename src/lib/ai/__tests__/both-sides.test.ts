@@ -81,12 +81,12 @@ describe('which side is the other one', () => {
       expect(withBothSides('HLDN scores 82. The main risk is that orders for new sites slow.', ASKED, themed).text).not.toContain(WEAKEN);
     });
 
-    it.each(['Its sales did not grow last year.', "Its sales didn't grow.", 'Its sales didn\u2019t grow.', 'Revenue never rose in the year.', 'There was no growth in sales.'])(
+    it.each(['Its sales did not grow last year.', "Its sales didn't grow.", 'Its sales didn\u2019t grow.', 'Revenue never rose in the year.', 'There was no growth in sales.', 'Sales growth was nil.', 'Its sales cannot be said to have risen or grown.', 'Growth in sales was zero.'])(
       'does not take a denial for sales having risen: %s', (denial) => {
         expect(withBothSides(`HLDN scores 40, down 9. ${denial}`, ASKED, fell).text).toContain(SALES);
       });
 
-    it.each(['HLDN does not face a real risk.', 'Nothing here is a threat, nor is anything likely to weaken it.', "It isn't at risk.", 'It is without any threat.', 'There is little risk here.'])(
+    it.each(['HLDN does not face a real risk.', 'Nothing here is a threat, nor is anything likely to weaken it.', "It isn't at risk.", 'It is without any threat.', 'There is little risk here.', 'It cannot be said to carry a risk.', 'There is zero risk here.', 'The risk is nil.', 'The risk is negligible.', 'None of this is a threat.'])(
       'does not take a denial for the weak point having been given: %s', (denial) => {
         expect(withBothSides(`HLDN scores 82. ${denial}`, ASKED, themed).text).toContain(WEAKEN);
       });
@@ -268,6 +268,20 @@ describe('two or three companies read together', () => {
       const { text } = withBothSides(`HLDN scores 82 and THRD scores 61. ${denial}`, 'Compare HLDN and THRD', sidesOf([fell, themed]));
       expect(text).toContain('- HLDN: Sales rose 8%');
       expect(text).toContain("- THRD: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+    });
+
+    it.each([
+      "HLDN scores 40. THRD scores 61. Overall, the sector's main risk is that orders slow.",
+      'HLDN scores 40. THRD scores 61. The sector as a whole could stall if orders slow.',
+      'HLDN scores 40. THRD scores 61. In short, the theme is strong. The main risk is that orders slow.',
+    ])('does not give the last company a sentence that sums up or turns to the sector: %s', (answer) => {
+      const themed: CompanyResearch = { symbol: 'THRD', companyName: 'Third Systems Inc', lines: [...linesOf('THRD', sound), ...theme] };
+      const compared = sidesOf([{ ...burnt, companyName: 'Halden Holdings Inc' }, themed]);
+      expect(withBothSides(answer, 'Compare HLDN and THRD', compared).text).toContain("- THRD: Lyra's theme notes of June 2026 say what could weaken it: Orders for new sites slow.");
+      // Said of the company itself, in the sentence after its name, it still counts. So does a list row under its heading.
+      expect(withBothSides('HLDN scores 40. THRD scores 61. Its main risk is that orders slow.', 'Compare HLDN and THRD', compared).text).not.toContain('- THRD: Lyra');
+      const underHeading = ['**Third Systems (THRD)**', '- The market for its parts is tight.', '- Its main risk is that orders slow.', '', '**Halden (HLDN)**', '- Score 40.'].join('\n');
+      expect(withBothSides(underHeading, 'Compare HLDN and THRD', compared).text).not.toContain('- THRD: Lyra');
     });
 
     it('never takes an everyday word for a company with that name', () => {
