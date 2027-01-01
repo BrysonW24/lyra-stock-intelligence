@@ -151,11 +151,10 @@ export function TwoSteps({ link, theme, path, known }: { link: string; theme: st
   );
 }
 
-/** The record behind one step: frames 3 and 6. */
-export function SupplyStepRecord({ link, record }: { link: string; record: SupplyRecord }) {
+/** One record as it was checked: how far the supply got, who said so and when, what it does not show, and the source. */
+export function RecordCard({ record }: { record: SupplyRecord }) {
   return (
-    <div className="space-y-[12px]">
-      <PageHeader title={`${record.supplier} to ${record.customer}`} sub="The record behind this step" backFallback={twoStepsHref(link)} />
+    <>
       <section aria-label="The record" className={`${CARD} space-y-[12px] p-[16px]`}>
         <p className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px] text-xs text-ink-3">
           <Tag kind="plain">{shortStage(record.stage)}</Tag>
@@ -168,6 +167,16 @@ export function SupplyStepRecord({ link, record }: { link: string; record: Suppl
         </div>
       </section>
       <Action quiet block external href={record.url}>Read it at {new URL(record.url).hostname.replace(/^www\./, '')}</Action>
+    </>
+  );
+}
+
+/** The record behind one step: frames 3 and 6. */
+export function SupplyStepRecord({ link, record }: { link: string; record: SupplyRecord }) {
+  return (
+    <div className="space-y-[12px]">
+      <PageHeader title={`${record.supplier} to ${record.customer}`} sub="The record behind this step" backFallback={twoStepsHref(link)} />
+      <RecordCard record={record} />
     </div>
   );
 }
