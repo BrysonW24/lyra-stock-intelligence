@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { AskAbout } from '@/components/chat/AskAbout';
+import { askAgreed } from '@/components/chat/card-questions';
 import { ListCard, TextAction } from '@/components/ScreenKit';
 import { CheckDots, DatesLine, seriesSlots, type DateDot } from '@/components/ScreenKitCharts';
 import { Outline } from '@/components/updates/OneRead';
@@ -11,6 +13,7 @@ import { sourceCount, sourceNames } from '@/lib/market-story/source-count';
 import { formatCalendarDate } from '@/lib/market-story/zone';
 import { composeStory } from '@/lib/market-story/compose';
 import { shiftDay, type StoryPayload } from '@/lib/market-story/load';
+import type { CardAsk } from '@/lib/launcher-events';
 import type { Fact, Story } from '@/lib/market-story/types';
 
 /** "What is next" looks this far ahead, as the story does. */
@@ -41,9 +44,10 @@ export function publishedWords(fact: Fact, zone: string): string {
 /**
  * Where sources agree and what is next, as updates-one-read-b-v3.html draws them: the two parts of the
  * market story (src/lib/market-story) that are not figures. Each line is a stored fact with its sources
- * named; the links are on /story. `today` is the reader's own day, YYYY-MM-DD.
+ * named; the links are on /story. `today` is the reader's own day, YYYY-MM-DD. `ask` is the first card's
+ * "Ask about this" (`askAgreed`), or null when it has no question.
  */
-export function StoryPartsView({ story, today }: { story: Story; today: string }) {
+export function StoryPartsView({ story, today, ask = null }: { story: Story; today: string; ask?: CardAsk | null }) {
   const agree = story.beats.find((beat) => beat.beat === 'agree');
   const next = story.beats.find((beat) => beat.beat === 'next');
   const dated = (next?.facts ?? []).flatMap((fact) => {
@@ -59,7 +63,7 @@ export function StoryPartsView({ story, today }: { story: Story; today: string }
   });
   return (
     <>
-      <ListCard title="Where sources agree">
+      <ListCard title="Where sources agree" ask={ask ? <AskAbout ask={ask} /> : undefined}>
         {agree && agree.facts.length > 0 ? (
           agree.facts.map((fact) => {
             const count = sourceCount(fact);
@@ -142,10 +146,16 @@ export function StoryOutlines() {
   );
 }
 
-type Got = { state: 'loading' } | { state: 'error' } | { state: 'ready'; story: Story; today: string };
+type Got = { state: 'loading' } | { state: 'error' } | { state: 'ready'; story: Story; today: string; scanned: readonly { symbol: string }[] };
 
-/** Reads the story's stored facts, as the story page does, and draws its two parts. A book kept on the device stays on it. */
-export function StoryParts() {
+/** The names the first card speaks of, in its own order. A line about a theme names none. */
+export const agreedNames = (story: Story): string[] => story.beats.find((beat) => beat.beat === 'agree')?.facts.flatMap((fact) => fact.symbols) ?? [];
+
+/**
+ * Reads the story's stored facts, as the story page does, and draws its two parts. A book kept on the device stays on
+ * it. `page` is whose page this is, as the server read it: it decides whether the first card may ask about a name.
+ */
+export function StoryParts({ page }: { page?: Parameters<typeof askAgreed>[0] }) {
   const [got, setGot] = useState<Got>({ state: 'loading' });
   useEffect(() => {
     let live = true;
@@ -160,7 +170,7 @@ export function StoryParts() {
         const watched = solo ? loadLocalWatchlist().map((row) => row.symbol.toUpperCase()) : payload.watched;
         const now = new Date(payload.now);
         const story = composeStory({ ...payload, solo, now, timeZone, held, watched });
-        if (live) setGot({ state: 'ready', story, today: localDayIso(now, timeZone) });
+        if (live) setGot({ state: 'ready', story, today: localDayIso(now, timeZone), scanned: payload.signals });
       } catch {
         if (live) setGot({ state: 'error' });
       }
@@ -172,5 +182,5 @@ export function StoryParts() {
   if (got.state === 'loading') return <StoryOutlines />;
   // "Could not look" is never "there is none".
   if (got.state === 'error') return <p className="text-xs text-ink-3">Where sources agree and what is next could not be read just now.</p>;
-  return <StoryPartsView story={got.story} today={got.today} />;
+  return <StoryPartsView story={got.story} today={got.today} ask={page ? askAgreed(page, agreedNames(got.story), got.scanned) : null} />;
 }
