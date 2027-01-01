@@ -3,7 +3,7 @@ import { biggest, faults, pastCard } from './larger-text-faults';
 import { asReturningVisitor, expect, expectNoCrash, test } from './support';
 
 /**
- * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Radar, Portfolio, the watchlist, Ask,
+ * A browser whose reader set its text to twice the usual size. Home, a stock's page and every page under it, Market, How Lyra's AI works, Plan a trade, Sold shares, What's new, Charts, Setup, Radar, Portfolio, the watchlist, Ask,
  * Saved, Updates, Account, Settings, Calculators, Guides, Goal, New listings, Calendar, Small caps, World, Economy, Commodities, signing in, Support, the legal pages, the briefing sign-up and two of Portfolio's own pages grow their words with it, and nothing runs off the side or is cut off by its box. A page that does not follow the setting yet is as it was.
  * An iPhone's own setting is read another way (text-size.test.ts), and needs a real iPhone to check.
  */
@@ -218,6 +218,47 @@ for (const width of [320, 375, 1280]) {
     await page.goto('/portfolio/sold');
     await expect(page.locator('[data-sale]')).toHaveCount(2);
     await page.screenshot({ path: `import-shots/larger-text-sold-${info.project.name}-${width}.png`, fullPage: true });
+    expect(await faults(page)).toEqual([]);
+    expect(await pastCard(page)).toEqual([]);
+  });
+}
+
+// Text a little larger never makes a detailed step's title smaller than it is at the usual size.
+for (const width of [375, 1280]) {
+  test(`Setup's title only ever grows at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await asReturningVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.goto('/onboarding?beat=watchlist&only=1');
+    const title = page.locator('[data-setup-title]');
+    await expect(title).toBeVisible();
+    const sizes = await title.evaluate((one) => {
+      const root = document.documentElement;
+      root.removeAttribute('data-larger-text');
+      const all = [parseFloat(getComputedStyle(one).fontSize)];
+      root.setAttribute('data-larger-text', '');
+      for (const times of ['1.01', '1.06', '1.3', '2']) {
+        root.style.setProperty('--lyra-phone-text', times);
+        all.push(parseFloat(getComputedStyle(one).fontSize));
+      }
+      return all;
+    });
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+    expect(sizes[1]).toBeGreaterThan(sizes[0]!);
+  });
+}
+
+// Setup as someone new meets it, the list that changes one answer, and each answer opened from that list. Its detailed steps have a smaller title.
+for (const path of ['/onboarding?fresh=1', '/onboarding?replay=1', ...['holdings', 'watchlist', 'markets', 'profile', 'strategy', 'capital', 'alerts'].map((beat) => `/onboarding?beat=${beat}&only=1`)]) for (const width of [320, 375, 1280]) {
+  test(`${path} holds twice the text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    if (!path.includes('fresh')) await asReturningVisitor(page);
+    await page.addInitScript(() => localStorage.setItem('lyra.tourSeen', 'true'));
+    await page.goto(path);
+    await expect(page.locator('[data-follows-text] h1').filter({ visible: true }).first()).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expectNoCrash(page);
+    await page.screenshot({ path: `import-shots/larger-text-${path.replace(/\W+/g, '-')}-${info.project.name}-${width}.png`, fullPage: true });
     expect(await faults(page)).toEqual([]);
     expect(await pastCard(page)).toEqual([]);
   });

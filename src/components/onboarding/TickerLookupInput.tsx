@@ -169,11 +169,12 @@ export function TickerLookupInput({
                     submit(s.symbol);
                   }}
                   onMouseEnter={() => setActiveIdx(i)}
+                  data-name-row
                   className={`flex min-h-11 w-full items-center gap-2.5 px-2.5 py-1.5 text-left transition ${i === activeIdx ? 'bg-blue-tint' : ''}`}
                 >
                   <TickerLogo symbol={s.symbol} companyName={s.name} size={20} />
                   <span className="font-mono text-[13px] font-semibold text-ink">{s.symbol}</span>
-                  <span className="truncate text-xs text-ink-3">{s.name}</span>
+                  <span data-whole-line className="truncate text-xs text-ink-3">{s.name}</span>
                   {(s.exchange || s.currency) && <span className="shrink-0 font-mono text-xs text-ink-3" data-testid="listing">{[s.exchange, s.currency].filter(Boolean).join(' · ')}</span>}
                   <SuggestionNote stock={s} />
                   {scanned?.has(s.symbol) && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-positive" title="Enabled in the scan schedule at last check" />}
