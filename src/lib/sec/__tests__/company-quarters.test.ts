@@ -5,19 +5,18 @@
  * as they stood when each report was filed. A row is [start, end, value, fiscal year, fiscal period, index into `filings`],
  * and a filing is [accession, filed, form].
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import printedLabels from '../../../../workers/filing_compare/labels.json';
 import { days, knownBy, type CompanyFacts } from '../parse';
 import { quarterlyFigures, type QuarterFigure } from '../quarters';
+import secFacts from './fixtures/company-quarters.facts.json';
 
 type Row = [start: string, end: string, val: number, fy: number, fp: string, filing: number];
 interface Cut { name: string; report: string; filings: [accn: string, filed: string, form: string][]; tags: Record<string, Row[]> }
 interface Label { accession: string; form: string; filed_on: string; period: string; figures_are_in: string; revenue: string; revenue_year_earlier: string; net_income: string; net_income_year_earlier: string }
 
-const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), path), 'utf8'));
-const { companies } = read('src/lib/sec/__tests__/fixtures/company-quarters.facts.json') as { companies: Cut[] };
-const labels = (read('workers/filing_compare/labels.json') as { filings: Label[] }).filings.filter(({ form }) => form === '10-Q');
+const { companies } = secFacts as unknown as { companies: Cut[] };
+const labels = (printedLabels as unknown as { filings: Label[] }).filings.filter(({ form }) => form === '10-Q');
 
 function factsOf({ filings, tags }: Cut): CompanyFacts {
   const concepts = Object.entries(tags).map(([tag, rows]) => {
