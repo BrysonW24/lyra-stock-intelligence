@@ -164,18 +164,8 @@ export function isolateExternalContent(text: string): IsolationResult {
   return { fenced, flagged };
 }
 
-/** How much of a gap is kept: just past the furthest any pattern above counts ({0,80}). Raise it with a pattern that counts further. */
-const KEPT = 82;
-const LONG_GAP = new RegExp(String.raw`\s{${KEPT + 3},}`, 'g');
-
-/** A gap longer than any pattern counts, cut short, so it is not walked again and again. A line break in the part cut stays. */
-const shortGaps = (text: string): string => text.replace(LONG_GAP, (gap) => gap.slice(0, KEPT) + (gap.includes('\n', KEPT) ? '\n ' : ' '));
-
 /** True when the text contains any known injection pattern or fence spoof. */
 export function detectInjectionAttempt(text: string): boolean {
   if (text.includes(EXTERNAL_DATA_FENCE_START) || text.includes(EXTERNAL_DATA_FENCE_END)) return true;
-  const read = shortGaps(text);
-  // A tool tag ends in ">", so none can stand after the last one.
-  const tags = read.slice(0, read.lastIndexOf('>') + 1);
-  return INJECTION_PATTERNS.some(({ id, source }) => new RegExp(source, 'i').test(id === 'tool_call_lookalike' ? tags : read));
+  return INJECTION_PATTERNS.some(({ source }) => new RegExp(source, 'i').test(text));
 }
